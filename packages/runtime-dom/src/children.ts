@@ -30,9 +30,8 @@ export abstract class Binding extends Reaction {
     this.initial = undefined
     // Only a new element with one child can use textContent without disturbing siblings.
     if (typeof content === 'string') {
-      if (sole && content) {
+      if (sole && content && !this.firstDep) {
         parent.textContent = content
-        if (this.firstDep) this.text = parent.firstChild as Text
         return
       }
       append(parent, (this.text = document.createTextNode(content)), before)

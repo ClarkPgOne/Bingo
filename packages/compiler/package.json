@@ -1,6 +1,6 @@
 {
   "name": "@bingo/compiler",
-  "version": "0.1.0-alpha.1",
+  "version": "1.0.0",
   "type": "module",
   "private": true,
   "license": "MIT",
@@ -18,5 +18,13 @@
     "@babel/core": "7.29.7",
     "@babel/types": "7.29.11",
     "@types/babel__core": "7.20.5"
+  },
+  "peerDependencies": {
+    "typescript": "^5.9.3"
+  },
+  "peerDependenciesMeta": {
+    "typescript": {
+      "optional": true
+    }
   }
 }

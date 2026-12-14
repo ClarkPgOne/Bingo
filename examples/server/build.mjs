@@ -2,6 +2,8 @@ import { fileURLToPath } from 'node:url'
 import { build } from 'vite'
 import bingo from '@bingo/vite-plugin'
 
+const generateStatic = process.argv.includes('--static')
+
 function config() {
   return {
     root: fileURLToPath(new URL('.', import.meta.url)),
@@ -14,7 +16,8 @@ function config() {
 // Build index.html as the client entry so Vite rewrites script and stylesheet URLs.
 await build({
   ...config(),
-  build: { outDir: 'dist/client', manifest: true },
+  base: generateStatic ? './' : '/',
+  build: { outDir: generateStatic ? 'dist/static' : 'dist/client', manifest: !generateStatic },
 })
 
 // Bundle the renderer separately. Its modules must never be served to the browser.
@@ -28,3 +31,9 @@ await build({
     rollupOptions: { output: { entryFileNames: 'entry-server.mjs' } },
   },
 })
+
+if (generateStatic) {
+  const { staticPages } = await import('./dist/server/entry-server.mjs')
+  const { generate } = await import('./static.mjs')
+  await generate(staticPages)
+}

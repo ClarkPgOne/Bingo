@@ -47,7 +47,29 @@ Open **Cart** in the playground to try [a complete example](../examples/playgrou
 
 These rules apply to simple declarations directly inside a capitalized or default-exported component. Module variables, destructuring and declarations inside ordinary event callbacks keep their normal behavior. The directive also applies to nested components and JSX row callbacks. A factory call such as `let rows = loadRows()` starts shallow. Use [explicit deep state](deep.md) for data received from elsewhere. Keep writes on the proxy, since a raw reference bypasses tracking.
 
-Inference requires a known earlier state binding. It supports simple arithmetic, comparisons, conditional and logical expressions, template strings, member reads and chains of inferred or explicit derived values. For `reduce`, use a local array initialized with a literal, an expression-bodied arrow with simple parameters and an initial value. Keep getters and calculations pure. The compiler cannot prove the behavior of user-defined getters or overridden array methods. Calls to arbitrary functions, block reducers, mutations, unknown bindings and forward references stay in setup. Use the named `derived` import from `@bingo/core` when in doubt. **Compiled** shows what was inferred.
+Inference requires a known earlier state binding. It supports simple arithmetic, comparisons, conditional and logical expressions, template strings, member reads and chains of inferred or explicit derived values. Calls to arbitrary functions, mutations, unknown bindings and forward references stay in setup. Use the named `derived` import from `@bingo/core` when in doubt. **Compiled** shows what was inferred.
+
+## Live array calculations
+
+For a local array initialized with a literal, the compiler recognizes `filter`, `map`, `some`, `every`, `find`, `findIndex` and `reduce`. Each intermediate step in a chain must be `filter` or `map`. A reducer needs an initial value.
+
+```tsx
+function Stock() {
+  'use bingo'
+  const rows = [{ units: 2 }, { units: 7 }]
+  let minimum = 3
+  const total = rows
+    .filter(row => row.units >= minimum)
+    .map(row => row.units)
+    .reduce((sum, units) => sum + units, 0)
+
+  return <button onClick={() => minimum--}>{total}</button>
+}
+```
+
+The first click lowers the threshold to two and changes the total from seven to nine. Editing a row's units also invalidates the calculation. Treat the resulting values as read-only and change the source array instead.
+
+Use ordinary arrays and pure, expression-bodied arrows with simple parameter names. Callback blocks, destructured parameters, extra arguments and calls such as `rows.map(format)` stay in setup. The compiler cannot prove the behavior of custom getters or overridden array methods. Use explicit `derived` for more complex live calculations.
 
 ## Reusing rows
 

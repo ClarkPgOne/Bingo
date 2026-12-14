@@ -89,5 +89,6 @@ for (const [engine, driver] of Object.entries({ chrome: chromium, firefox, webki
     await browser.close()
   }
 }
-mkdirSync('benchmarks/results', { recursive: true })
-writeFileSync('benchmarks/results/tree.json', JSON.stringify({ meta, browsers }, null, 2) + '\n')
+const output = process.argv.includes('--local') ? 'test-results/browsers' : 'benchmarks/results'
+mkdirSync(output, { recursive: true })
+writeFileSync(output + '/tree.json', JSON.stringify({ meta, browsers }, null, 2) + '\n')

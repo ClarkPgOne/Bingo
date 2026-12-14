@@ -7,6 +7,8 @@ import { Guide } from './Guide'
 import { Copy, Icon } from './ui'
 import './style.css'
 
+declare const __BINGO_VERSION__: string
+
 const links = [
   ['/', 'Examples'],
   ['/bench', 'Benchmarks'],
@@ -56,8 +58,8 @@ function App() {
       <header class="header">
         <div class="container navbar">
           <a href="#/" class="brand">
-            <img width="34" height="34" src="/bingo.svg" alt="" />
-            Bingo<span>v0.1.0 α</span>
+            <img width="34" height="34" src="./bingo.svg" alt="" />
+            Bingo<span>v{__BINGO_VERSION__}</span>
           </a>
           <nav>
             {links.map(([path, label]) => (

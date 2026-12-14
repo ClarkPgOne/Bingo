@@ -40,7 +40,16 @@ it('builds a portable app and refuses to overwrite an existing directory', () =>
   expect(existsSync(join(target, 'vendor/core/core/index.d.ts'))).toBe(true)
   expect(existsSync(join(target, 'vendor/core/core/lazy.d.ts'))).toBe(true)
   expect(existsSync(join(target, 'vendor/core/core/frame.d.ts'))).toBe(true)
-  for (const name of ['frame', 'island', 'server', 'hydrate', 'embed', 'debug', 'devtools']) {
+  for (const name of [
+    'forms',
+    'frame',
+    'island',
+    'server',
+    'hydrate',
+    'embed',
+    'debug',
+    'devtools',
+  ]) {
     const entry = core.exports['./' + name]
     expect(existsSync(join(target, 'vendor/core', entry.types))).toBe(true)
     expect(existsSync(join(target, 'vendor/core', entry.import))).toBe(true)
@@ -65,6 +74,7 @@ it('shares core with the router, store and frame entry and resolves their declar
     join(target, 'demo.ts'),
     `
     import { createRoot, effect, flushSync } from '@bingo/core'
+    import { formElement } from '@bingo/core/forms'
     import { renderToString, renderToStream } from '@bingo/core/server'
     import { embed } from '@bingo/core/embed'
     import { hydrate } from '@bingo/core/hydrate'
@@ -78,7 +88,7 @@ it('shares core with the router, store and frame entry and resolves their declar
       window: new EventTarget(),
       location: new URL('https://example.test/#/'),
     })
-    if (![activateWhenVisible, renderToStream, embed, hydrate, trace, connectDevtools].every(fn => typeof fn === 'function') || renderToString(()=>'<hello>') !== '&lt;hello&gt;')
+    if (![formElement, activateWhenVisible, renderToStream, embed, hydrate, trace, connectDevtools].every(fn => typeof fn === 'function') || renderToString(()=>'<hello>') !== '&lt;hello&gt;')
       throw Error('Missing optional entries')
     const routes: Routes = {
       '/': () => 'home',

@@ -48,26 +48,37 @@ function Editor() {
 ```
 
 - A single select accepts `value` or `bind:value`. The server marks the first matching option as selected, including through groups, fragments and keyed lists. Without an explicit option value, matching uses the label with HTML whitespace collapsed. Choose distinct, stable option values and include the initial value in the options. With no match the browser can choose a default before activation.
-- Hydration compares the live selection with the parsed default. An edited choice seeds a two-way binding only if the choice is still present and enabled. A pristine control follows client state. For `multiple`, set `selected` on individual options and handle changes explicitly. Scalar bindings cannot represent multiple selections.
+- Hydration compares the live selection with the parsed default. An edited choice seeds a two-way binding only if the choice is still present and enabled. A pristine control follows client state. For a multiple select, bind a string array with [`bind:values`](forms.md#multiple-selections). To handle changes yourself, set `selected` on individual options.
 - Textarea and option children must be text. A textarea preserves an initial newline and uses LF for both CRLF and CR line endings. Use `bind:value` to preserve edits made before activation. Text children set the default text.
 
 ## Stream independent sections
 
 ```tsx
-import { renderToStream } from '@bingo/core/server'
-
-async function* sections(signal: AbortSignal) {
-  yield () => <h1>Inventory</h1>
-  const rows = await loadRows(signal)
-  yield () => <p>{rows.length} products</p>
-}
+import { defer, renderToStream } from '@bingo/core/server'
 
 export function stream(signal: AbortSignal) {
-  return renderToStream(sections(signal), signal)
+  return renderToStream(
+    [
+      () => <h1>Inventory</h1>,
+      defer(
+        async (requestSignal) => {
+          const response = await fetch('https://example.com/count', { signal: requestSignal })
+          if (!response.ok) throw new Error('Unable to load the product count')
+          return response.text()
+        },
+        (count) => <p>{count} products</p>,
+      ),
+    ],
+    signal,
+  )
 }
 ```
 
-`renderToStream` consumes a synchronous or asynchronous iterable of synchronous views. Each pull yields one escaped HTML string and releases the section's scope before loading the next. Put awaits in the producer. A consumer can stop early or cancel with an `AbortSignal`. Pass the same signal to pending network operations to stop their own work. Sections arrive in source order. There is no out-of-order patching, automatic promise resolution inside JSX or inline script injection.
+The heading is ready on the first pull. The second pull starts the loader. Each `defer(load, view)` runs its asynchronous loader outside the reactive scope, passes the stream's optional signal to it and renders the result inside a fresh synchronous scope. The renderer escapes text, applies that request's options and disposes the scope before yielding the chunk. Register reactive cleanups in the view. Use `try` and `finally` inside the loader for its own resources.
+
+`renderToStream` also accepts synchronous and asynchronous iterables of views. An asynchronous producer can await data before yielding a view. A synchronous producer can yield a promise that resolves to a view. Prefer `defer` for fallible I/O. A promise created ahead of time can reject before the stream reads that section, so its creator must handle early rejections.
+
+An early break closes the producer. To interrupt a pending pull or data load, abort the stream signal. The stream stops waiting, skips late results and requests producer cleanup. Pass the signal through to I/O so the underlying operation can stop as well. A failed section rejects the current pull and leaves earlier chunks intact. Sections arrive in source order. Promise children inside JSX and asynchronous views passed directly to `renderToString` remain unsupported.
 
 The example sends the product and estimate as two sections. Its [HTTP adapter](../examples/server/respond.mjs) waits for socket capacity, aborts when the client disconnects and keeps the trusted document shell separate. After the response starts, a rendering failure closes the response.
 

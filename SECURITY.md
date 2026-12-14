@@ -1,6 +1,6 @@
 # Security policy
 
-Bingo is in alpha. Please report suspected vulnerabilities affecting the current `main` branch. If you found the problem in an earlier revision, include its commit ID or version.
+Please report suspected vulnerabilities affecting the 1.x release line or the current `main` branch. If you found the problem in an earlier revision, include its commit ID or version.
 
 ## Report privately
 

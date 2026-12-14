@@ -1,36 +1,21 @@
 #!/usr/bin/env node
 import { mkdir, writeFile, readFile, readdir, cp } from 'node:fs/promises'
-import { existsSync } from 'node:fs'
-import { resolve, join, dirname, basename } from 'node:path'
+import { destination, finish } from './destination.mjs'
+import { resolve, join, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { build } from 'esbuild'
 
 const here = dirname(fileURLToPath(import.meta.url))
-const entries = ['frame', 'server', 'island', 'hydrate', 'embed', 'debug', 'devtools']
+const entries = ['forms', 'frame', 'server', 'island', 'hydrate', 'embed', 'debug', 'devtools']
 const packages = resolve(here, '..')
-const target = resolve(process.argv[2] || 'my-bingo-app')
-const name = basename(target)
-if (existsSync(target)) {
-  console.error(
-    'Bingo: The directory already exists. Choose a new directory. No files were changed.',
-  )
-  process.exit(1)
-}
-if (!/^[a-z0-9][a-z0-9._-]*$/.test(name)) {
-  console.error(
-    'Bingo: Use lowercase letters, numbers, periods, underscores or hyphens in the directory name.',
-  )
-  process.exit(1)
-}
 const json = async (path) => JSON.parse(await readFile(path, 'utf8'))
 const workspace = await json(join(packages, '../package.json'))
 const compiler = await json(join(packages, 'compiler/package.json'))
 const manifest = (dir, data) =>
   writeFile(join(dir, 'package.json'), JSON.stringify(data, null, 2) + '\n')
 
-await mkdir(target, { recursive: true })
+const { target, name } = await destination()
 await cp(join(here, 'template'), target, { recursive: true })
-await writeFile(join(target, '.gitignore'), 'node_modules/\ndist/\n*.local\n')
 await manifest(target, {
   name,
   private: true,
@@ -125,10 +110,4 @@ for (const pkg of ['core', 'router', 'store', 'vite-plugin']) {
     }
   }
 }
-console.log(
-  'Created a Bingo app in ' +
-    target +
-    '\n\n  cd ' +
-    JSON.stringify(target) +
-    '\n  npm install\n  npm run dev\n',
-)
+finish(target)

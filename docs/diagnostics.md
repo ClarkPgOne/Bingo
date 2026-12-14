@@ -30,6 +30,7 @@ The original compiler error retains its Babel code, message, stack and source fr
 
 | Code | Suggested repair |
 | --- | --- |
+| `BINGO_FORM_BINDING` | Use one [extended form binding](forms.md) on a compatible control without a competing value. |
 | `BINGO_BINDING` | Use `bind:value` or `bind:checked` with a component-local `let` or a writable property. |
 | `BINGO_DERIVED_BINDING` | Bind the input to writable source state or display the derived value with `value={total}`. |
 | `BINGO_DERIVED_WRITE` | Change the inputs of the calculation instead of assigning to its result. |
@@ -61,4 +62,26 @@ console.log(badge.exportName, badge.props)
 
 The result is an array in export order. Each entry has `name`, `exportName`, `filename`, `line`, `column` and `props`. Coordinates use the same convention as diagnostics. Each prop has a name, its TypeScript type as source text and a `required` flag. Here `name` is required and `count` is optional.
 
-Discovery covers local synchronous JSX functions, capitalized named exports, aliases and default exports. Inline object types and simple local interfaces and type aliases are supported. An empty array means no declared parameters or properties. A `null` contract means the tool could not resolve the props locally, for example when the type is imported, inherited or generic. Use the TypeScript checker for project-wide inference. Parser failures use the same diagnostic format as compilation.
+Discovery covers local synchronous JSX functions, capitalized named exports, aliases and default exports. Inline object types and simple local interfaces and type aliases are supported. An empty array means no declared parameters or properties. A `null` contract means the tool could not resolve the props locally, for example when the type is imported, inherited or generic. Parser failures use the same diagnostic format as compilation.
+
+### Project-wide prop types
+
+When you already have a TypeScript project, pass its program and matching TypeScript module to resolve imported types, inherited properties and generic instantiations. The compiler has an optional TypeScript peer dependency. The default source-only path does not load it.
+
+```ts
+import * as ts from 'typescript'
+import { describeComponents } from '@bingo/compiler'
+
+const config = ts.readConfigFile('tsconfig.json', ts.sys.readFile)
+if (config.error) throw new Error('Cannot read tsconfig.json')
+const parsed = ts.parseJsonConfigFileContent(config.config, ts.sys, process.cwd())
+const program = ts.createProgram(parsed.fileNames, parsed.options)
+const file = program.getSourceFile('src/Card.tsx')
+if (!file) throw new Error('Card.tsx is missing from the project')
+const cards = describeComponents(file.text, {
+  filename: file.fileName,
+  project: { ts, program },
+})
+```
+
+Reuse the same program for multiple files. An absent file or a stale source string raises a diagnostic. The project path prints each prop's type using the checker, so optional values can include `undefined` under strict null checks. A union of prop shapes, a free type parameter or an index signature produces `null`. Check the project's own TypeScript diagnostics before consuming the metadata. Discovery still covers only JSX functions defined and exported by the supplied file.

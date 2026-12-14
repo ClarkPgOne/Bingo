@@ -35,7 +35,7 @@ export function Greeting() {
 - Replace objects and arrays with expressions such as `profile = {...profile, name}` and `list = [...list, item]`. Direct mutations such as `profile.name = name` and `list.push(item)` do not notify shallow subscribers. For in-place updates, see [reactive and mutable](deep.md).
 - Put state-dependent branches in JSX expressions. A plain `if` during component setup runs only once.
 - Use `onClick={handler}` and similar props for native events. Bingo inserts text through `Text` nodes by default. Your application must validate the sources of URL attributes.
-- Use `bind:value` on text inputs and single-select dropdowns. If the initial value is numeric, Bingo converts input with `Number`, which turns an empty string into 0. Use `bind:checked` for checkboxes.
+- Use `bind:value` on text inputs and single-select dropdowns. If the initial value is numeric, Bingo converts input with `Number`, which turns an empty string into 0. Use `bind:checked` for checkboxes. See [form bindings](forms.md) for multiple selection arrays and text committed after IME composition.
 
 For a component that edits plain arrays in place, try [automatic mode](automatic.md). The directive also enables inferred calculations and keyed array maps. Check [compiler diagnostics](diagnostics.md) for error codes and hints.
 
@@ -199,6 +199,22 @@ function Editors() {
 
 Reordering the two fields during an edit preserves each draft. Removing one and restoring it in a later edit starts a fresh draft. A number such as `key={1}` and a string such as `key="1"` identify separate instances.
 
-Keep all calls to a repeated component in the same direct return tree, including HTML children and fragments. Missing, duplicate, dynamic or ambiguous keys disable restoration for the whole group. Recursive calls, ambiguous aliases, conditional branches, list callbacks, slots, namespace imports and package imports skip the handoff. The compiler never matches state by DOM position or array index.
+A component rendered directly on the right of `&&` or in a `?:` arm can keep its state across edits when each instance has a distinct literal key.
+
+```tsx
+function Addresses() {
+  let shipping = true
+  return (
+    <section>
+      <button onClick={() => (shipping = !shipping)}>Switch address</button>
+      {shipping ? <Draft key="shipping" /> : <Draft key="billing" />}
+    </section>
+  )
+}
+```
+
+A hot update keeps the visible draft. Switching addresses unmounts the previous draft and clears its saved fields. Returning to that address starts fresh. Use a parent field to keep a draft beyond the lifetime of its branch.
+
+Keep all calls to a repeated component in the same direct return tree, including HTML children and fragments. Missing, duplicate, dynamic or ambiguous keys disable restoration for the whole group. The same applies when a component has both conditional and unconditional instances. Recursive calls, ambiguous aliases, nested branch expressions, list callbacks, slots, namespace imports and package imports skip the handoff. The compiler never matches state by DOM position or array index.
 
 A unique directly bound control can restore focus and text selection, including selection direction. The field, tag, input type, ID and name must be compatible. Ambiguous bindings and controls that have lost their identity skip focus restoration. Vite stores the snapshot in memory. Register external resources with `onCleanup` during setup. A full page refresh starts over.

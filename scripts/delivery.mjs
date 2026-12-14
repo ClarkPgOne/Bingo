@@ -1,0 +1,62 @@
+import assert from 'node:assert/strict'
+import { execFileSync } from 'node:child_process'
+import { createHash } from 'node:crypto'
+import {
+  cpSync,
+  copyFileSync,
+  readFileSync,
+  writeFileSync,
+  mkdirSync,
+  mkdtempSync,
+  rmSync,
+} from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join, resolve } from 'node:path'
+
+const { version } = JSON.parse(readFileSync('package.json', 'utf8'))
+assert.match(version, /^\d+\.\d+\.\d+$/)
+const name = 'Bingo-' + version
+const staging = mkdtempSync(join(tmpdir(), 'bingo-delivery-'))
+const folder = join(staging, name)
+const output = resolve('dist', name + '.tar.gz')
+try {
+  mkdirSync(join(folder, 'packages'), { recursive: true })
+  const packages = join('dist/release', version)
+  const hashes = readFileSync(join(packages, 'SHA256SUMS'), 'utf8')
+  for (const row of hashes.trim().split('\n')) {
+    const [hash, file] = row.split('  ')
+    assert.match(file, /^[a-z0-9.-]+\.tgz$/)
+    const path = join(packages, file)
+    assert.equal(createHash('sha256').update(readFileSync(path)).digest('hex'), hash)
+    copyFileSync(path, join(folder, 'packages', file))
+  }
+  writeFileSync(join(folder, 'packages/SHA256SUMS'), hashes)
+  for (const file of ['LICENSE', 'SECURITY.md', 'llms.txt']) copyFileSync(file, join(folder, file))
+  for (const [from, to] of [
+    ['dist/site', 'site'],
+    ['examples/server/dist/static', 'static'],
+    ['tools/devtools/dist', 'devtools'],
+    ['dist/editor', 'editor'],
+    ['benchmarks/results/v1.0.0', 'benchmarks'],
+  ]) {
+    cpSync(from, join(folder, to), {
+      recursive: true,
+      filter: (src) => !src.split(/[\\/]/).at(-1).startsWith('.'),
+    })
+  }
+  const notes = readFileSync('docs/release.md', 'utf8')
+  assert.ok(notes.startsWith('# Bingo ' + version + '\n'))
+  writeFileSync(
+    join(folder, 'README.md'),
+    notes.split('## What changed')[0] +
+      '## Explore Bingo\n\nOpen site/index.html for the guides. Serve the site directory with a static HTTP server to run its playground. The static directory holds the pre-rendered example. The devtools directory contains the unpacked Chromium panel. The editor directory provides code snippets.\n',
+  )
+  execFileSync('tar', ['-czf', output, '-C', staging, name], {
+    env: { ...process.env, COPYFILE_DISABLE: '1' },
+  })
+  const sum = createHash('sha256').update(readFileSync(output)).digest('hex')
+  writeFileSync(output + '.sha256', sum + '  ' + name + '.tar.gz\n')
+  console.log('Built ' + output + ' (' + sum + ')')
+} finally {
+  rmSync(staging, { recursive: true, force: true })
+}

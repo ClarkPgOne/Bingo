@@ -18,7 +18,7 @@ type Rows<T, Item = () => T, Index = () => number> = {
 }
 
 // Only compiler helpers can produce markup. Objects supplied by a view cannot opt out of escaping.
-type Selection = { value: string; matched: boolean }
+type Selection = { value: string; matched: boolean } | Set<string>
 // An option is compiled before its select. Defer only the selected attribute,
 // carrying it through fragments and lists without replaying user expressions.
 type Body = string | ((selection?: Selection) => string)
@@ -103,23 +103,41 @@ export function renderToString(view: () => unknown, options?: RenderOptions): st
 
 type View = () => unknown
 
-// Stop waiting even if the producer is still doing I/O. Detach on every pull so
-// a long response never accumulates abort listeners.
-function pull(source: Iterator<View> | AsyncIterator<View>, signal: AbortSignal) {
+class DeferredSection {
+  constructor(readonly resolve: (signal?: AbortSignal) => Promise<View>) {}
+}
+
+export type StreamSection = View | PromiseLike<View> | DeferredSection
+
+/** Start a data load only when the consumer requests this section. */
+export function defer<T>(
+  load: (signal?: AbortSignal) => PromiseLike<T>,
+  view: (data: T) => unknown,
+): DeferredSection {
+  return new DeferredSection(async (signal) => {
+    const data = await load(signal)
+    // Wait outside the reactive scope. The synchronous view runs only after
+    // the stream checks cancellation and establishes this request's key mode.
+    return () => view(data)
+  })
+}
+
+// Detach after every operation. A late rejection must remain handled even
+// when the caller has already stopped waiting for the underlying I/O.
+function waitFor<T>(signal: AbortSignal | undefined, start: () => T | PromiseLike<T>) {
+  if (!signal) return start()
+  signal.throwIfAborted()
   let cancel!: () => void
-  return new Promise<IteratorResult<View>>((resolve, reject) => {
+  return new Promise<T>((resolve, reject) => {
     cancel = () => reject(signal.reason)
     signal.addEventListener('abort', cancel, { once: true })
-    Promise.resolve(source.next()).then(resolve, reject)
+    Promise.resolve(start()).then(resolve, reject)
   }).finally(() => signal.removeEventListener('abort', cancel))
 }
 
-/**
- * Yield one escaped snapshot per pull. Await data in the producer, outside the
- * synchronous views, and pass the same signal to its I/O to cancel that work.
- */
+/** Yield one escaped snapshot per pull, resolving deferred sections in order. */
 export async function* renderToStream(
-  views: Iterable<View> | AsyncIterable<View>,
+  views: Iterable<StreamSection> | AsyncIterable<StreamSection>,
   signal?: AbortSignal,
   options?: RenderOptions,
 ): AsyncGenerator<string, void, void> {
@@ -127,19 +145,32 @@ export async function* renderToStream(
   const source =
     Symbol.asyncIterator in views ? views[Symbol.asyncIterator]() : views[Symbol.iterator]()
   let done = false
+  let failed = false
   try {
     while (true) {
-      signal?.throwIfAborted()
-      const step = await (signal ? pull(source, signal) : source.next())
+      const step = await waitFor(signal, () => source.next())
       signal?.throwIfAborted()
       if (step.done) {
         done = true
         return
       }
-      const chunk = renderToString(step.value, options)
+      const section = step.value
+      const view =
+        typeof section === 'function'
+          ? section
+          : await waitFor(signal, () =>
+              section instanceof DeferredSection ? section.resolve(signal) : section,
+            )
+      signal?.throwIfAborted()
+      if (typeof view !== 'function')
+        throw new TypeError('Bingo: a stream section must resolve to a synchronous view')
+      const chunk = renderToString(view, options)
       signal?.throwIfAborted()
       yield chunk
     }
+  } catch (error) {
+    failed = true
+    throw error
   } finally {
     if (!done) {
       // An async generator queues return() behind its pending next(). Never
@@ -148,7 +179,15 @@ export async function* renderToStream(
         void Promise.resolve()
           .then(() => source.return?.())
           .catch(() => {})
-      else await source.return?.()
+      else {
+        try {
+          await waitFor(signal, () => source.return?.())
+        } catch (error) {
+          // An explicit early return reports cleanup failures. A failed
+          // section keeps its original error even when closing also fails.
+          if (!failed) throw error
+        }
+      }
     }
   }
 }
@@ -243,9 +282,22 @@ export function element(
     if (/^(on|ref$)/i.test(raw)) continue
     let key = raw === 'className' ? 'class' : raw === 'htmlFor' ? 'for' : raw
     let value = props![raw]
-    if (key === 'bind:value' || key === 'bind:checked') {
-      key = key.slice(5)
+    if (
+      key === 'bind:value' ||
+      key === 'bind:checked' ||
+      key === 'bind:committed' ||
+      key === 'bind:values'
+    ) {
       value = Array.isArray(value) ? value[0]() : (value as Source).value
+      if (key === 'bind:values') {
+        if (name !== 'select' || !Array.isArray(value) || value.some((v) => typeof v !== 'string'))
+          throw new TypeError('Bingo: bind:values expects an array of strings on a multiple select')
+        choice = new Set(value.map(escape))
+        continue
+      }
+      if (key === 'bind:committed' && typeof value !== 'string')
+        throw new TypeError('Bingo: bind:committed expects a string')
+      key = key === 'bind:committed' ? 'value' : key.slice(5)
     } else if (typeof value === 'function') value = value()
     if (value == null) continue
     if (key === 'style' && typeof value === 'object' && value) value = styleText(value)
@@ -276,8 +328,12 @@ export function element(
       throw new Error('Bingo: unsafe server URL in ' + key)
     start += ' ' + key + '="' + escape(text) + '"'
   }
-  if (choice && multiple)
-    throw new TypeError('Bingo: use selected on individual options for multiple selects')
+  if (choice instanceof Set) {
+    if (!multiple) throw new TypeError('Bingo: bind:values requires a multiple select')
+  } else if (choice && multiple)
+    throw new TypeError(
+      'Bingo: use bind:values or selected on individual options for multiple selects',
+    )
   const end = '</' + tag + '>'
   if (name === 'optgroup')
     return html((selection) => start + '>' + output(content, selection) + end)
@@ -287,8 +343,13 @@ export function element(
     // A missing value uses the label with HTML spaces collapsed and trimmed.
     const value = optionValue ?? body.replace(/[\t\n\f\r ]+/g, ' ').replace(/^ | $/g, '')
     return html((selection) => {
-      const active = selection ? !selection.matched && selection.value === value : selected
-      if (active && selection) selection.matched = true
+      const active =
+        selection instanceof Set
+          ? selection.has(value)
+          : selection
+            ? !selection.matched && selection.value === value
+            : selected
+      if (active && selection && !(selection instanceof Set)) selection.matched = true
       return start + (active ? ' selected>' : '>') + body + end
     })
   }

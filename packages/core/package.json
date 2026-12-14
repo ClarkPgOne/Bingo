@@ -1,6 +1,6 @@
 {
   "name": "@bingo/core",
-  "version": "0.1.0-alpha.1",
+  "version": "1.0.0",
   "type": "module",
   "private": true,
   "license": "MIT",
@@ -12,6 +12,10 @@
     ".": {
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
+    },
+    "./forms": {
+      "types": "./dist/forms.d.ts",
+      "import": "./dist/forms.js"
     },
     "./frame": {
       "types": "./dist/frame.d.ts",

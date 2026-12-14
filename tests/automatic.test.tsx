@@ -240,3 +240,85 @@ it('passes the option and located errors through the Vite transform', () => {
     { line: 2, column: 1 },
   )
 })
+
+it('tracks filtered, projected and short-circuit reads through edits and replacements', async () => {
+  function Inventory() {
+    'use bingo'
+    let rows = [{ price: 2 }, { price: 5 }]
+    let minimum = 3
+    const subtotal = rows
+      .filter((row) => row.price >= minimum)
+      .map((row) => row.price)
+      .reduce((sum, price) => sum + price, 0)
+    const first = rows.find((row) => row.price >= minimum)?.price ?? 0
+    const index = rows.findIndex((row) => row.price >= minimum)
+    const any = rows.some((row) => row.price >= minimum)
+    const all = rows.every((row) => row.price >= minimum)
+    const prices = rows.map((row) => row.price + minimum)
+    const summary = `${subtotal}/${first}/${index}/${any}/${all}/${prices[0]}`
+    return (
+      <section>
+        <button onClick={() => (rows[0].price = 4)}>Change</button>
+        <button onClick={() => (minimum = 6)}>Threshold</button>
+        <button onClick={() => rows.push({ price: 9 })}>Add</button>
+        <button onClick={() => (rows = [{ price: 7 }])}>Replace</button>
+        <output>{summary}</output>
+      </section>
+    )
+  }
+  const host = document.createElement('div')
+  const dispose = mount(Inventory, host)
+  const output = host.querySelector('output')!
+  expect(output.textContent).toBe('5/5/1/true/false/5')
+  const expected = [
+    '9/4/0/true/true/7',
+    '0/0/-1/false/false/10',
+    '9/9/2/true/false/10',
+    '7/7/0/true/true/13',
+  ]
+  for (const [i, button] of host.querySelectorAll('button').entries()) {
+    button.click()
+    await nextTick()
+    expect(output.textContent).toBe(expected[i])
+  }
+  dispose()
+})
+
+it('keeps side effects, unknown receivers and shadowed array methods out of calculations', () => {
+  const { code } = compile(`function Inventory(){
+    'use bingo'
+    const rows = [1, 2]
+    const other = { map: run }
+    const side = rows.filter(x => record(x)).map(x => x + 1)
+    const changed = rows.some(x => x++)
+    const writes = rows.map(x => rows.push(x))
+    const later = rows.map(x => x + tax)
+    const tax = 2
+    const shadowed = rows.filter(rows => rows.map(x => x))
+    const unknown = rows.find(x => x).map(x => x)
+    const fake = other.map(x => x)
+    const computed = rows['map'](x => x)
+    const provided = rows.map(x => x, context)
+    const destructured = rows.find(({ x }) => x)
+    const asyncValue = rows.map(async x => x)
+    const inBlock = rows.every(x => { return x })
+    const sorted = rows.sort((a,b) => a - b)
+    return <p>{side}</p>
+  }`)
+  expect(code).not.toContain('_bg_computed')
+})
+
+it('does not defer directly overridden array methods', () => {
+  const { code } = compile(`function View(){
+    'use bingo'
+    const rows = [1]
+    rows.map = record
+    rows['filter'] = custom
+    const projected = rows.map(x => x + 1)
+    const filtered = rows.filter(x => x > 0).map(x => x + 1)
+    const ready = rows.some(x => x > 0)
+    return <i>{ready}</i>
+  }`)
+  expect(code.match(/_bg_computed\(/g)).toHaveLength(1)
+  expect(code).toMatch(/_bg_computed\(\(\) => rows.some/)
+})

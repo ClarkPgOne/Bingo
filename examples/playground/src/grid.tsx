@@ -113,7 +113,7 @@ function StockCount() {
       <header id="top">
         <div class="container">
           <div class="brand">
-            <img alt="" width="30" height="30" src="/bingo.svg" />
+            <img alt="" width="30" height="30" src="./bingo.svg" />
             Bingo
           </div>
           <span>Large form</span>

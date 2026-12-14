@@ -246,3 +246,31 @@ it('skips all local instances of a binding when even one call is ambiguous', () 
     expect(code.match(/= _bg_restore\(/g), rows).toHaveLength(3)
   }
 })
+
+it('restores keyed direct branches with stable captures and unregisters disposed fields', () => {
+  const condition = '{enabled ? <Child key="ship"/> : <Child key="bill"/>}'
+  const source = entry.replace('<Child />', condition)
+  const code = compile(source, { hot: true }).code
+  expect(code.match(/_bg_keyed\("/g)).toHaveLength(2)
+  expect(code).toContain('_bg_cleanup(')
+  expect(code).toContain('_bg_slots.splice(')
+  expect(compile(source).code).not.toContain('_bg_cleanup')
+  const dev = devTransform()
+  const page = (body: string) =>
+    dev(
+      "import Child from './Child'; export function Page(){let enabled=true;return <main>" +
+        body +
+        '</main>}',
+    )
+  expect(page(condition).match(/\.enter\(/g)).toHaveLength(2)
+  expect(page('{enabled && <Child key={1} />}')).toContain('.enter(')
+  for (const branch of [
+    '{enabled ? <Child key="x"/> : <Child key="x"/>}',
+    '{enabled ? <Child key="x"/> : <Child/>}',
+    '{enabled && <Child key={enabled}/>}',
+    '{enabled && <Child key="x"/>}{Child()}',
+    '{() => enabled && <Child key="x"/>}',
+    '{items.map(x => x && <Child key="x"/>)}',
+  ])
+    expect(page(branch), branch).not.toContain('.enter(')
+})

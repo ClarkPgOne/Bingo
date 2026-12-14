@@ -9,6 +9,8 @@ export type DOMAttributes<E extends Element> = {
   ref?: (el: E) => void
   'bind:value'?: string | number
   'bind:checked'?: boolean
+  'bind:values'?: E extends HTMLSelectElement ? string[] : never
+  'bind:committed'?: E extends HTMLInputElement | HTMLTextAreaElement ? string : never
   onClick?: Handler<E, MouseEvent>
   onDoubleClick?: Handler<E, MouseEvent>
   onSubmit?: Handler<E, SubmitEvent>

@@ -2,7 +2,7 @@
 
 **Write state with `let`. Update the DOM where the value changes.**
 
-Bingo is an experimental TypeScript UI framework. Its JSX compiler generates DOM operations and reactive reads. Each binding tracks the values it uses, so a change can update one text node, property or region. The browser runtime has no third-party dependencies.
+Bingo is a TypeScript UI framework. [Version 1.0.0](docs/release.md) ships as source and local installation archives under the MIT License. Its JSX compiler generates DOM operations and reactive reads. Each binding tracks the values it uses, so a change can update one text node, property or region. The browser runtime has no third-party dependencies.
 
 ```tsx
 import { mount, derived } from '@bingo/core'
@@ -20,6 +20,10 @@ function Counter() {
 
 mount(Counter, '#app')
 ```
+
+## Start here
+
+Use the [release guide](docs/release.md) to create an application from the packaged CLI. From a checkout, run the playground below or build the [documentation site](docs/site.md) with `npm run build:site` and `npm run preview:site`. For a compact index of examples and compiler rules see [llms.txt](llms.txt).
 
 ## Run the playground
 
@@ -53,7 +57,7 @@ npm run dev
 
 Start in `src/main.tsx`. Run `npm run build` to check types and bundle the app into `dist/`. The starter includes a portable copy of the runtime, router, store, type declarations and Vite plugin in `vendor/`. Later changes to this workspace do not automatically update that copy. The starter enables [hot updates across compatible local and imported components](docs/guide.md#5-hot-updates) in development.
 
-The `@bingo/*` packages are private to this workspace. Use the local starter. The public npm package called `bingo` belongs to a different project.
+The workspace packages are private. Use the local starter or the `create-bingo-1.0.0.tgz` archive from this project. Installing an unscoped registry package by name can select unrelated software.
 
 ## Working with Bingo
 
@@ -64,7 +68,7 @@ The `@bingo/*` packages are private to this workspace. Use the local starter. Th
 | Deep state | Track individual fields with [`reactive`](docs/deep.md) or use `mutable` to subscribe to a whole record. |
 | Derived values | Import `derived` from `@bingo/core` and write `const total = derived(() => price * quantity)`. |
 | Plain TypeScript | Use `signal(0)`, `computed(() => count.value * 2)` and explicit `.value` reads. |
-| Form controls | Use `<input bind:value={name} />` or `<input type="checkbox" bind:checked={done} />`. |
+| Form controls | Use `bind:value` for immediate input, `bind:checked` for checkboxes and [extended bindings](docs/forms.md) for multiple selection and composition. |
 | Lists | Reassign the array and supply a unique key with `<For each={items} by={item => item.id}>`. |
 | Host frameworks | [Embed a compiled component](docs/embedding.md) in HTML, React or Vue and update its props in place. |
 | Background work | Use [`scheduleFrames`](docs/frame.md) from `@bingo/core/frame` to split a loop over animation frames. |
@@ -84,7 +88,7 @@ Read the [component and API guide](docs/guide.md), [compiler diagnostics and com
 | [compiler](packages/compiler/src/index.ts) | Babel transforms for state, scope analysis and JSX |
 | [vite-plugin](packages/vite-plugin/src/index.ts) | Vite integration and compiled source inspection |
 | [store](packages/store/src/index.ts) | Field and record subscriptions |
-| [router](packages/router/src/index.ts) | Hash routes, parameters, query strings and fallbacks |
+| [router](packages/router/src/index.ts) | [Hash and History routes, base paths, synchronous guards and server matching](docs/router.md) |
 | [create-bingo](packages/create-bingo/index.mjs) | Standalone TypeScript and Vite starter |
 | [playground](examples/playground/src/main.tsx) | Interactive examples built with Bingo |
 | [server example](examples/server/dev.mjs) | Request-time HTML and deferred interaction |
@@ -95,6 +99,12 @@ Read the [component and API guide](docs/guide.md), [compiler diagnostics and com
 
 | Command | Purpose |
 | --- | --- |
+| `npm run build:delivery` | Build the versioned archive with the installer, packages, documentation, static example and developer tools. |
+| `npm run test:release` | Install local runtime archives and generate an app outside the workspace. |
+| `npm run test:site` | Build the documentation and test links, mobile widths and the embedded playground. |
+| `npm run test:static` | Check [static generation](docs/static.md) and links without JavaScript. |
+| `npm run test:forms` | Exercise multiple selections and synthetic composition in three engines. |
+| `npm run bench:tree:local` | Check 270 new documents without replacing the historical tree report. |
 | `npm run dev` | Build the workspace packages and start the playground. |
 | `npm run dev:lib` | Watch package sources in a second terminal. Restart Vite after compiler or plugin changes. |
 | `npm run build:lib` | Generate ESM packages, declarations and source maps. |
@@ -148,7 +158,7 @@ Install the test browsers with `pnpm exec playwright install chromium firefox we
 
 ## Scope
 
-Bingo is an experimental alpha. Signals are shallow by default. Component setup runs once per mount, destructuring captures snapshots and JSX requires explicit attributes. Hot updates support one local entry root and unambiguous direct child instances. Streaming renders synchronous sections in order. Hydration assumes matching initial data and list order. See the [roadmap](docs/roadmap.md) for current limits.
+Signals are shallow by default. Component setup runs once per mount, destructuring captures snapshots and JSX requires explicit attributes. Hot updates preserve compatible direct instances and literal-keyed conditional branches. Streaming resolves sections in order. Hydration can use public keys to match reordered initial rows. The [roadmap](docs/roadmap.md) tracks performance goals, device coverage and remaining limitations.
 
 ## Contributing
 

@@ -28,6 +28,7 @@ type Helper =
   | 'computed'
   | 'component'
   | 'element'
+  | 'formElement'
   | 'fragment'
   | 'template'
   | 'listBlock'
@@ -424,6 +425,7 @@ function plugin({
           const native = t.isJSXIdentifier(name) && /^[a-z]/.test(name.name)
           const props: (t.ObjectMethod | t.ObjectProperty)[] = []
           const attributes = path.isJSXElement() ? path.get('openingElement').get('attributes') : []
+          let extendedField = false
           for (const attrPath of attributes) {
             const attr = attrPath.node
             if (t.isJSXSpreadAttribute(attr)) throw compilerError(attrPath, 'BINGO_SPREAD')
@@ -463,7 +465,42 @@ function plugin({
             }
             let value: t.Expression
             if (key.startsWith('bind:')) {
-              if (!['bind:value', 'bind:checked'].includes(key) || !t.isMemberExpression(expr)) {
+              if (key === 'bind:values' || key === 'bind:committed') {
+                extendedField = true
+                // The control must keep the same kind throughout its lifetime.
+                const tag = t.isJSXIdentifier(name) ? name.name : ''
+                const attrs = opening!.attributes.filter((a): a is t.JSXAttribute =>
+                  t.isJSXAttribute(a),
+                )
+                const find = (key: string) => attrs.find((a) => jsxName(a.name) === key)
+                const multiple = find('multiple')
+                const type = find('type')?.value
+                const compatible =
+                  key === 'bind:values'
+                    ? tag === 'select' &&
+                      multiple &&
+                      (!multiple.value ||
+                        t.isStringLiteral(multiple.value) ||
+                        (t.isJSXExpressionContainer(multiple.value) &&
+                          t.isBooleanLiteral(multiple.value.expression, { value: true })))
+                    : tag === 'textarea' ||
+                      (tag === 'input' &&
+                        (type === undefined ||
+                          (t.isStringLiteral(type) &&
+                            /^(text|search|tel|url|email|password)$/i.test(type.value))))
+                if (
+                  !compatible ||
+                  find('value') ||
+                  find('checked') ||
+                  attrs.filter((a) => jsxName(a.name).startsWith('bind:')).length !== 1
+                ) {
+                  throw compilerError(attrPath, 'BINGO_FORM_BINDING')
+                }
+              }
+              if (
+                !['bind:value', 'bind:checked', 'bind:committed', 'bind:values'].includes(key) ||
+                !t.isMemberExpression(expr)
+              ) {
                 throw compilerError(attrPath, 'BINGO_BINDING')
               }
               const binding = t.isIdentifier(expr.object) && path.scope.getBinding(expr.object.name)
@@ -545,7 +582,10 @@ function plugin({
               source ? t.nullLiteral() : (single ?? t.arrayExpression(children)),
             ]
             if (svg) args.push(t.booleanLiteral(true))
-            out = t.callExpression(helper('element'), args)
+            out = t.callExpression(
+              helper(extendedField && !server && !hydrate ? 'formElement' : 'element'),
+              args,
+            )
           } else {
             if (children.length)
               props.push(
@@ -625,13 +665,15 @@ function plugin({
         const imports = new Map<string, t.ImportSpecifier[]>()
         for (const [key, id] of helpers) {
           const source =
-            key === 'deepSignal' || key === 'reactive'
-              ? debugStore
-                ? '@bingo/store/debug'
-                : store
-              : trace && (key === 'signal' || key === 'computed')
-                ? '@bingo/core/debug'
-                : runtime
+            key === 'formElement'
+              ? '@bingo/core/forms'
+              : key === 'deepSignal' || key === 'reactive'
+                ? debugStore
+                  ? '@bingo/store/debug'
+                  : store
+                : trace && (key === 'signal' || key === 'computed')
+                  ? '@bingo/core/debug'
+                  : runtime
           const specifiers = imports.get(source) ?? []
           specifiers.push(t.importSpecifier(id, t.identifier(key)))
           imports.set(source, specifiers)

@@ -34,6 +34,10 @@ const rules = {
     'bind:value / bind:checked requires a component let or a writable signal.value',
     'Use bind:value or bind:checked with a component-level let or a writable property.',
   ],
+  BINGO_FORM_BINDING: [
+    'incompatible form control or competing value bindings',
+    'Use bind:values on <select multiple> or bind:committed on a text input or textarea. Use one binding without a separate value or checked attribute.',
+  ],
   BINGO_DERIVED_BINDING: [
     'cannot bind to a derived value',
     'Bind the input to writable source state, or use value={total} for a one-way display.',

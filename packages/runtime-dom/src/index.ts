@@ -41,9 +41,7 @@ export function mount(view: () => Child, target: string | Element) {
 }
 
 /** Component setup is isolated from the surrounding dynamic expression. */
-export function component<P extends object>(view: Component<P>, props: P): Child {
-  return untrack(view, props)
-}
+export const component: <P extends object>(view: Component<P>, props: P) => Child = untrack
 
 function attribute(node: Element, key: string, value: unknown) {
   if (key === 'className') key = 'class'

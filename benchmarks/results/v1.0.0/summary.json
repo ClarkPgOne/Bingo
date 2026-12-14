@@ -1,0 +1,423 @@
+{
+  "meta": {
+    "date": "2026-12-14T09:49:04.190Z",
+    "browser": "158.0.8127.108",
+    "platform": "darwin",
+    "arch": "arm64",
+    "cpu": "Apple M2 Pro",
+    "versions": {
+      "react": "19.3.1",
+      "reactDOM": "19.3.1",
+      "vue": "3.5.47",
+      "solid": "1.9.21",
+      "solidCompiler": "1.9.19"
+    },
+    "warmups": 4,
+    "rounds": 11,
+    "memoryRounds": 5,
+    "cycles": 5,
+    "cases": [
+      1000,
+      10000,
+      "10000-string"
+    ]
+  },
+  "summary": {
+    "1000": {
+      "native": {
+        "mount": {
+          "commit": 0.35,
+          "total": 2.25
+        },
+        "update": {
+          "commit": 0.035,
+          "total": 0.305
+        },
+        "swap": {
+          "commit": 0.01,
+          "total": 0.155
+        },
+        "unmount": {
+          "commit": 0.18,
+          "total": 0.185
+        },
+        "moves": 2,
+        "embedder": 1215584,
+        "heap": 36216,
+        "changedHeap": 36216,
+        "retained": 36,
+        "nodes": 2001,
+        "retainedNodes": 0,
+        "retainedListeners": 0
+      },
+      "bingo": {
+        "mount": {
+          "commit": 0.46,
+          "total": 2.245
+        },
+        "update": {
+          "commit": 0.055,
+          "total": 0.32
+        },
+        "swap": {
+          "commit": 0.05,
+          "total": 0.19
+        },
+        "unmount": {
+          "commit": 0.235,
+          "total": 0.245
+        },
+        "moves": 2,
+        "embedder": 1208536,
+        "heap": 175200,
+        "changedHeap": 180136,
+        "retained": 144,
+        "nodes": 2002,
+        "retainedNodes": 0,
+        "retainedListeners": 0
+      },
+      "react": {
+        "mount": {
+          "commit": 0.655,
+          "total": 2.47
+        },
+        "update": {
+          "commit": 0.19,
+          "total": 0.525
+        },
+        "swap": {
+          "commit": 1.64,
+          "total": 3.24
+        },
+        "unmount": {
+          "commit": 0.495,
+          "total": 0.5
+        },
+        "moves": 999,
+        "embedder": 1211736,
+        "heap": 408208,
+        "changedHeap": 633996,
+        "retained": 1396,
+        "nodes": 2001,
+        "retainedNodes": 0,
+        "retainedListeners": 0
+      },
+      "vue": {
+        "mount": {
+          "commit": 0.635,
+          "total": 2.515
+        },
+        "update": {
+          "commit": 0.115,
+          "total": 0.37
+        },
+        "swap": {
+          "commit": 0.12,
+          "total": 0.265
+        },
+        "unmount": {
+          "commit": 0.31,
+          "total": 0.315
+        },
+        "moves": 2,
+        "embedder": 1208608,
+        "heap": 533024,
+        "changedHeap": 537396,
+        "retained": 1084,
+        "nodes": 2003,
+        "retainedNodes": 0,
+        "retainedListeners": 0
+      },
+      "solid": {
+        "mount": {
+          "commit": 0.58,
+          "total": 2.405
+        },
+        "update": {
+          "commit": 0.07,
+          "total": 0.33
+        },
+        "swap": {
+          "commit": 0.115,
+          "total": 0.26
+        },
+        "unmount": {
+          "commit": 0.225,
+          "total": 0.23
+        },
+        "moves": 2,
+        "embedder": 1208464,
+        "heap": 571748,
+        "changedHeap": 584640,
+        "retained": 944,
+        "nodes": 2001,
+        "retainedNodes": 0,
+        "retainedListeners": 0
+      }
+    },
+    "10000": {
+      "native": {
+        "mount": {
+          "commit": 2.95,
+          "total": 24.35
+        },
+        "update": {
+          "commit": 0.44,
+          "total": 4.22
+        },
+        "swap": {
+          "commit": 0.025,
+          "total": 1.54
+        },
+        "unmount": {
+          "commit": 2.03,
+          "total": 2.04
+        },
+        "moves": 2,
+        "embedder": 13631920,
+        "heap": 360180,
+        "changedHeap": 360180,
+        "retained": 0,
+        "nodes": 20001,
+        "retainedNodes": 0,
+        "retainedListeners": 0
+      },
+      "bingo": {
+        "mount": {
+          "commit": 3.95,
+          "total": 24.105
+        },
+        "update": {
+          "commit": 0.685,
+          "total": 4.03
+        },
+        "swap": {
+          "commit": 0.305,
+          "total": 1.81
+        },
+        "unmount": {
+          "commit": 2.275,
+          "total": 2.29
+        },
+        "moves": 2,
+        "embedder": 13631992,
+        "heap": 1626564,
+        "changedHeap": 1665908,
+        "retained": 1224,
+        "nodes": 20002,
+        "retainedNodes": 0,
+        "retainedListeners": 0
+      },
+      "react": {
+        "mount": {
+          "commit": 4.8,
+          "total": 24.76
+        },
+        "update": {
+          "commit": 1.745,
+          "total": 5.145
+        },
+        "swap": {
+          "commit": 125.68,
+          "total": 147.09
+        },
+        "unmount": {
+          "commit": 6.95,
+          "total": 6.97
+        },
+        "moves": 9999,
+        "embedder": 13628072,
+        "heap": 3761004,
+        "changedHeap": 5843776,
+        "retained": 1048,
+        "nodes": 20001,
+        "retainedNodes": 0,
+        "retainedListeners": 0
+      },
+      "vue": {
+        "mount": {
+          "commit": 4.61,
+          "total": 24.61
+        },
+        "update": {
+          "commit": 1.18,
+          "total": 4.49
+        },
+        "swap": {
+          "commit": 1.185,
+          "total": 2.655
+        },
+        "unmount": {
+          "commit": 3.045,
+          "total": 3.065
+        },
+        "moves": 2,
+        "embedder": 13632064,
+        "heap": 5067740,
+        "changedHeap": 5114684,
+        "retained": 1632,
+        "nodes": 20003,
+        "retainedNodes": 0,
+        "retainedListeners": 0
+      },
+      "solid": {
+        "mount": {
+          "commit": 5.65,
+          "total": 25.345
+        },
+        "update": {
+          "commit": 1.08,
+          "total": 4.21
+        },
+        "swap": {
+          "commit": 1.48,
+          "total": 2.86
+        },
+        "unmount": {
+          "commit": 2.585,
+          "total": 2.595
+        },
+        "moves": 2,
+        "embedder": 13631920,
+        "heap": 5584792,
+        "changedHeap": 5607116,
+        "retained": 972,
+        "nodes": 20001,
+        "retainedNodes": 0,
+        "retainedListeners": 0
+      }
+    },
+    "10000-string": {
+      "native": {
+        "mount": {
+          "commit": 2.945,
+          "total": 25.935
+        },
+        "update": {
+          "commit": 0.505,
+          "total": 5.295
+        },
+        "swap": {
+          "commit": 0.035,
+          "total": 1.745
+        },
+        "unmount": {
+          "commit": 2.15,
+          "total": 2.165
+        },
+        "moves": 2,
+        "embedder": 13631920,
+        "heap": 360180,
+        "changedHeap": 360180,
+        "retained": 0,
+        "nodes": 20001,
+        "retainedNodes": 0,
+        "retainedListeners": 0
+      },
+      "bingo": {
+        "mount": {
+          "commit": 4.655,
+          "total": 26.57
+        },
+        "update": {
+          "commit": 0.81,
+          "total": 5.155
+        },
+        "swap": {
+          "commit": 0.54,
+          "total": 2.31
+        },
+        "unmount": {
+          "commit": 2.86,
+          "total": 2.89
+        },
+        "moves": 2,
+        "embedder": 13631992,
+        "heap": 1816444,
+        "changedHeap": 1856068,
+        "retained": 864,
+        "nodes": 20002,
+        "retainedNodes": 0,
+        "retainedListeners": 0
+      },
+      "react": {
+        "mount": {
+          "commit": 4.895,
+          "total": 25.345
+        },
+        "update": {
+          "commit": 1.745,
+          "total": 5.415
+        },
+        "swap": {
+          "commit": 125.9,
+          "total": 146.635
+        },
+        "unmount": {
+          "commit": 3.585,
+          "total": 3.62
+        },
+        "moves": 9999,
+        "embedder": 13628072,
+        "heap": 3605392,
+        "changedHeap": 5529692,
+        "retained": 1472,
+        "nodes": 20001,
+        "retainedNodes": 0,
+        "retainedListeners": 0
+      },
+      "vue": {
+        "mount": {
+          "commit": 4.515,
+          "total": 25.71
+        },
+        "update": {
+          "commit": 1.145,
+          "total": 4.94
+        },
+        "swap": {
+          "commit": 1.225,
+          "total": 2.98
+        },
+        "unmount": {
+          "commit": 3.07,
+          "total": 3.1
+        },
+        "moves": 2,
+        "embedder": 13632064,
+        "heap": 5067084,
+        "changedHeap": 5115616,
+        "retained": 1632,
+        "nodes": 20003,
+        "retainedNodes": 0,
+        "retainedListeners": 0
+      },
+      "solid": {
+        "mount": {
+          "commit": 5.79,
+          "total": 26.26
+        },
+        "update": {
+          "commit": 1.29,
+          "total": 4.67
+        },
+        "swap": {
+          "commit": 1.75,
+          "total": 3.305
+        },
+        "unmount": {
+          "commit": 2.63,
+          "total": 2.64
+        },
+        "moves": 2,
+        "embedder": 13631920,
+        "heap": 5584792,
+        "changedHeap": 5607116,
+        "retained": 972,
+        "nodes": 20001,
+        "retainedNodes": 0,
+        "retainedListeners": 0
+      }
+    }
+  }
+}

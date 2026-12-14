@@ -28,7 +28,11 @@ function invoke(task: Task) {
   else task.stop()
 }
 
-// Common case: a row or an effect has zero or one child. No collection or disposer closure is needed.
+// Set membership must not erase repeated registrations of the same cleanup.
+function register(tasks: Set<Task>, fn: Task) {
+  tasks.add(tasks.has(fn) ? () => invoke(fn) : fn)
+}
+
 export class Scope {
   declare protected tasks?: Task | Task[] | Set<Task>
   add(fn: Task) {
@@ -37,19 +41,11 @@ export class Scope {
       this.tasks = fn
       return
     }
-    // Sibling components can register the exact same cleanup. Give only duplicates a
-    // distinct entry so promotion to a Set never drops a registration.
-    const task =
-      typeof fn === 'function' &&
-      (tasks === fn ||
-        (tasks instanceof Set ? tasks.has(fn) : Array.isArray(tasks) && tasks.includes(fn)))
-        ? () => fn()
-        : fn
-    if (Array.isArray(tasks)) {
-      tasks.push(task)
-      if (tasks.length > 8) this.tasks = new Set(tasks)
-    } else if (tasks instanceof Set) tasks.add(task)
-    else this.tasks = [tasks, task]
+    // Most owners only lose their children on teardown. A dense registration log
+    // preserves duplicates and insertion order without hashing every subscription.
+    if (Array.isArray(tasks)) tasks.push(fn)
+    else if (tasks instanceof Set) register(tasks, fn)
+    else this.tasks = [tasks, fn]
   }
   delete(fn: Task) {
     const tasks = this.tasks
@@ -59,8 +55,15 @@ export class Scope {
       if (!tasks.size) this.tasks = undefined
     } else if (Array.isArray(tasks)) {
       const i = tasks.indexOf(fn)
-      if (i !== -1) tasks.splice(i, 1)
+      if (i < 0) return
+      tasks.splice(i, 1)
       if (tasks.length === 1) this.tasks = tasks[0]
+      // Only pay for indexed removal when a wide sibling group actually needs it.
+      if (tasks.length > 16) {
+        const index = new Set<Task>()
+        for (const task of tasks) register(index, task)
+        this.tasks = index
+      }
     }
   }
   clear() {
@@ -144,7 +147,7 @@ export class Dependency {
     return this.subscribers === undefined
   }
   // Text + input bindings often share a source. Keep that pair inline even across re-runs.
-  private subscribers?: Observer | Set<Observer>
+  declare private subscribers?: Observer | Set<Observer>
   declare private second?: Observer
   track(observer = active) {
     const current = this.subscribers

@@ -166,6 +166,43 @@ async function exercise(page, url, file, source, panelFile, leafFile) {
   assert.equal(await left.inputValue(), 'Apple')
   assert.equal(await right.inputValue(), '')
   assert.equal(await right.evaluate((node) => node.ownerDocument.activeElement === node), false)
+
+  // Toggle imported and nested local branches before an edit. Dormant controls
+  // must neither retain drafts nor capture focus from the currently visible one.
+  const shipping = page.getByRole('textbox', { name: 'shipping' })
+  const billing = page.getByRole('textbox', { name: 'billing' })
+  const first = page.getByRole('textbox', { name: 'first' })
+  const second = page.getByRole('textbox', { name: 'second' })
+  await shipping.fill('discarded')
+  await checkbox.uncheck()
+  await billing.fill('also discarded')
+  await checkbox.check()
+  assert.equal(await shipping.inputValue(), '')
+  for (const label of ['first', 'second']) {
+    await page.getByRole('button', { name: 'Toggle ' + label }).click()
+  }
+  await first.fill('one')
+  await second.fill('two')
+  await shipping.fill('fresh')
+  await shipping.evaluate((node) => node.setSelectionRange(1, 3))
+  source = source.replace('Added keys', 'Edited conditional branches')
+  writeFileSync(file, source)
+  await page.getByRole('heading', { name: 'Edited conditional branches' }).waitFor()
+  await check(8, 9, 9)
+  assert.equal(await first.inputValue(), 'one')
+  assert.equal(await second.inputValue(), 'two')
+  assert.equal(await shipping.inputValue(), 'fresh')
+  assert.deepEqual(
+    await shipping.evaluate((node) => [
+      node.ownerDocument.activeElement === node,
+      node.selectionStart,
+      node.selectionEnd,
+    ]),
+    [true, 1, 3],
+  )
+  await checkbox.uncheck()
+  assert.equal(await billing.inputValue(), '')
+  assert.deepEqual(errors, [])
 }
 
 // Vite excludes test-results from its file watcher.
@@ -198,6 +235,10 @@ export function Draft(props: { key: string }) {
   let text = ''
   return <input aria-label={props.key} bind:value={text} />
 }
+export function Branch(props: { key: string }) {
+  let detail = ''
+  return <input aria-label={props.key} bind:committed={detail} />
+}
 export function Repeated() {
   let count = 0
   return <button onClick={() => count++}>Repeated: {count}</button>
@@ -223,6 +264,18 @@ export function Repeated() {
     .replace(
       'function App()',
       `import { Editor, Repeated, Draft } from './Panel'
+import { Branch } from './Panel'
+function Conditional(props: { key: string }) {
+  let open = false
+  return <div>
+    <button onClick={() => open = !open}>Toggle {props.key}</button>
+    {open && <LocalDraft key="draft" label={props.key} />}
+  </div>
+}
+function LocalDraft(props: { key: string; label: string }) {
+  let detail = ''
+  return <input aria-label={props.label} bind:value={detail} />
+}
 function Counter(props: { key: number }) {
   let score = 0
   return <button onClick={() => score++}>Local {props.key}: {score}</button>
@@ -244,6 +297,8 @@ function App()`,
       `</h1>
       <Editor />
       <Repeated /><Repeated />
+      {enabled ? <Branch key="shipping" /> : <Branch key="billing" />}
+      <Conditional key="first" /><Conditional key="second" />
       <Draft key="left"/><Draft key="right"/><Counter key={1}/><Counter key={2}/>
       <input type="checkbox" bind:checked={enabled} />`,
     )
@@ -285,7 +340,7 @@ function App()`,
     /import\.meta\.hot|@vite\/client|bg_restore|bg_control|bg_slots|bg_context|virtual:bingo|data\.bingo/,
   )
   console.log(
-    'Cross-module and keyed updates, selection, cleanup, type checking and production build passed.',
+    'Cross-module, keyed and conditional updates, selection, cleanup, type checking and production build passed.',
   )
 } finally {
   rmSync(temp, { recursive: true, force: true })

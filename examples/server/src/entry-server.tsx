@@ -2,14 +2,14 @@ import { renderToStream } from '@bingo/core/server'
 import { Quantity } from './Quantity'
 
 const finishes = [
-  { id: 'moss', name: 'Moss green' },
-  { id: 'clay', name: 'Burnt clay' },
-  { id: 'ink', name: 'Midnight ink' },
+  { id: 'moss', file: 'index.html', name: 'Moss green' },
+  { id: 'clay', file: 'clay.html', name: 'Burnt clay' },
+  { id: 'ink', file: 'ink.html', name: 'Midnight ink' },
 ]
 
 type Finish = (typeof finishes)[number]
 
-function Product({ selected }: { selected: Finish }) {
+function Product({ selected, prerender }: { selected: Finish; prerender: boolean }) {
   'use bingo'
   return (
     <>
@@ -36,7 +36,7 @@ function Product({ selected }: { selected: Finish }) {
             {finishes.map((finish) => (
               <a
                 key={finish.id}
-                href={'/?finish=' + finish.id}
+                href={prerender ? './' + finish.file : '/?finish=' + finish.id}
                 aria-current={selected === finish ? 'page' : null}
               >
                 <i data-finish={finish.id} />
@@ -84,8 +84,20 @@ function Estimate({ selected }: { selected: Finish }) {
 
 export function render(query: URLSearchParams, signal?: AbortSignal) {
   const selected = finishes.find((finish) => finish.id === query.get('finish')) ?? finishes[0]
+  return sections(selected, false, signal)
+}
+
+export const staticPages = finishes.map((finish) => ({
+  file: finish.file,
+  render: () => sections(finish, true),
+}))
+
+function sections(selected: Finish, prerender: boolean, signal?: AbortSignal) {
   return renderToStream(
-    [() => <Product selected={selected} />, () => <Estimate selected={selected} />],
+    [
+      () => <Product selected={selected} prerender={prerender} />,
+      () => <Estimate selected={selected} />,
+    ],
     signal,
   )
 }

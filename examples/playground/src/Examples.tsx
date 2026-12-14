@@ -224,7 +224,7 @@ export function Examples() {
           <Icon name="folder" size={16} />
           examples/playground/src/demos/{demo.name}.tsx
         </span>
-        <a href={demo.name === 'Binding' ? '/grid.html' : '#/guide'}>
+        <a href={demo.name === 'Binding' ? './grid.html' : '#/guide'}>
           {demo.name === 'Binding' ? 'Try 1,000 fields' : 'How reactivity works'}{' '}
           <Icon name="right" size={15} />
         </a>

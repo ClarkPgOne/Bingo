@@ -1,6 +1,6 @@
 {
   "name": "bingo-workspace",
-  "version": "0.1.0-alpha.1",
+  "version": "1.0.0",
   "private": true,
   "license": "MIT",
   "type": "module",
@@ -32,7 +32,7 @@
     "size": "npm run build:lib && node scripts/size.mjs",
     "test:retention": "npm run build:lib && node --expose-gc scripts/retention.mjs",
     "verify:english": "node scripts/verify-english.mjs",
-    "check": "npm run verify:english && npm run typecheck && npm test && npm run test:retention && npm run size && npm run verify:browsers && npm run verify:optimizations && npm run verify:inputs && npm run verify:webkit-input && npm run verify:tree && npm run verify:setup && npm run verify:subscriptions && npm run verify:frames && npm run verify:branches && npm run test:browser",
+    "check": "npm run verify:english && npm run typecheck && npm test && npm run test:retention && npm run size && npm run verify:browsers && npm run verify:v1 && npm run verify:optimizations && npm run verify:inputs && npm run verify:webkit-input && npm run verify:tree && npm run verify:setup && npm run verify:subscriptions && npm run verify:frames && npm run verify:branches && npm run test:browser",
     "create:app": "npm run build:lib && node packages/create-bingo/index.mjs",
     "format": "prettier --write packages examples benchmarks scripts tests '*.json' '*.ts'",
     "dev:lib": "tsc -b --watch --preserveWatchOutput",
@@ -63,7 +63,22 @@
     "report:current": "node scripts/verify-browsers.mjs --current",
     "bench:browsers": "npm run build:lib && node scripts/browsers.mjs",
     "bench:complex": "npm run build:lib && node scripts/complex.mjs",
-    "bench:quick": "npm run build:lib && node scripts/bench.mjs --quick"
+    "bench:quick": "npm run build:lib && node scripts/bench.mjs --quick",
+    "build:static": "npm run build:lib && node examples/server/build.mjs --static",
+    "preview:static": "node examples/server/preview-static.mjs",
+    "test:static": "npm run build:static && node scripts/static-smoke.mjs",
+    "test:forms": "npm run build:lib && node scripts/forms-smoke.mjs",
+    "bench:tree:local": "npm run bench:tree -- --local && npm run verify:tree -- --local",
+    "pack:release": "npm run build:lib && node scripts/pack-release.mjs",
+    "test:release": "npm run pack:release && node scripts/test-release.mjs",
+    "build:site": "npm run build:lib && node scripts/site.mjs",
+    "preview:site": "node scripts/site-preview.mjs",
+    "test:site": "npm run build:site && node scripts/site-smoke.mjs",
+    "build:editor": "node scripts/editor.mjs",
+    "test:editor": "npm run build:lib && npm run build:editor && node scripts/editor-test.mjs",
+    "build:delivery": "npm run pack:release && npm run build:site && npm run build:static && npm run build:editor && npm run build:devtools && node scripts/delivery.mjs",
+    "test:delivery": "npm run build:delivery && node scripts/test-release.mjs --build-app && node scripts/site-smoke.mjs && node scripts/editor-test.mjs && node scripts/static-smoke.mjs --all && node scripts/forms-smoke.mjs && npm run test:hot && npm run test:server",
+    "verify:v1": "node scripts/verify-browsers.mjs --v1 && node scripts/verify-tree.mjs --v1 && node scripts/verify-list-v1.mjs"
   },
   "devDependencies": {
     "@babel/core": "7.29.7",
@@ -88,6 +103,7 @@
     "typescript": "5.9.3",
     "vite": "7.3.7",
     "vitest": "3.2.4",
-    "vue": "3.5.47"
+    "vue": "3.5.47",
+    "marked": "18.1.2"
   }
 }

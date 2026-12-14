@@ -65,7 +65,7 @@ it('forwards aggregated async failures, drains later jobs and recovers after a f
   expect(listener).toHaveBeenCalledTimes(2)
 })
 
-it('keeps each cleanup registration after promotion to a set', () => {
+it('keeps each cleanup registration in a wide scope', () => {
   const clean = vi.fn()
   const stop = createRoot((dispose) => {
     for (let i = 0; i < 24; i++) onCleanup(clean)
@@ -76,11 +76,39 @@ it('keeps each cleanup registration after promotion to a set', () => {
   expect(clean).toHaveBeenCalledTimes(24)
 })
 
-it('keeps repeated low-level cleanup registrations on either side of set promotion', () => {
+it('indexes on early removal without losing repeated cleanups or reverse order', () => {
   const scope = new Scope()
-  const fn = vi.fn()
-  for (let i = 0; i < 12; i++) scope.add(fn)
+  const log: string[] = []
+  const repeated = () => log.push('duplicate')
+  const discarded = () => log.push('discarded')
+  scope.add(() => log.push('first'))
+  for (let i = 0; i < 23; i++) scope.add(repeated)
+  scope.add(discarded)
+  scope.delete(discarded)
+  scope.add(repeated)
+  scope.add(() => log.push('last'))
   scope.clear()
   scope.clear()
-  expect(fn).toHaveBeenCalledTimes(12)
+  expect(log).toEqual(['last', ...Array(24).fill('duplicate'), 'first'])
+})
+
+it('keeps surviving jobs when a wide set of live observers is pruned', () => {
+  const v = signal(0)
+  const log: number[] = []
+  const dispose = createRoot((stop) => {
+    const listeners = Array.from({ length: 64 }, (_, i) =>
+      effect(() => {
+        if (v.value) log.push(i)
+      }),
+    )
+    v.value++
+    for (let i = 0; i < 64; i += 2) listeners[i]()
+    return stop
+  })
+  flushSync()
+  expect(log).toEqual(Array.from({ length: 32 }, (_, i) => 2 * i + 1))
+  dispose()
+  v.value++
+  flushSync()
+  expect(log).toHaveLength(32)
 })

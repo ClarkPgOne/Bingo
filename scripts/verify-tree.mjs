@@ -1,8 +1,13 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 
+const results = process.argv.includes('--v1')
+  ? 'benchmarks/results/v1.0.0'
+  : process.argv.includes('--local')
+    ? 'test-results/browsers'
+    : 'benchmarks/results'
 const { meta, browsers } = JSON.parse(
-  readFileSync(new URL('../benchmarks/results/tree.json', import.meta.url), 'utf8'),
+  readFileSync(new URL('../' + results + '/tree.json', import.meta.url), 'utf8'),
 )
 assert.equal(meta.rounds, 30)
 assert.equal(meta.orders.length, 6)

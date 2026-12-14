@@ -1,8 +1,13 @@
 import { readFileSync, writeFileSync } from 'node:fs'
 import assert from 'node:assert/strict'
 
-const current = process.argv.includes('--current')
-const folder = current ? 'test-results/browsers/' : 'benchmarks/results/'
+const archived = process.argv.includes('--v1')
+const current = archived || process.argv.includes('--current')
+const folder = archived
+  ? 'benchmarks/results/v1.0.0/'
+  : current
+    ? 'test-results/browsers/'
+    : 'benchmarks/results/'
 const load = (name) => JSON.parse(readFileSync(folder + name + '.json', 'utf8'))
 const { meta, browsers } = load('browsers')
 const { meta: collected, raw } = load('browsers-samples')
@@ -124,6 +129,10 @@ console.log(
 
 if (current) {
   const { browserReport } = await import('./browser-report.mjs')
-  writeFileSync(folder + 'report.md', browserReport(meta, browsers, ids))
-  console.log('Wrote ' + folder + 'report.md')
+  const report = browserReport(meta, browsers, ids)
+  if (archived) assert.equal(readFileSync(folder + 'report.md', 'utf8'), report)
+  else {
+    writeFileSync(folder + 'report.md', report)
+    console.log('Wrote ' + folder + 'report.md')
+  }
 }

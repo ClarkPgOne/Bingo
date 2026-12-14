@@ -26,12 +26,24 @@ const boundary = template.statements(
     const saved = import.meta.hot?.data.bingo?.find(entry => entry.key === key)
     const compatible = saved && initial === saved.initial && typeof saved.value === typeof initial
     if (compatible) state.value = saved.value
-    %%slots%%.push({ key, initial, state, focus: compatible && saved.focus })
+    const slot = { key, initial, state, focus: compatible && saved.focus }
+    %%slots%%.push(slot)
+    // A conditional branch may be replaced many times between module edits.
+    // Snapshot only fields that still have a live owner.
+    %%cleanup%%(() => {
+      const index = %%slots%%.indexOf(slot)
+      if (index !== -1) %%slots%%.splice(index, 1)
+    })
     return state
   }
   function %%control%%(key, node) {
     const slot = %%slots%%.find(entry => entry.key === key)
-    if (slot) slot.node = slot.node === undefined ? node : null
+    if (slot) {
+      slot.node = slot.node === undefined ? node : null
+      %%cleanup%%(() => {
+        if (slot.node === node) slot.node = undefined
+      })
+    }
     return node
   }
   const %%dispose%% = %%mount%%
@@ -72,21 +84,21 @@ const boundary = template.statements(
 const localKeys = template.statements(
   `
   let %%current%% = { restore: %%restore%%, control: %%control%% }
-  function %%keyed%%(key, render) {
-    const parent = %%current%%
+  function %%keyed%%(key, render, parent = %%current%%) {
+    const prior = %%current%%
     %%current%% = {
       restore: (field, signal) => parent.restore(key + field, signal),
       control: (field, node) => parent.control(key + field, node)
     }
     try { return render() }
-    finally { %%current%% = parent }
+    finally { %%current%% = prior }
   }
 `,
   { syntacticPlaceholders: true },
 )
 
 type Helpers = {
-  get(key: 'component' | 'element' | 'fragment'): t.Identifier | undefined
+  get(key: 'component' | 'element' | 'formElement' | 'fragment'): t.Identifier | undefined
 }
 
 // A literal key is available without evaluating a prop getter. Keep number and
@@ -107,22 +119,44 @@ function instanceKey(props: t.Node | undefined): string | null | undefined {
   return key
 }
 
-// Every use of one binding must be a direct invocation in this return tree.
-// Reject the whole group on an unknown, missing or duplicate key.
+// Only the two result arms of an expression are candidates. The compiler wraps
+// a dynamic JSX child in a location-free thunk. Never enter user callbacks.
+function conditionalChildren(
+  node: t.Node | null | undefined,
+  visit: (branch: t.Expression) => t.Expression,
+) {
+  const expr = t.isArrowFunctionExpression(node) && !node.loc ? node.body : node
+  if (t.isConditionalExpression(expr)) {
+    expr.consequent = visit(expr.consequent)
+    expr.alternate = visit(expr.alternate)
+  } else if (t.isLogicalExpression(expr, { operator: '&&' })) expr.right = visit(expr.right)
+}
+
+// Reject the whole group on missing, duplicate or unknown identities. A
+// conditional instance must have a key and cannot share a binding with an
+// unconditional instance, even if that other instance has its own key.
 function planInstances(root: t.Node, helpers: Helpers, path: NodePath) {
   const groups = new Map<string, Map<t.CallExpression, string | null>>()
-  function collect(node: t.Node | null) {
+  const conditional = new Set<t.CallExpression>()
+  function collect(node: t.Node | null, branch = false) {
+    if (!branch)
+      conditionalChildren(node, (child) => {
+        collect(child, true)
+        return child
+      })
     if (!t.isCallExpression(node) || !t.isIdentifier(node.callee)) return
     const [view, props, children] = node.arguments
     const name = node.callee.name
     if (name === helpers.get('component')?.name && t.isIdentifier(view)) {
       const key = instanceKey(props)
-      if (key === undefined) return
+      if (key === undefined || (branch && key === null)) return
+      if (branch) conditional.add(node)
       let group = groups.get(view.name)
       if (!group) groups.set(view.name, (group = new Map()))
       group.set(node, key)
       return
     }
+    if (branch) return
     const list =
       name === helpers.get('element')?.name
         ? children
@@ -130,6 +164,7 @@ function planInstances(root: t.Node, helpers: Helpers, path: NodePath) {
           ? view
           : undefined
     if (t.isArrayExpression(list)) for (const item of list.elements) collect(item)
+    else if (t.isArrowFunctionExpression(list)) collect(list)
   }
   collect(root)
   const plan = new Map<t.CallExpression, string | null>()
@@ -137,10 +172,21 @@ function planInstances(root: t.Node, helpers: Helpers, path: NodePath) {
     const binding = path.scope.getBinding(name)
     if (
       !binding ||
-      binding.referencePaths.filter((ref) => !ref.parentPath?.isJSXClosingElement()).length !==
-        group.size
+      // Babel retains the opening tag reference and can also register the
+      // generated component argument when creating a reactive child thunk.
+      binding.referencePaths.filter(
+        (ref) =>
+          !ref.parentPath?.isJSXClosingElement() &&
+          !(
+            ref.parentPath?.isCallExpression() &&
+            group.has(ref.parentPath.node) &&
+            ref.node === ref.parentPath.node.arguments[0]
+          ),
+      ).length !== group.size
     )
       continue
+    const branchCount = [...group.keys()].filter((call) => conditional.has(call)).length
+    if (branchCount && branchCount !== group.size) continue
     const keys = new Set(group.values())
     if (keys.size !== group.size || (keys.has(null) && group.size > 1)) continue
     for (const [call, key] of group) plan.set(call, key)
@@ -236,6 +282,7 @@ export function hotEntry(
   const uid = (name: string) => program.scope.generateUidIdentifier(name)
   const restore = uid('bg_restore')
   const control = uid('bg_control')
+  const cleanup = uid('bg_cleanup')
   const fields = new Map<t.Identifier, { key: string; bind: t.Expression }>()
   const seen = new Set<t.Node>()
   const bridge = uid('bg_hot')
@@ -334,7 +381,8 @@ export function hotEntry(
         ? last.argument
         : undefined
     const plan = output && planInstances(output, helpers, path)
-    function visit(expr: t.Node | null | undefined): t.CallExpression | undefined {
+    function visit(expr: t.Node | null | undefined, branch = false): t.CallExpression | undefined {
+      if (!branch) conditionalChildren(expr, (child) => visit(child, true) ?? child)
       if (!t.isCallExpression(expr) || !t.isIdentifier(expr.callee)) return
       const helper = expr.callee.name
       const [first, props, children] = expr.arguments
@@ -363,10 +411,15 @@ export function hotEntry(
         return t.callExpression(t.cloneNode(keyed), [
           t.stringLiteral(JSON.stringify(identity)),
           t.arrowFunctionExpression([], expr),
+          // A delayed branch must use its captured parent, even after setup returns.
+          ...(context ? [t.cloneNode(context)] : []),
         ])
       }
-      const element = helper === helpers.get('element')?.name
+      if (branch) return
+      const element =
+        helper === helpers.get('element')?.name || helper === helpers.get('formElement')?.name
       const list = element ? children : helper === helpers.get('fragment')?.name ? first : undefined
+      if (t.isArrowFunctionExpression(list)) visit(list)
       if (!t.isArrayExpression(list)) return
       for (const [i, child] of list.elements.entries()) {
         const wrapped = visit(child)
@@ -386,7 +439,7 @@ export function hotEntry(
         (p) =>
           t.isObjectProperty(p) &&
           t.isStringLiteral(p.key) &&
-          /^bind:(value|checked)$/.test(p.key.value),
+          /^bind:(value|committed|checked)$/.test(p.key.value),
       )
       const field = bindings[0]
       if (bindings.length !== 1 || !t.isObjectProperty(field) || !t.isIdentifier(field.value))
@@ -441,10 +494,18 @@ export function hotEntry(
       ...boundary({
         restore,
         control,
+        cleanup,
         slots: uid('bg_slots'),
         dispose: uid('bg_dispose'),
         mount: call,
       }),
+    )
+    program.unshiftContainer(
+      'body',
+      t.importDeclaration(
+        [t.importSpecifier(cleanup, t.identifier('onCleanup'))],
+        t.stringLiteral(runtime),
+      ),
     )
   } else {
     // Imported modules propagate updates to the entry. They never accept themselves.

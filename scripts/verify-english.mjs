@@ -21,7 +21,7 @@ function inspect(dir) {
     if (entry.isDirectory()) inspect(path)
     else if (
       entry.isFile() &&
-      /(?:\.(?:[cm]?[jt]sx?|md|css|html|json|yaml|svg)|^\.gitignore|^\.prettierignore)$/.test(
+      /(?:\.(?:[cm]?[jt]sx?|md|css|html|json|ya?ml|txt|svg|py|code-snippets)|^\.gitignore|^\.prettierignore)$/.test(
         entry.name,
       )
     ) {

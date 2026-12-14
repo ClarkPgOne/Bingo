@@ -1,0 +1,22 @@
+{
+  "name": "bingo-snippets",
+  "displayName": "Bingo Snippets",
+  "description": "Bingo components, state, forms, routing and server rendering for JSX and TSX.",
+  "version": "1.0.0",
+  "publisher": "clarkpgone",
+  "private": true,
+  "license": "MIT",
+  "engines": {
+    "vscode": "^1.80.0"
+  },
+  "categories": [
+    "Snippets"
+  ],
+  "contributes": {
+    "snippets": [
+      {
+        "path": "./bingo.code-snippets"
+      }
+    ]
+  }
+}

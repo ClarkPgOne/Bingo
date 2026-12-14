@@ -1,5 +1,6 @@
 import { parseSync } from '@babel/core'
 import * as t from '@babel/types'
+import type * as ts from 'typescript'
 import { withDiagnostic } from './diagnostics.js'
 
 export interface PropDescription {
@@ -15,7 +16,7 @@ export interface ComponentDescription {
   /** Function declaration or variable name, using Babel source coordinates. */
   line: number
   column: number
-  /** null means the contract cannot be resolved from this module alone. */
+  /** null means the contract cannot be resolved as a finite set of properties. */
   props: PropDescription[] | null
 }
 
@@ -70,10 +71,58 @@ function hasJSX(fn: View) {
   })
 }
 
-/** Describe exported JSX functions from one source file, without executing code or following imports. */
+// Reuse the editor's existing compiler and module graph. No TypeScript
+// runtime, disk reads or module execution are required by the default path.
+interface Project {
+  ts: typeof ts
+  program: ts.Program
+}
+
+function projectContracts({ ts, program }: Project, filename: string, source: string) {
+  const file = program.getSourceFile(filename)
+  if (!file || file.text !== source) {
+    throw new Error('Bingo: provide a TypeScript program with the current source for ' + filename)
+  }
+  const checker = program.getTypeChecker()
+  const module = checker.getSymbolAtLocation(file)
+  const exports = new Map(
+    module ? checker.getExportsOfModule(module).map((item) => [item.name, item]) : [],
+  )
+  return (name: string): PropDescription[] | null => {
+    const symbol = exports.get(name)
+    if (!symbol) return null
+    const signatures = checker.getTypeOfSymbolAtLocation(symbol, file).getCallSignatures()
+    if (signatures.length !== 1) return null
+    const [param] = signatures[0].getParameters()
+    if (!param) return []
+    const type = checker.getTypeOfSymbolAtLocation(param, file)
+    // Index signatures and unions cannot be represented as one finite prop list.
+    if (
+      !(type.flags & (ts.TypeFlags.Object | ts.TypeFlags.Intersection)) ||
+      type.isClass() ||
+      type.getCallSignatures().length ||
+      type.getConstructSignatures().length ||
+      checker.getIndexInfosOfType(type).length
+    )
+      return null
+    const result: PropDescription[] = []
+    for (const prop of type.getProperties()) {
+      if (prop.name.startsWith('__@')) return null
+      const value = checker.getTypeOfSymbolAtLocation(prop, file)
+      result.push({
+        name: prop.name,
+        type: checker.typeToString(value, file, ts.TypeFormatFlags.NoTruncation),
+        required: !(prop.flags & ts.SymbolFlags.Optional),
+      })
+    }
+    return result
+  }
+}
+
+/** Discover local JSX exports. Optionally resolve their prop types with an existing TypeScript program. */
 export function describeComponents(
   source: string,
-  options: { filename?: string } = {},
+  options: { filename?: string; project?: Project } = {},
 ): ComponentDescription[] {
   const filename = options.filename ?? 'Component.tsx'
   try {
@@ -84,6 +133,7 @@ export function describeComponents(
       parserOpts: { plugins: ['jsx', 'typescript'] },
     })
     if (!ast) throw new Error('Bingo: failed to parse ' + filename)
+    const resolve = options.project && projectContracts(options.project, filename, source)
     const shapes: Shapes = new Map()
     const locals = new Map<string, { name: string; fn: View; location: t.Node }>()
     const exports: [string, string][] = []
@@ -143,7 +193,7 @@ export function describeComponents(
         filename,
         line,
         column,
-        props: describeProps(fn, shapes, source),
+        props: resolve ? resolve(exportName) : describeProps(fn, shapes, source),
       })
     }
     return result

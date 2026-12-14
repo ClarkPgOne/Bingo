@@ -1,8 +1,8 @@
 export const hotId = 'virtual:bingo/hot'
 
 // Pass ownership across a synchronous component call without touching props or globals.
-// The callee consumes the handoff once. Further calls from lists, conditionals or user
-// code see no context, even when they run synchronously during the same mount.
+// The callee consumes the handoff once. A keyed branch gets its own explicit enter.
+// Calls from unkeyed branches, list callbacks or user code see no pending context.
 export const hotSource = `
   let pending
   const inactive = {

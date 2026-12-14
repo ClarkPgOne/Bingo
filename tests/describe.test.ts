@@ -120,3 +120,65 @@ it('reports parse problems through the compiler diagnostics API', () => {
   }
   throw new Error('Expected invalid JSX to fail')
 })
+
+it('resolves imported, inherited and instantiated props using an existing TypeScript program', async () => {
+  const ts = await import('typescript')
+  const filename = '/Card.tsx'
+  const source = `import type { Model } from './model'
+    throw new Error('do not execute me')
+    const Card = (props: Model<number>) => <div>{props.value}</div>
+    export { Card as Tile }
+    export default Card
+    export function Dynamic(props: { name: string } | { id: string }) { return <div /> }
+    export function Dictionary(props: { [key: string]: number }) { return <div /> }
+    export function Unspecified<T>(props: T) { return <div /> }
+    export function Empty() { return <div /> }
+  `
+  const files = new Map([
+    [filename, source],
+    [
+      '/model.ts',
+      `
+      interface Base { id: string; note?: string }
+      export interface Model<T> extends Base { value: T; onChange(next: T): void }
+    `,
+    ],
+  ])
+  const options = {
+    strict: true,
+    noLib: true,
+    types: [],
+    moduleResolution: ts.ModuleResolutionKind.Bundler,
+    module: ts.ModuleKind.ESNext,
+    jsx: ts.JsxEmit.Preserve,
+  }
+  const host = ts.createCompilerHost(options)
+  host.getCurrentDirectory = () => '/'
+  host.readFile = (file) => files.get(file)
+  host.fileExists = (file) => files.has(file)
+  host.getSourceFile = (file, target) => {
+    const content = files.get(file)
+    return content === undefined ? undefined : ts.createSourceFile(file, content, target)
+  }
+  const program = ts.createProgram([filename], options, host)
+  const project = { ts, program }
+  expect(describeComponents(source, { filename })[0].props).toBeNull()
+  const [tile, primary, union, dict, unknown, empty] = describeComponents(source, {
+    filename,
+    project,
+  })
+  expect(tile.exportName).toBe('Tile')
+  expect(primary.exportName).toBe('default')
+  expect(tile.props).toEqual(primary.props)
+  expect(tile.props).toEqual([
+    { name: 'value', type: 'number', required: true },
+    { name: 'onChange', type: '(next: number) => void', required: true },
+    { name: 'id', type: 'string', required: true },
+    { name: 'note', type: 'string | undefined', required: false },
+  ])
+  expect([union.props, dict.props, unknown.props, empty.props]).toEqual([null, null, null, []])
+  expect(() => describeComponents(source + ' ', { filename, project })).toThrow(/current source/)
+  expect(() => describeComponents(source, { filename: '/Missing.tsx', project })).toThrow(
+    /current source/,
+  )
+})

@@ -1,0 +1,49 @@
+# Form bindings
+
+Use one binding per control. Give each control a label. For checkbox state use `bind:checked`. For a single choice or immediate text updates use `bind:value`. Two additional bindings handle multiple selections and input method editors (IMEs).
+
+```tsx
+function Filters() {
+  let regions = ['north']
+  let query = ''
+
+  return (
+    <fieldset>
+      <legend>Filter products</legend>
+      <label>
+        Regions
+        <select multiple bind:values={regions}>
+          <option value="north">North</option>
+          <option value="south">South</option>
+        </select>
+      </label>
+      <label>
+        Search
+        <input type="search" bind:committed={query} />
+      </label>
+      <output>{regions.join(', ')} / {query}</output>
+      <button type="button" onClick={() => { regions = []; query = '' }}>
+        Clear filters
+      </button>
+    </fieldset>
+  )
+}
+```
+
+The compiler imports the optional `@bingo/core/forms` helper for these bindings in client-rendered views. An ordinary `bind:value` or `bind:checked` control uses the existing scalar path. The server and hydration compilers handle both new bindings. A component-local `let`, a writable signal property or a writable field on a `reactive()` proxy can hold the model. Omit any competing `value`, `checked` or other binding on the control.
+
+## Multiple selections
+
+Use `bind:values` with a static `multiple` attribute and a string array. Give options stable, unique string values. A change writes a fresh array in DOM order. The empty selection is `[]`. Disabled options and disabled groups retain their model membership when other selections change. Duplicate values refer to one choice. To change a shallow array from code, assign a new array. For a form reset, set the model explicitly.
+
+The server marks matching options as selected. Hydration adopts an edited selection, including an empty selection, by option value from a matching multiple select. Missing options are discarded from the draft. A pristine control takes its selection from the client model. A DOM observer refreshes newly added and renamed options after mutation delivery. Unmounting releases both the observer and event listeners.
+
+## Committed text
+
+Use `bind:committed` with a string and a textarea or a plain text input. Supported literal input types are `text`, `search`, `tel`, `url`, `email` and `password`. Do not serialize credentials into server HTML.
+
+Outside a composition session, ordinary input events update the model immediately. From `compositionstart` through `compositionend`, the browser owns the visible draft. Model changes during this period leave it in place. When composition ends, the control's current value wins. A final input event with the same text does not write twice. An explicit `onInput` handler still receives intermediate events. Read the model for committed text. Hydration preserves edits made to a matching control before activation.
+
+## Verification
+
+Run `npm run build:lib` followed by `node scripts/forms-smoke.mjs` with Chromium, Firefox and WebKit installed. This checks direct mounting, HTML snapshots, edited controls during hydration and synthetic composition events in browser engines. Follow the [physical validation checklist](mobile.md#physical-validation) for operating system keyboards and real device behavior.

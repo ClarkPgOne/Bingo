@@ -28,11 +28,19 @@ jobs:
           package-manager-cache: false
       - name: Install locked dependencies
         run: npx --yes pnpm@11.25.0 install --frozen-lockfile
-      - name: Install Chromium
-        run: ./node_modules/.bin/playwright install --with-deps chromium
+      - name: Install browser engines
+        run: ./node_modules/.bin/playwright install --with-deps chromium firefox webkit
       - name: Check types, tests, memory, size, benchmark data and playground
         run: npm run check
-      - name: Build the server example and DevTools panel
-        run: |
-          npm run build:server
-          npm run build:devtools
+      - name: Verify the installer, site, editor, forms, hot updates, SSR and static generation
+        run: npm run test:delivery
+      - name: Archive the verified delivery
+        if: github.event_name == 'push'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: bingo-delivery
+          path: |
+            dist/Bingo-*.tar.gz
+            dist/Bingo-*.sha256
+          if-no-files-found: error
+          retention-days: 30
