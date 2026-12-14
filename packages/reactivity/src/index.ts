@@ -30,7 +30,7 @@ function invoke(task: Task) {
 
 // Common case: a row or an effect has zero or one child. No collection or disposer closure is needed.
 export class Scope {
-  private tasks?: Task | Task[] | Set<Task>
+  declare private tasks?: Task | Task[] | Set<Task>
   protected get hasTasks() {
     return !!this.tasks
   }
@@ -151,8 +151,9 @@ export class Dependency {
   private second?: Observer
   track(observer = active) {
     const current = this.subscribers
-    if (!observer || current === observer || this.second === observer) return
+    if (!observer) return
     if (!current) this.subscribers = observer
+    else if (current === observer || this.second === observer) return
     else if (current instanceof Set) {
       if (current.has(observer)) return
       current.add(observer)
@@ -209,11 +210,12 @@ export function signal<T>(initial: T): Signal<T> {
 // Two inline dependency slots cover a simple binding and e.g. a row plus one field.
 // More complex expressions spill into an array, and can change their dependencies on every run.
 abstract class Observer extends Scope {
-  protected firstDep?: Dependency
-  private secondDep?: Dependency
-  private rest?: Dependency[]
-  protected stopped = false
-  protected parent: Scope | undefined
+  declare protected firstDep?: Dependency
+  declare private secondDep?: Dependency
+  declare private rest?: (Dependency | undefined)[]
+  declare private used?: number
+  declare protected stopped?: boolean
+  declare protected parent: Scope | undefined
   constructor(attached = true) {
     super()
     if (attached) {
@@ -224,15 +226,27 @@ abstract class Observer extends Scope {
   link(dep: Dependency) {
     if (!this.firstDep) this.firstDep = dep
     else if (!this.secondDep) this.secondDep = dep
-    else (this.rest ??= []).push(dep)
+    else {
+      const i = this.used ?? 0
+      ;(this.rest ??= [])[i] = dep
+      this.used = i + 1
+    }
   }
   private reset() {
     this.firstDep?.remove(this)
     this.secondDep?.remove(this)
     this.firstDep = this.secondDep = undefined
-    if (this.rest) {
-      for (const dep of this.rest) dep.remove(this)
-      this.rest.length = 0
+    const deps = this.rest
+    if (deps) {
+      // Reset only the live prefix. Reusing the backing store avoids reallocating
+      // the same array when a long path is tracked again on the next update.
+      for (let i = 0; i < this.used!; i++) {
+        deps[i]!.remove(this)
+        deps[i] = undefined
+      }
+      // Large one-off scans must not keep an oversized backing store alive.
+      if (deps.length > 128 && this.used! < deps.length / 4) this.rest = undefined
+      this.used = 0
     }
     this.clear()
   }
@@ -267,7 +281,7 @@ abstract class Observer extends Scope {
 
 // Internal DOM bindings and public effects share tracking, lifecycle and the same queue.
 export abstract class Reaction extends Observer {
-  slot?: number
+  declare slot?: number
   start() {
     try {
       this.track()

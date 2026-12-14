@@ -201,3 +201,30 @@ it('keeps mixed small and large groups ordered through subscription churn and cl
   await nextTick()
   expect(values[15]).toBe(4)
 })
+
+it('drops unused dependency slots as a large dynamic read shrinks and grows', async () => {
+  const count = signal(512)
+  const cells = Array.from({ length: 512 }, () => signal(1))
+  const read = vi.fn(() => {
+    let total = 0
+    for (let i = 0; i < count.value; i++) total += cells[i].value
+    return total
+  })
+  const stop = effect(read)
+  expect(read).toHaveLastReturnedWith(512)
+  count.value = 3
+  await nextTick()
+  cells[510].value++
+  await nextTick()
+  expect(read).toHaveBeenCalledTimes(2)
+  cells[2].value++
+  await nextTick()
+  expect(read).toHaveLastReturnedWith(4)
+  count.value = 512
+  await nextTick()
+  expect(read).toHaveLastReturnedWith(514)
+  stop()
+  cells[20].value++
+  await nextTick()
+  expect(read).toHaveBeenCalledTimes(4)
+})

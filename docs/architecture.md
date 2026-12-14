@@ -12,9 +12,15 @@ For example, the compiler turns `let count = 0` into `let count = signal(0)` and
 
 ## First mount
 
-A standard HTML element with no attributes and a single dynamic expression can accept a reader directly, avoiding a child array. If the expression reads `.value` on a previously declared `const` with a stable reference, the compiler can pass the object itself. When a plain signal initially holds a string or number, the runtime subscribes and creates the text node directly. Subsequent updates follow the general path and can switch to arrays, elements or empty content. Getters, computed values and mutable receivers retain normal dependency tracking. SVG, custom elements, scripts and elements with multiple children use the general path.
+A standard HTML element with no attributes and a single dynamic expression can accept a reader directly, avoiding a child array. If the expression reads `.value` on a previously declared `const` with a stable reference, the compiler can pass the object itself. When a plain signal initially holds a string or number, the runtime subscribes and creates the text node directly. Subsequent updates follow the general path and can switch to arrays, elements or empty content. Getters, computed values and mutable receivers retain normal dependency tracking. SVG, custom elements and scripts retain the general binding path.
 
 If the root view returns one DOM node, the runtime can attach it directly to the host. Recursive component setup passes arguments to `untrack`, preserving cleanup ownership and avoiding a forwarding closure for each child.
+
+## Static structure and dynamic content
+
+The compiler collects ordinary HTML subtrees with literal attributes. A dynamic region can participate when it owns all children of its element. The compiler creates a single lazy template for the outermost eligible tree, then emits direct child paths to the empty hosts in each deep clone. Expressions run per instance, under that instance's cleanup scope. A structural update inside one host cannot move a sibling host. Elements with refs, handlers, form controls or dynamic attributes keep their normal binding logic. A single unadorned dynamic leaf still uses direct DOM creation.
+
+The scheduler continues to batch normal reactive writes in microtasks. Use the optional [frame scheduler](frame.md) for explicit background work that can be split across animation frames.
 
 ## Component trees and forms
 

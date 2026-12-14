@@ -1,4 +1,6 @@
 import { Copy, Icon } from './ui'
+import templates from '../../../benchmarks/results/templates.json'
+import updates from '../../../benchmarks/results/deep-updates.json'
 import './browsers.css'
 
 const scenes = { tree: 'Component tree', deep: 'Deep reactivity', form: 'Large form' }
@@ -66,15 +68,14 @@ const [snapshot] = Object.values(
   }),
 )
 
-// An isolated long interval prompted a second run of every Firefox form adapter.
 // Match the source snapshot by run time so a later full rerun never inherits this note.
 type Repeat = {
   referenceDate: string
   longest: { id: Id; ms: number }
   browsers: Pick<Snapshot['browsers'], 'firefox'>
 }
-const [repeat] = Object.values(
-  import.meta.glob<Repeat>('../../../benchmarks/results/firefox-form-repeat.json', {
+const repeats = Object.values(
+  import.meta.glob<Repeat>('../../../benchmarks/results/firefox-{form,tree}-repeat.json', {
     eager: true,
     import: 'default',
   }),
@@ -180,19 +181,44 @@ function matrix(scene: Scene, metric: Metric) {
   )
 }
 
+const treeMountTarget = 1.5
+
+function updateChange(diff: number) {
+  const microseconds = Math.abs(diff) * 1000
+  if (microseconds < 0.01) return 'Change under 0.01 µs'
+  return microseconds.toFixed(2) + (diff < 0 ? ' µs saved' : ' µs added')
+}
+
+function mountComparison(rows: Record<Id, Row>) {
+  const baseline = rows.native.cold
+  if (baseline <= 0) return <span class="mount-target">No measurable Vanilla JS baseline</span>
+  const ratio = (time: number) => (time / baseline).toFixed(2) + '×'
+  const gap = rows.bingo.cold - treeMountTarget * baseline
+  const distance = Math.abs(gap) < 0.001 ? '<0.001' : Math.abs(gap).toFixed(3)
+  return (
+    <div class="mount-target">
+      <code>
+        {ratio(rows.before.cold)} → {ratio(rows.bingo.cold)}
+      </code>
+      <span class={gap > 0 ? 'target-missed' : 'target-met'}>
+        {gap === 0 ? 'At target' : distance + ' ms ' + (gap > 0 ? 'over' : 'under') + ' target'}
+      </span>
+    </div>
+  )
+}
+
 function comparison(scene: Scene, metric: Metric) {
   const [title, unit] = metrics[metric]
+  const showTarget = scene === 'tree' && metric === 'cold'
+  const deepUpdate = scene === 'deep' && metric === 'update'
+  const direction =
+    metric === 'idle' ? 'Idle baseline' : metric === 'fps' ? 'Higher is better' : 'Lower is better'
   return (
     <section class="panel gain">
       <h3>
         Bingo before and after{' '}
         <small>
-          {title} ·{' '}
-          {metric === 'idle'
-            ? 'Idle baseline'
-            : metric === 'fps'
-              ? 'Higher is better'
-              : 'Lower is better'}
+          {title} · {showTarget ? 'Target ≤ ' + treeMountTarget + '× Vanilla JS time' : direction}
         </small>
       </h3>
       <div class="gain-grid">
@@ -228,6 +254,8 @@ function comparison(scene: Scene, metric: Metric) {
               <code>
                 {format(prev, metric)} → {format(next, metric)} {unit}
               </code>
+              {showTarget && mountComparison(rows)}
+              {deepUpdate && <span class="update-delta">{updateChange(diff)}</span>}
             </div>
           )
         })}
@@ -244,6 +272,71 @@ function explanation(metric: Metric) {
   if (metrics[metric][2] === 'Frames')
     return 'FPS counts requestAnimationFrame callbacks on the active page. Actual display rates may differ. About 95% of frame intervals fall at or below P95. A slow frame takes more than 1.5 times the median idle interval.'
   return 'First mount starts when data and component creation begin in a fresh document, after downloads and script loading. Other operations run after warm-up. Timing ends at DOM commit or, for metrics that include layout, when layout finishes. Both exclude paint.'
+}
+
+function Supplemental(props: { cards: boolean }) {
+  const cards = props.cards
+  const data = cards ? templates : updates
+  const heading = cards ? 'Template cloning' : 'Deep update regression'
+  const date = new Date(data.meta.date).toLocaleDateString('en-US', { timeZone: 'Asia/Shanghai' })
+  const rows = cards ? ['First mount', 'Warm mount'] : ['Pre-regression', 'Before', 'After']
+  function value(engine: Engine, i: number) {
+    if (!cards) {
+      const key = (['legacy', 'before', 'bingo'] as const)[i]
+      return updates.browsers[engine].medianUs[key].toFixed(2)
+    }
+    const summary = templates.browsers[engine].summary[i === 0 ? 'cold' : 'hot']
+    return (
+      <>
+        <span>{summary.before.toFixed(2)} → </span>
+        {summary.bingo.toFixed(2)}
+      </>
+    )
+  }
+  return (
+    <section class="panel report proxy-report supplementary">
+      <div class="report-tools">
+        <h3>{heading}</h3>
+        <p>{cards ? '1,000 inventory cards · before → after · ms' : '50 writes per batch · µs'}</p>
+      </div>
+      <div class="report-scroll" tabIndex={0}>
+        <table aria-label={heading}>
+          <thead>
+            <tr>
+              <th scope="col">{cards ? 'Stage' : 'Bingo build'}</th>
+              {engines.map((engine) => (
+                <th scope="col">{snapshot.browsers[engine].name}</th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((label, i) => (
+              <tr class={!cards && i === 2 ? 'impl-bingo' : ''}>
+                <th scope="row">{label}</th>
+                {engines.map((engine) => (
+                  <td>{value(engine, i)}</td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <div class="report-meta">
+        <span>
+          {date} ·{' '}
+          {cards
+            ? templates.meta.rounds + ' fresh documents per build'
+            : updates.meta.rounds + ' rounds of ' + updates.meta.steps + ' batches'}
+        </span>
+        <code>{cards ? 'npm run bench:templates' : 'npm run bench:deep-updates'}</code>
+      </div>
+      <p class="suite-context">
+        {cards
+          ? 'This separate test uses a repeated layout with two live fields per card. It measures a different workload from the recursive tree above.'
+          : 'This longer test rotates three builds through the same eight-level writes. Pre-regression is the older build from before deep updates slowed down. Before is the first English release. Each value is the median time per batch across rounds.'}
+      </p>
+    </section>
+  )
 }
 
 function ProxyDetails() {
@@ -295,21 +388,23 @@ function ProxyDetails() {
   )
 }
 
-function formRepeat(metric: Metric) {
+function frameRepeat(scene: Scene, metric: Metric) {
+  const repeat = repeats.find((sample) => sample.browsers.firefox.scenes[scene])
+  const heading = 'Firefox ' + scene + ' retest'
   if (repeat?.referenceDate !== snapshot.meta.date) return null
   const [title, unit] = metrics[metric]
-  const first = snapshot.browsers.firefox.scenes.form
-  const rerun = repeat.browsers.firefox.scenes.form
+  const first = snapshot.browsers.firefox.scenes[scene]
+  const rerun = repeat.browsers.firefox.scenes[scene]
   return (
     <section class="panel report proxy-report">
       <div class="report-tools">
-        <h3>Firefox form retest</h3>
+        <h3>{heading}</h3>
         <p>
           {title} · {unit}
         </p>
       </div>
       <div class="report-scroll" tabIndex={0}>
-        <table aria-label={'Firefox form retest · ' + title}>
+        <table aria-label={heading + ' · ' + title}>
           <thead>
             <tr>
               <th scope="col">Framework</th>
@@ -419,8 +514,10 @@ export function Browsers() {
         </div>
       </section>
       {comparison(scene, metric)}
+      {scene === 'tree' && metric === 'cold' && <Supplemental cards={true} />}
+      {scene === 'deep' && metric === 'update' && <Supplemental cards={false} />}
       {scene === 'deep' && metrics[metric][2] === 'Rendering' && <ProxyDetails />}
-      {scene === 'form' && metrics[metric][2] === 'Frames' && formRepeat(metric)}
+      {metrics[metric][2] === 'Frames' && frameRepeat(scene, metric)}
       <div class="bench-note">
         <h3>Reading the results</h3>
         <p>{explanation(metric)}</p>

@@ -19,10 +19,10 @@ export class Block {
 
 /** Share the same node/region update code between arbitrary expressions and compiled rows. */
 export abstract class Binding extends Reaction {
-  protected text?: Text
-  private startNode?: Comment
-  private endNode?: Comment
-  private initial?: Child
+  declare protected text?: Text
+  declare private startNode?: Comment
+  declare private endNode?: Comment
+  declare private initial?: Child
 
   protected abstract read(): Child
   insert(parent: Node, before: Node | null = null, sole = false) {
@@ -39,10 +39,15 @@ export abstract class Binding extends Reaction {
       this.initial = this.text = document.createTextNode(this.initial)
     }
     // Insert large sibling groups as a unit to avoid repeating form owner bookkeeping.
-    if (Array.isArray(this.initial) && this.initial.length >= 32)
-      this.initial = fragment(this.initial)
-    if (this.initial instanceof Node && !before) parent.appendChild(this.initial)
-    else append(parent, this.initial, before)
+    const content = this.initial
+    if (Array.isArray(content)) {
+      if (content.length >= 32) append(parent, fragment(content), before)
+      else
+        for (const child of content) {
+          if (!before && child instanceof Node) parent.appendChild(child)
+          else append(parent, child, before)
+        }
+    } else append(parent, content, before)
     this.initial = undefined
   }
   protected execute() {
@@ -78,16 +83,15 @@ export abstract class Binding extends Reaction {
 }
 
 export class Expression extends Binding {
-  constructor(
-    private getter?: () => Child,
-    private source?: { readonly value: Child },
-  ) {
+  declare private getter?: () => Child
+  declare private source?: { readonly value: Child }
+  constructor(getter?: () => Child) {
     super()
+    if (getter) this.getter = getter
   }
-  // An ordinary signal read has a single, known dependency. Bypass temporary tracker
-  // installation for the first text node. Later changes still use the full binding.
-  insertSource(parent: Node) {
-    const source = this.source
+  // Keep the first signal text read off the general tracking path.
+  insertSource(parent: Node, source: { readonly value: Child }) {
+    this.source = source
     if (source instanceof Cell) {
       const value = source.peek()
       if (typeof value === 'string' || typeof value === 'number') {

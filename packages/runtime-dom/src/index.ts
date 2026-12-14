@@ -124,23 +124,32 @@ class FieldBinding extends Reaction implements EventListenerObject {
   }
 }
 
-/** A null child list denotes a single .value source with no attributes. */
-export function element(tag: string, source: { readonly value: Child }, children: null): HTMLElement
+/** A node argument fills a dynamic host in a cloned template. A null child list denotes one .value source. */
 export function element(
-  tag: string,
+  tag: string | HTMLElement,
+  source: { readonly value: Child },
+  children: null,
+): HTMLElement
+export function element(
+  tag: string | HTMLElement,
   props: Props | null,
   children: Child[] | (() => Child),
   svg?: boolean,
 ): Element
 export function element(
-  tag: string,
+  tag: string | HTMLElement,
   data: Props | { readonly value: Child } | null,
   children: Child[] | (() => Child) | null,
   svg = false,
 ) {
-  const node = svg ? document.createElementNS(svgNS, tag) : document.createElement(tag)
+  const node =
+    typeof tag !== 'string'
+      ? tag
+      : svg
+        ? document.createElementNS(svgNS, tag)
+        : document.createElement(tag)
   if (children === null) {
-    new Expression(undefined, data as { readonly value: Child }).insertSource(node)
+    new Expression().insertSource(node, data as { readonly value: Child })
     return node
   }
   if (typeof children === 'function') new Expression(children).insert(node, null, true)

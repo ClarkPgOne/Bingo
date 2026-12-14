@@ -76,3 +76,56 @@ console.log(
 )
 assert.equal(kept, 0)
 for (const { size } of lazy) assert.equal(size.value, 1)
+
+// Exercise both the inline field and the separate slots used by a shared branch.
+// Check the raw data and both proxy levels while the dirty computations remain live.
+function sharedSample() {
+  const old = { nested: { bytes: new Uint8Array(4096) }, other: { value: 1 } }
+  const source = reactive({ branch: old })
+  const bytes = current.computed(() => source.branch.nested.bytes.length)
+  const other = current.computed(() => source.branch.other.value)
+  assert.equal(bytes.value, 4096)
+  assert.equal(other.value, 1)
+  const refs = [
+    new WeakRef(old),
+    new WeakRef(old.nested.bytes),
+    new WeakRef(source.branch),
+    new WeakRef(source.branch.nested),
+    new WeakRef(source.branch.other),
+  ]
+  source.branch = { nested: { bytes: new Uint8Array(0) }, other: { value: 2 } }
+  return { refs, bytes, other }
+}
+const shared = Array.from({ length: count }, sharedSample)
+const previous = shared.flatMap(({ refs }) => refs)
+const survivors = await retained(previous)
+console.log('shared computed', survivors + '/' + previous.length, 'old objects still reachable')
+assert.equal(survivors, 0)
+for (const { bytes, other } of shared) {
+  assert.equal(bytes.value, 0)
+  assert.equal(other.value, 2)
+}
+
+// While the effect remains mounted, all the signals dropped from its read path
+// must be collectible, even when its dependency buffer is reused.
+function shrinkingRead() {
+  const wide = current.signal(true)
+  let cells = Array.from({ length: count }, (_, i) => current.signal(i))
+  const discarded = cells.map((cell) => new WeakRef(cell))
+  let total = 0
+  const dispose = current.effect(() => {
+    total = 0
+    if (wide.value) for (const cell of cells) total += cell.value
+  })
+  assert.equal(total, (count * (count - 1)) / 2)
+  cells = []
+  wide.value = false
+  current.flushSync()
+  assert.equal(total, 0)
+  return { discarded, dispose }
+}
+const shrink = shrinkingRead()
+const stillLive = await retained(shrink.discarded)
+console.log('shortened dependencies', stillLive + '/' + count, 'former signals still reachable')
+assert.equal(stillLive, 0)
+shrink.dispose()

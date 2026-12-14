@@ -2,7 +2,7 @@ import { it, expect, vi } from 'vitest'
 import { For, lazy, signal, mount, nextTick, onCleanup } from '@bingo/core'
 import { compile } from '@bingo/compiler'
 
-it('hoists only entirely static trees and returns independent clones', () => {
+it('hoists static DOM and returns independent clones', () => {
   const code = compile('const View=()=> <div><b>fixed</b><i>{x}</i></div>').code
   expect(code).toContain('template as')
   expect(code).toContain('() => x')

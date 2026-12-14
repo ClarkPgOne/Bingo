@@ -133,6 +133,56 @@ describe('lazy deep reactive state', () => {
     expect(read).toHaveLastReturnedWith('D')
     stop()
   })
+  it('switches cached paths without losing subscribers to an existing field', async () => {
+    const state = reactive({ left: { id: 1 }, right: { id: 2 }, other: { id: 3 } })
+    const key = signal<keyof typeof state>('left')
+    const selected = vi.fn(() => state[key.value].id)
+    const pinned = vi.fn(() => state.right.id)
+    const stop = createRoot((dispose) => {
+      effect(selected)
+      effect(pinned)
+      return dispose
+    })
+    key.value = 'right'
+    await nextTick()
+    state.left.id = 9
+    state.right = { id: 4 }
+    await nextTick()
+    expect(selected).toHaveLastReturnedWith(4)
+    expect(pinned).toHaveLastReturnedWith(4)
+    key.value = 'other'
+    await nextTick()
+    state.right.id = 5
+    await nextTick()
+    expect(pinned).toHaveLastReturnedWith(5)
+    expect(selected).toHaveBeenCalledTimes(4)
+    expect(selected).toHaveLastReturnedWith(3)
+    state.other.id++
+    await nextTick()
+    expect(selected).toHaveLastReturnedWith(4)
+    stop()
+  })
+  it('keeps object identity and subscriptions across primitive and missing values', async () => {
+    const state = reactive<{ branch?: { value: number } | null }>({ branch: null })
+    const read = vi.fn(() => state.branch?.value)
+    const stop = effect(read)
+    const leaf = { value: 1 }
+    state.branch = leaf
+    await nextTick()
+    expect(state.branch).toBe(reactive(leaf))
+    const old = state.branch!
+    delete state.branch
+    await nextTick()
+    expect(read).toHaveLastReturnedWith(undefined)
+    old.value++
+    await nextTick()
+    expect(read).toHaveBeenCalledTimes(3)
+    state.branch = old
+    await nextTick()
+    expect(read).toHaveLastReturnedWith(2)
+    expect(state.branch).toBe(old)
+    stop()
+  })
   it('tracks membership and enumeration separately from values, including undefined and NaN', async () => {
     const state = reactive<{ n?: number; other?: number }>({})
     const has = vi.fn(() => 'n' in state)
@@ -244,6 +294,31 @@ describe('lazy deep reactive state', () => {
     await nextTick()
     expect(slot).toHaveLastReturnedWith(undefined)
     expect(count).toHaveBeenCalledTimes(3)
+    stop()
+  })
+  it('truncates arrays with just one kind of secondary subscription', async () => {
+    const enumeration = reactive([1, 2, 3])
+    const membership = reactive([1, 2, 3])
+    const values = reactive([1, 2, 3])
+    const keys = vi.fn(() => Object.keys(enumeration).join())
+    const has = vi.fn(() => 2 in membership)
+    const pair = vi.fn(() => [values[0], values[2]])
+    const stop = createRoot((dispose) => {
+      effect(keys)
+      effect(has)
+      effect(pair)
+      return dispose
+    })
+    enumeration.length = membership.length = values.length = 1
+    await nextTick()
+    expect(keys).toHaveLastReturnedWith('0')
+    expect(has).toHaveLastReturnedWith(false)
+    expect(pair).toHaveLastReturnedWith([1, undefined])
+    enumeration[2] = membership[2] = values[2] = 7
+    await nextTick()
+    expect(keys).toHaveLastReturnedWith('0,2')
+    expect(has).toHaveLastReturnedWith(true)
+    expect(pair).toHaveLastReturnedWith([1, 7])
     stop()
   })
   it('supports splice, reverse, push and immediate computed reads inside one batch', async () => {

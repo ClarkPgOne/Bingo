@@ -2,6 +2,8 @@ import assert from 'node:assert/strict'
 import { readFileSync, writeFileSync } from 'node:fs'
 
 // Keep follow-up samples separate. Never replace a slow measurement selectively.
+const scene = process.argv[2] ?? 'form'
+assert.ok(scene === 'form' || scene === 'tree')
 const read = (dir, name) => JSON.parse(readFileSync(dir + '/' + name + '.json', 'utf8'))
 const official = 'benchmarks/results'
 const partial = 'test-results/browsers'
@@ -13,11 +15,11 @@ const config = ({ date, fingerprint, ...rest }) => rest
 assert.deepEqual(config(meta), config(initial.meta), 'Benchmark configuration changed')
 assert.ok(Date.parse(meta.date) > Date.parse(initial.meta.date), 'Repeat must follow the full run')
 assert.deepEqual(Object.keys(raw), ['firefox'])
-assert.deepEqual(Object.keys(raw.firefox.scenes), ['form'])
+assert.deepEqual(Object.keys(raw.firefox.scenes), [scene])
 assert.equal(raw.firefox.version, initial.raw.firefox.version)
-const group = initial.raw.firefox.scenes.form
+const group = initial.raw.firefox.scenes[scene]
 const ids = Object.keys(group)
-const repeats = raw.firefox.scenes.form
+const repeats = raw.firefox.scenes[scene]
 assert.deepEqual(Object.keys(repeats).sort(), [...ids].sort())
 let longest = { id: '', ms: 0 }
 const close = (x, y) => assert.ok(Math.abs(x - y) < 0.00000051)
@@ -26,7 +28,7 @@ for (const id of ids) {
   const ms = Math.max(...group[id].frames.times)
   if (ms > longest.ms) longest = { id, ms }
   const { times, idle } = repeats[id].frames
-  const row = browsers.firefox.scenes.form[id]
+  const row = browsers.firefox.scenes[scene][id]
   assert.equal(times.length, meta.frameCount)
   assert.equal(idle.length, meta.idleCount)
   close(row.fps, rate(times))
@@ -39,10 +41,14 @@ for (const id of ids) {
   close(row.slow, (100 * times.filter((t) => t > mid * 1.5).length) / times.length)
 }
 const referenceDate = initial.meta.date
-const path = official + '/firefox-form-repeat'
+const path = official + '/firefox-' + scene + '-repeat'
 writeFileSync(path + '-samples.json', JSON.stringify({ referenceDate, meta, raw }) + '\n')
 writeFileSync(
   path + '.json',
   JSON.stringify({ referenceDate, longest, meta, browsers }, null, 2) + '\n',
 )
-console.log('Verified and saved all Firefox form frame measurements for', ids.length, 'adapters')
+console.log(
+  'Verified and saved Firefox ' + scene + ' frame measurements for',
+  ids.length,
+  'adapters',
+)

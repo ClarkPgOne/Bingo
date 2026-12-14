@@ -61,6 +61,7 @@ The `@bingo/*` packages are private to this workspace. Use the local starter. Th
 | Plain TypeScript | Use `signal(0)`, `computed(() => count.value * 2)` and explicit `.value` reads. |
 | Form controls | Use `<input bind:value={name} />` or `<input type="checkbox" bind:checked={done} />`. |
 | Lists | Reassign the array and supply a unique key with `<For each={items} by={item => item.id}>`. |
+| Background work | Use [`scheduleFrames`](docs/frame.md) from `@bingo/core/frame` to split a loop over animation frames. |
 | DOM reads | Call `await nextTick()` after writing state. |
 | Cleanup | Register `onCleanup(fn)` inside components or effects. Call the disposer returned by `mount` to unmount a root. |
 
@@ -95,12 +96,18 @@ Read the [component and API guide](docs/guide.md) and [architecture notes](docs/
 | `npm run size` | Check the core bundle for external dependencies and enforce its 5 KiB gzip budget. |
 | `npm run test:browser` | Exercise the production UI at desktop and mobile widths. Screenshots go in `test-results/`. |
 | `npm run bench` | Refresh the production list benchmark. |
+| `npm run bench:templates` | Compare first and warm mounts of 1,000 inventory cards with two live fields each. |
+| `npm run bench:deep-updates` | Rotate three Bingo builds through a longer 50-record update test. |
 | `npm run bench:browsers` | Run all three engines. Append `-- --quick` for a smoke test or `-- --resume` to continue a matching run. |
 | `npm run bench:firefox-form` | Repeat every Firefox form case after the main run and save the second set separately. |
+| `npm run bench:firefox-tree` | Repeat all Firefox component tree cases without replacing the first run. |
+| `npm run verify:optimizations` | Check the three-build deep update comparison and template clone measurements. |
 | `npm run verify:browsers` | Recalculate browser summaries from the raw samples. |
 | `npm run bench:complex` | Refresh the complex workload and long-running memory report. |
 | `npm run test:retention` | Check disposed callbacks and replaced branches under forced garbage collection. |
 | `npm run bench:quick` | Exercise the list adapters without overwriting the published data. |
+| `npm run test:frames` | Verify progressive updates, cleanup and cancellation on all three browser engines. |
+| `npm run verify:english` | Check source, docs and example files for Chinese text or locale tags. |
 | `npm run check` | Run type, unit, retention, size, browser data, build and UI checks. |
 
 Install the test browsers with `pnpm exec playwright install chromium firefox webkit`. UI tests default to Chromium and can use a local Google Chrome installation on macOS. Run `BINGO_TEST_ENGINE=firefox npm run test:browser` or `BINGO_TEST_ENGINE=webkit npm run test:browser` for the other engines. Cross-browser measurements prefer Google Chrome on macOS and fall back to Chromium. Renderer RSS sampling currently requires macOS. Each report has its own baseline and data files.

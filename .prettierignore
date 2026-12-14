@@ -7,3 +7,5 @@ benchmarks/results/
 
 benchmarks/complex/before-*.js
 benchmarks/browsers/baseline-*.js
+
+benchmarks/browsers/legacy-*.js

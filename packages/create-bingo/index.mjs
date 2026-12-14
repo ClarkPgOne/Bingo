@@ -64,6 +64,17 @@ for (const pkg of ['core', 'store', 'vite-plugin']) {
     external: plugin ? Object.keys(babel) : store ? ['@bingo/core'] : [],
     outfile: join(dir, 'index.js'),
   })
+  if (core) {
+    // Keep the relative import of ./index.js so frame jobs share ownership and the
+    // flush queue with the application. Bundling this entry separately duplicates both.
+    await build({
+      entryPoints: [join(src, 'frame.js')],
+      bundle: false,
+      format: 'esm',
+      target: 'es2022',
+      outfile: join(dir, 'frame.js'),
+    })
+  }
   await manifest(dir, {
     name: '@bingo/' + pkg,
     version: workspace.version,
@@ -72,6 +83,14 @@ for (const pkg of ['core', 'store', 'vite-plugin']) {
     main: './index.js',
     types: core ? './core/index.d.ts' : './index.d.ts',
     sideEffects: false,
+    ...(core
+      ? {
+          exports: {
+            '.': { types: './core/index.d.ts', import: './index.js' },
+            './frame': { types: './core/frame.d.ts', import: './frame.js' },
+          },
+        }
+      : {}),
     ...(store ? { peerDependencies: { '@bingo/core': workspace.version } } : {}),
     ...(plugin ? { dependencies: babel, peerDependencies: { vite: '^7.0.0' } } : {}),
   })

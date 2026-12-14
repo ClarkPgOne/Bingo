@@ -1,6 +1,6 @@
-// Bingo compiler before the cross-browser pass. Babel types supplied by @babel/core.
+// Frozen from Bingo b854df2 for the same-workload comparison.
 import { transformSync } from '@babel/core';
-import {types as t} from "@babel/core";
+import { types as t } from "@babel/core";
 function isComponent(path) {
     const fn = path.parentPath?.parentPath?.parentPath;
     if (!fn || !fn.isFunction() || !t.isBlockStatement(fn.node.body))
@@ -328,12 +328,38 @@ function plugin(runtime) {
                     if (!name)
                         out = t.callExpression(helper('fragment'), [t.arrayExpression(children)]);
                     else if (native && t.isJSXIdentifier(name)) {
+                        const svg = path.isJSXElement() && isSvg(path);
+                        const single = !svg &&
+                            name.name !== 'script' &&
+                            !name.name.includes('-') &&
+                            !props.length &&
+                            children.length === 1 &&
+                            t.isArrowFunctionExpression(children[0])
+                            ? children[0]
+                            : undefined;
+                        // A stable local can be passed by reference. Read .value inside the binding,
+                        // including on the first run, so getters and computed values remain tracked.
+                        const member = single?.body;
+                        let source;
+                        if (t.isMemberExpression(member) &&
+                            !member.computed &&
+                            t.isIdentifier(member.property, { name: 'value' }) &&
+                            t.isIdentifier(member.object)) {
+                            const binding = path.scope.getBinding(member.object.name);
+                            if (binding?.constant &&
+                                binding.kind === 'const' &&
+                                binding.path.isVariableDeclarator() &&
+                                binding.path.node.end != null &&
+                                node.start != null &&
+                                binding.path.node.end < node.start)
+                                source = member.object;
+                        }
                         const args = [
                             t.stringLiteral(name.name),
-                            props.length ? t.objectExpression(props) : t.nullLiteral(),
-                            t.arrayExpression(children),
+                            source ?? (props.length ? t.objectExpression(props) : t.nullLiteral()),
+                            source ? t.nullLiteral() : (single ?? t.arrayExpression(children)),
                         ];
-                        if (path.isJSXElement() && isSvg(path))
+                        if (svg)
                             args.push(t.booleanLiteral(true));
                         out = t.callExpression(helper('element'), args);
                     }

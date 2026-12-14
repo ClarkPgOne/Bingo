@@ -225,33 +225,86 @@ function plugin(runtime: string): PluginObj {
         const lazy = (expr: t.Expression) => t.arrowFunctionExpression([], expr)
         const built = new WeakSet<t.Expression>()
         const hoisted: t.VariableDeclaration[] = []
-        const statics = new WeakSet<t.JSXElement>()
-        // Discover static trees before replacing their children. Only hoist the outermost tree.
+        // A shell contains only ordinary HTML and literal attributes. Each dynamic
+        // region owns all children of its host, so earlier bindings can never shift
+        // a sibling's address. Keep expressions and static DOM construction separate.
+        type Slot = { path: number[]; args: t.Expression[] }
+        type Shell = { create: t.CallExpression; slots: Slot[]; count: number }
+        const shells = new WeakMap<t.Expression, Shell>()
+        const hoist = (shell: Shell) => {
+          const id = program.scope.generateUidIdentifier('view')
+          const create = t.callExpression(helper('template'), [lazy(shell.create)])
+          t.addComment(create, 'leading', '#__PURE__')
+          hoisted.push(t.variableDeclaration('const', [t.variableDeclarator(id, create)]))
+          const clone = t.callExpression(t.cloneNode(id), [])
+          if (!shell.slots.length) return clone
+          // Use a fresh name in the JSX scope. The arrow keeps lexical this and arguments.
+          const root = program.scope.generateUidIdentifier('root')
+          const bindings = shell.slots.map((slot) => {
+            let node: t.Expression = t.cloneNode(root)
+            for (const index of slot.path)
+              node =
+                index === 0
+                  ? t.memberExpression(node, t.identifier('firstChild'))
+                  : t.memberExpression(
+                      t.memberExpression(node, t.identifier('childNodes')),
+                      t.numericLiteral(index),
+                      true,
+                    )
+            return t.callExpression(helper('element'), [node, ...slot.args])
+          })
+          return t.callExpression(
+            t.arrowFunctionExpression(
+              [t.cloneNode(root)],
+              t.sequenceExpression([...bindings, t.cloneNode(root)]),
+            ),
+            [clone],
+          )
+        }
+        // Decide which trees can share a skeleton before JSX children are lowered.
+        // A component, ref, binding or event breaks the shell, not its eligible descendants.
+        const candidates = new WeakSet<t.JSXElement>()
         program.traverse({
           JSXElement: {
-            exit({ node }) {
-              const opening = node.openingElement
+            exit(path) {
+              const { node } = path
+              const { name, attributes } = node.openingElement
               if (
-                !t.isJSXIdentifier(opening.name) ||
-                !/^[a-z]/.test(opening.name.name) ||
-                opening.name.name.includes('-')
+                !t.isJSXIdentifier(name) ||
+                !/^[a-z][a-z0-9]*$/.test(name.name) ||
+                // Named controls can shadow firstChild, childNodes or cloneNode on a form.
+                /^(script|style|template|form|textarea|select|option|input|svg|math|iframe|object|video|audio|img|link)$/.test(
+                  name.name,
+                ) ||
+                isSvg(path)
               )
                 return
               if (
-                !opening.attributes.every(
+                !attributes.every(
                   (a) =>
                     t.isJSXAttribute(a) &&
-                    !/^(ref$|on[A-Z]|bind:)/.test(jsxName(a.name)) &&
+                    t.isJSXIdentifier(a.name) &&
+                    !/^(ref$|on|value$|selected$|checked$|is$|__proto__$)/i.test(a.name.name) &&
                     (!a.value || t.isStringLiteral(a.value)),
                 )
               )
                 return
-              if (
-                node.children.every(
-                  (child) => t.isJSXText(child) || (t.isJSXElement(child) && statics.has(child)),
-                )
+              const kids = node.children.filter((child) =>
+                t.isJSXText(child)
+                  ? !!jsxText(child.value)
+                  : !t.isJSXExpressionContainer(child) || !t.isJSXEmptyExpression(child.expression),
               )
-                statics.add(node)
+              if (
+                kids.every(
+                  (child) => t.isJSXText(child) || (t.isJSXElement(child) && candidates.has(child)),
+                ) ||
+                (kids.length === 1 &&
+                  t.isJSXExpressionContainer(kids[0]) &&
+                  t.isExpression(kids[0].expression) &&
+                  !t.isJSXElement(kids[0].expression) &&
+                  !t.isJSXFragment(kids[0].expression))
+              )
+                candidates.add(node)
             },
           },
         })
@@ -408,17 +461,41 @@ function plugin(runtime: string): PluginObj {
                   t.objectExpression(props),
                 ])
           }
-          if (
-            t.isJSXElement(node) &&
-            statics.has(node) &&
-            !(path.parentPath.isJSXElement() && statics.has(path.parentPath.node)) &&
-            node.children.length
-          ) {
-            const id = program.scope.generateUidIdentifier('view')
-            const create = t.callExpression(helper('template'), [lazy(out)])
-            t.addComment(create, 'leading', '#__PURE__')
-            hoisted.push(t.variableDeclaration('const', [t.variableDeclarator(id, create)]))
-            out = t.callExpression(t.cloneNode(id), [])
+          if (t.isJSXElement(node) && candidates.has(node) && t.isJSXIdentifier(name)) {
+            const slots: Slot[] = []
+            let count = 1
+            const base: t.Expression[] = []
+            for (let i = 0; i < children.length; i++) {
+              const child = children[i]
+              const sub = shells.get(child)
+              if (sub) {
+                count += sub.count
+                base.push(sub.create)
+                for (const slot of sub.slots)
+                  slots.push({ path: [i, ...slot.path], args: slot.args })
+              } else if (t.isStringLiteral(child)) {
+                base.push(child)
+                count++
+              } else {
+                // Only a sole expression reaches this branch. Never move it into the factory.
+                const args = t.isNullLiteral(out.arguments[2])
+                  ? [out.arguments[1] as t.Expression, t.nullLiteral()]
+                  : [t.nullLiteral(), t.isArrowFunctionExpression(child) ? child : lazy(child)]
+                slots.push({ path: [], args })
+              }
+            }
+            const shell: Shell = {
+              create: t.callExpression(helper('element'), [
+                t.stringLiteral(name.name),
+                props.length ? t.objectExpression(props) : t.nullLiteral(),
+                t.arrayExpression(base),
+              ]),
+              slots,
+              count,
+            }
+            if (path.parentPath.isJSXElement() && candidates.has(path.parentPath.node))
+              shells.set(out, shell)
+            else if (count > 1 || props.length > 0) out = hoist(shell)
           }
           built.add(out)
           t.inherits(out, node)

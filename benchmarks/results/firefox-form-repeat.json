@@ -1,11 +1,11 @@
 {
-  "referenceDate": "2026-12-14T03:59:42.950Z",
+  "referenceDate": "2026-12-14T04:31:42.792Z",
   "longest": {
     "id": "vue",
-    "ms": 460.26
+    "ms": 31.5
   },
   "meta": {
-    "date": "2026-12-14T04:05:36.547Z",
+    "date": "2026-12-14T04:37:59.477Z",
     "cpu": "Apple M2 Pro",
     "platform": "darwin",
     "arch": "arm64",
@@ -39,7 +39,7 @@
     "memoryRounds": 3,
     "memoryCopies": 5,
     "proxyGroups": 8,
-    "fingerprint": "d91b7f3ac55091611cefb89ce2b3cb6fde7f2c13f4617dda277e14ebb59877d1"
+    "fingerprint": "8a6d2d6df2329311ae316205a3d0b36f17f9a1375f24a6b32481ed5e505d2eef"
   },
   "browsers": {
     "firefox": {
@@ -48,92 +48,92 @@
       "scenes": {
         "form": {
           "native": {
-            "cold": 3.428571,
-            "coldLayout": 19.151429,
-            "mount": 3.025714,
-            "update": 0.009491,
-            "layout": 1.735357,
-            "unmount": 3.945714,
-            "rss": 70287360,
+            "cold": 3.388571,
+            "coldLayout": 19.362857,
+            "mount": 3.111429,
+            "update": 0.009009,
+            "layout": 1.844405,
+            "unmount": 3.765714,
+            "rss": 68681728,
             "heap": null,
-            "fps": 120,
-            "idle": 119.047619,
-            "frameP95": 8.44,
+            "fps": 119.617225,
+            "idle": 119.928043,
+            "frameP95": 9.98,
             "slow": 0,
-            "work": 0.26
+            "work": 0.25
           },
           "before": {
-            "cold": 9.028571,
-            "coldLayout": 24.842857,
-            "mount": 6.757143,
-            "update": 0.016304,
-            "layout": 1.761071,
-            "unmount": 4.594286,
-            "rss": 78299136,
+            "cold": 8.957143,
+            "coldLayout": 25.054286,
+            "mount": 5.725714,
+            "update": 0.016723,
+            "layout": 1.85869,
+            "unmount": 5.037143,
+            "rss": 76890112,
             "heap": null,
-            "fps": 120.134551,
-            "idle": 120.530333,
-            "frameP95": 9.26,
-            "slow": 0,
-            "work": 0.34
+            "fps": 105.277934,
+            "idle": 119.414867,
+            "frameP95": 16,
+            "slow": 7.777778,
+            "work": 0.36
           },
           "bingo": {
-            "cold": 9.114286,
-            "coldLayout": 24.957143,
-            "mount": 5.802857,
-            "update": 0.016036,
-            "layout": 1.846905,
-            "unmount": 4.674286,
-            "rss": 78282752,
+            "cold": 8.325714,
+            "coldLayout": 24.117143,
+            "mount": 6.025714,
+            "update": 0.017491,
+            "layout": 1.892262,
+            "unmount": 5.14,
+            "rss": 76333056,
             "heap": null,
-            "fps": 119.385562,
-            "idle": 120.457739,
-            "frameP95": 10.72,
-            "slow": 1.111111,
-            "work": 0.32
+            "fps": 119.091727,
+            "idle": 119.988001,
+            "frameP95": 10.7,
+            "slow": 0,
+            "work": 0.36
           },
           "react": {
-            "cold": 16.471429,
-            "coldLayout": 32.597143,
-            "mount": 10.437143,
-            "update": 0.131054,
-            "layout": 2.007381,
-            "unmount": 5.554286,
-            "rss": 93667328,
+            "cold": 16.385714,
+            "coldLayout": 32.451429,
+            "mount": 10.957143,
+            "update": 0.128616,
+            "layout": 1.994286,
+            "unmount": 5.682857,
+            "rss": 91947008,
             "heap": null,
-            "fps": 118.761711,
-            "idle": 119.772432,
-            "frameP95": 10.6,
-            "slow": 0,
-            "work": 1.81
+            "fps": 109.265734,
+            "idle": 119.367353,
+            "frameP95": 11.54,
+            "slow": 3.333333,
+            "work": 1.78
           },
           "vue": {
-            "cold": 24.057143,
-            "coldLayout": 39.782857,
-            "mount": 16.182857,
-            "update": 0.023045,
-            "layout": 1.840595,
-            "unmount": 4.617143,
-            "rss": 105496576,
+            "cold": 23.974286,
+            "coldLayout": 39.88,
+            "mount": 15.885714,
+            "update": 0.022857,
+            "layout": 1.901071,
+            "unmount": 5.802857,
+            "rss": 104448000,
             "heap": null,
-            "fps": 93.49678,
-            "idle": 119.976005,
-            "frameP95": 26.28,
-            "slow": 16.666667,
-            "work": 0.44
+            "fps": 90.285302,
+            "idle": 119.988001,
+            "frameP95": 27.12,
+            "slow": 13.333333,
+            "work": 0.46
           },
           "solid": {
-            "cold": 6.442857,
-            "coldLayout": 22.142857,
+            "cold": 6.051429,
+            "coldLayout": 21.902857,
             "mount": 3.954286,
-            "update": 0.013188,
-            "layout": 1.790476,
-            "unmount": 4.028571,
-            "rss": 79527936,
+            "update": 0.013277,
+            "layout": 1.839048,
+            "unmount": 4.225714,
+            "rss": 77889536,
             "heap": null,
-            "fps": 120.192308,
-            "idle": 119.988001,
-            "frameP95": 10.94,
+            "fps": 118.699058,
+            "idle": 119.952019,
+            "frameP95": 9.04,
             "slow": 1.111111,
             "work": 0.32
           }
@@ -141,14 +141,14 @@
       },
       "proxy": {
         "before": {
-          "wrap": 0.6425,
-          "subscribe": 4.155,
-          "total": 4.915
+          "wrap": 0.22,
+          "subscribe": 2.73,
+          "total": 3.0375
         },
         "bingo": {
-          "wrap": 0.48,
-          "subscribe": 2.8225,
-          "total": 3.3525
+          "wrap": 0.415,
+          "subscribe": 3.325,
+          "total": 3.7575
         }
       }
     }

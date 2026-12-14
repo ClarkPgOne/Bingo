@@ -1,6 +1,6 @@
 # Bingo performance and memory under complex workloads
 
-This report captures the December 14, 2026 run on an Apple M2 Pro with macOS arm64 and headless Chrome 158.0.8127.108. Native JS, React 19.3.1, Vue 3.5.47 and Solid 1.9.21 served as comparisons. All implementations used production builds and a 1280 × 800 viewport. **Performance → Complex workloads** in the playground reads the [summary of the latest full run](../benchmarks/results/complex.json).
+This report captures the December 14, 2026 run on an Apple M2 Pro with macOS arm64 and headless Chrome 158.0.8127.108. Native JS, React 19.3.1, Vue 3.5.47 and Solid 1.9.21 served as comparisons. All implementations used production builds and a 1280 × 800 viewport. **Benchmarks → Workloads** in the playground reads the [summary of the latest full run](../benchmarks/results/complex.json).
 
 ## Findings
 

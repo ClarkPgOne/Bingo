@@ -1,5 +1,4 @@
-// Bingo snapshot before the cross-browser pass. Bundled from core and store with esbuild.
-
+// Frozen from Bingo b854df2 for the same-workload comparison.
 // packages/scheduler/dist/index.js
 var queue = [];
 var callbacks = /* @__PURE__ */ new Map();
@@ -97,11 +96,11 @@ function flushSync() {
 // packages/reactivity/dist/index.js
 var owner;
 var active;
-function untrack(fn) {
+function untrack(fn, value) {
   const previous = active;
   active = void 0;
   try {
-    return fn();
+    return arguments.length > 1 ? fn(value) : fn();
   } finally {
     active = previous;
   }
@@ -227,23 +226,23 @@ var Dependency = class {
   // Text + input bindings often share a source. Keep that pair inline even across re-runs.
   subscribers;
   second;
-  track() {
+  track(observer = active) {
     const current = this.subscribers;
-    if (!active || current === active || this.second === active)
+    if (!observer || current === observer || this.second === observer)
       return;
     if (!current)
-      this.subscribers = active;
+      this.subscribers = observer;
     else if (current instanceof Set) {
-      if (current.has(active))
+      if (current.has(observer))
         return;
-      current.add(active);
+      current.add(observer);
     } else if (!this.second)
-      this.second = active;
+      this.second = observer;
     else {
-      this.subscribers = /* @__PURE__ */ new Set([current, this.second, active]);
+      this.subscribers = /* @__PURE__ */ new Set([current, this.second, observer]);
       this.second = void 0;
     }
-    active.link(this);
+    observer.link(this);
   }
   remove(sub) {
     const current = this.subscribers;
@@ -271,6 +270,9 @@ var Dependency = class {
 };
 var Cell = class extends Dependency {
   current;
+  peek() {
+    return this.current;
+  }
   constructor(current) {
     super();
     this.current = current;
@@ -440,8 +442,18 @@ var Binding = class extends Reaction {
   startNode;
   endNode;
   initial;
-  insert(parent, before = null) {
+  insert(parent, before = null, sole = false) {
     this.start();
+    if (typeof this.initial === "string") {
+      if (sole && this.initial) {
+        parent.textContent = this.initial;
+        if (this.firstDep)
+          this.text = parent.firstChild;
+        this.initial = void 0;
+        return;
+      }
+      this.initial = this.text = document.createTextNode(this.initial);
+    }
     if (Array.isArray(this.initial) && this.initial.length >= 32)
       this.initial = fragment(this.initial);
     if (this.initial instanceof Node && !before)
@@ -461,7 +473,7 @@ var Binding = class extends Reaction {
     if (simple && !this.startNode) {
       const next = String(value);
       if (!this.text)
-        this.initial = this.text = document.createTextNode(next);
+        this.initial = next;
       else if (this.text.data !== next)
         this.text.data = next;
       return;
@@ -483,16 +495,33 @@ var Binding = class extends Reaction {
 };
 var Expression = class extends Binding {
   getter;
-  constructor(getter) {
+  source;
+  constructor(getter, source) {
     super();
     this.getter = getter;
+    this.source = source;
+  }
+  // An ordinary signal read has a single, known dependency. Bypass temporary tracker
+  // installation for the first text node. Later changes still use the full binding.
+  insertSource(parent) {
+    const source = this.source;
+    if (source instanceof Cell) {
+      const value = source.peek();
+      if (typeof value === "string" || typeof value === "number") {
+        source.track(this);
+        this.text = parent.appendChild(document.createTextNode(String(value)));
+        return;
+      }
+    }
+    this.insert(parent, null, true);
   }
   read() {
     const read = this.getter;
-    return read();
+    return read ? read() : this.source.value;
   }
   release() {
     this.getter = void 0;
+    this.source = void 0;
     if (!this.hasTasks)
       this.stop();
   }
@@ -507,8 +536,13 @@ function append(parent, child, before = null) {
   else if (Array.isArray(child))
     for (const item of child)
       append(parent, item, before);
-  else
-    parent.insertBefore(child instanceof Node ? child : document.createTextNode(String(child)), before);
+  else {
+    const node = child instanceof Node ? child : document.createTextNode(String(child));
+    if (before)
+      parent.insertBefore(node, before);
+    else
+      parent.appendChild(node);
+  }
 }
 function fragment(children) {
   const result = document.createDocumentFragment();
@@ -776,7 +810,8 @@ function mount(view, target) {
     throw new Error("Bingo: mount target not found: " + target);
   mounts.get(host)?.();
   return createRoot((dispose) => {
-    const content = fragment([view()]);
+    const result = view();
+    const content = result instanceof Node ? result : fragment([result]);
     host.replaceChildren(content);
     mounts.set(host, dispose);
     onCleanup(() => {
@@ -789,7 +824,7 @@ function mount(view, target) {
   });
 }
 function component(view, props) {
-  return isTracking() ? untrack(() => view(props)) : view(props);
+  return isTracking() ? untrack(view, props) : view(props);
 }
 function attribute(node, key, value) {
   if (key === "className")
@@ -867,10 +902,18 @@ var FieldBinding = class extends Reaction {
     super.stop();
   }
 };
-function element(tag, props, children, svg = false) {
+function element(tag, data, children, svg = false) {
   const node = svg ? document.createElementNS(svgNS, tag) : document.createElement(tag);
-  for (const child of children)
-    append(node, child);
+  if (children === null) {
+    new Expression(void 0, data).insertSource(node);
+    return node;
+  }
+  if (typeof children === "function")
+    new Expression(children).insert(node, null, true);
+  else
+    for (const child of children)
+      append(node, child);
+  const props = data;
   if (!props)
     return node;
   for (const key in props) {
@@ -941,9 +984,14 @@ function derived(_read) {
 
 // packages/store/dist/deep.js
 var proxies = /* @__PURE__ */ new WeakMap();
-var targets = /* @__PURE__ */ new WeakMap();
+var RAW = /* @__PURE__ */ Symbol();
 function raw(value) {
-  return value !== null && typeof value === "object" ? targets.get(value) ?? value : value;
+  if (value !== null && typeof value === "object" && RAW in value) {
+    const target = value[RAW];
+    if (target && typeof target === "object" && proxies.get(target) === value)
+      return target;
+  }
+  return value;
 }
 var mutators = /* @__PURE__ */ new Map();
 for (const method of [
@@ -1003,59 +1051,58 @@ var Fields = class {
     this.deleted.push(key);
   }
 };
-var Handler = class {
+var Handler = class extends Dependency {
   field;
-  dep;
   fields;
-  // The most common nested path has a single observed child per object. Keep only that
-  // data property hot, and drop both references as soon as it is replaced or removed.
-  child;
-  wrapped;
-  track(key) {
+  // Dirty computed values can outlive a detached branch through its subscription slot.
+  // Remember only the property kind here. The WeakMap owns all raw-to-proxy links.
+  dataField = false;
+  watch(key) {
     if (this.field === key) {
-      this.dep.track();
-    } else if (!this.dep || this.dep.empty && !this.fields?.values.has(key)) {
-      this.child = this.wrapped = void 0;
+      super.track();
+    } else if (this.field === void 0 || this.empty && !this.fields?.values.has(key)) {
+      this.dataField = false;
       this.field = key;
-      (this.dep ??= createDependency()).track();
+      super.track();
     } else {
       const fields = this.fields ??= new Fields();
       fields.track(fields.values, key);
     }
   }
-  notify(key) {
+  trigger(key) {
     if (this.field === key) {
-      this.child = this.wrapped = void 0;
-      this.dep.notify();
+      this.dataField = false;
+      super.notify();
     } else
       this.fields?.values.get(key)?.notify();
   }
   get(target, key, receiver) {
+    if (key === RAW)
+      return receiver === proxies.get(target) ? target : void 0;
     const value = Reflect.get(target, key, receiver);
     if (typeof value === "function" && Array.isArray(target) && mutators.has(value) && !Object.hasOwn(target, key))
       return mutators.get(value);
     if (isTracking())
-      this.track(key);
+      this.watch(key);
     if (value === null || typeof value !== "object")
       return value;
-    if (this.field === key && this.child === value && Object.isExtensible(target))
-      return this.wrapped;
+    if (this.field === key && this.dataField && Object.isExtensible(target))
+      return reactive(value);
     const desc = Reflect.getOwnPropertyDescriptor(target, key);
     if (desc && !desc.configurable && "value" in desc && !desc.writable)
       return value;
-    const wrapped = reactive(value);
-    if (this.field === key && desc?.configurable && "value" in desc) {
-      this.child = value;
-      this.wrapped = wrapped;
-    }
-    return wrapped;
+    if (this.field === key && desc?.configurable && "value" in desc)
+      this.dataField = true;
+    return reactive(value);
   }
   defineProperty(target, key, desc) {
     if (this.field === key)
-      this.child = this.wrapped = void 0;
+      this.dataField = false;
     return Reflect.defineProperty(target, key, desc);
   }
   has(target, key) {
+    if (key === RAW)
+      return true;
     if (isTracking()) {
       const fields = this.fields ??= new Fields();
       fields.track(fields.present, key);
@@ -1071,7 +1118,7 @@ var Handler = class {
   }
   set(target, key, input, receiver) {
     const value = raw(input);
-    if (targets.get(receiver) !== target)
+    if (receiver !== proxies.get(target))
       return Reflect.set(target, key, value, receiver);
     const desc = Reflect.getOwnPropertyDescriptor(target, key);
     if (desc?.writable && key !== "length") {
@@ -1079,7 +1126,7 @@ var Handler = class {
         return true;
       if (!Reflect.set(target, key, value))
         return false;
-      this.notify(key);
+      this.trigger(key);
       return true;
     }
     const length = Array.isArray(target) ? target.length : -1;
@@ -1087,7 +1134,7 @@ var Handler = class {
     if (length >= 0) {
       const next = target.length;
       if (next !== length) {
-        this.notify("length");
+        this.trigger("length");
         if (next < length)
           this.truncate(next, length);
       }
@@ -1098,7 +1145,7 @@ var Handler = class {
       return false;
     const added = !desc && Object.hasOwn(target, key);
     if (added || desc?.set || !Object.is(raw(desc?.value), value))
-      this.notify(key);
+      this.trigger(key);
     if (added) {
       this.fields?.present.get(key)?.notify();
       this.fields?.shape?.notify();
@@ -1110,7 +1157,7 @@ var Handler = class {
     if (!Reflect.deleteProperty(target, key))
       return false;
     if (had) {
-      this.notify(key);
+      this.trigger(key);
       const fields = this.fields;
       fields?.present.get(key)?.notify();
       fields?.shape?.notify();
@@ -1120,7 +1167,7 @@ var Handler = class {
   }
   truncate(length, oldLength) {
     if (this.field !== void 0 && indexFrom(this.field, length, oldLength))
-      this.notify(this.field);
+      this.trigger(this.field);
     const fields = this.fields;
     if (!fields)
       return;
@@ -1148,14 +1195,13 @@ function reactive(value) {
   const cached = proxies.get(value);
   if (cached)
     return cached;
-  if (targets.has(value))
+  if (raw(value) !== value)
     return value;
   const proto = Object.getPrototypeOf(value);
   if (proto !== null && proto !== Object.prototype && !Array.isArray(value))
     return value;
   const proxy = new Proxy(value, new Handler());
   proxies.set(value, proxy);
-  targets.set(proxy, value);
   return proxy;
 }
 
@@ -1201,6 +1247,7 @@ function mutable(data) {
   return new MutableRecord(data);
 }
 export {
+  Dependency,
   For,
   component,
   computed,

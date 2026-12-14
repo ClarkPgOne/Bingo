@@ -1,6 +1,6 @@
 import { chromium, firefox, webkit } from 'playwright'
 import { preview } from 'vite'
-import { existsSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { mkdir } from 'node:fs/promises'
 import assert from 'node:assert/strict'
 
@@ -93,8 +93,37 @@ try {
       }
       if (captureName) await capture('browsers-' + captureName + suffix)
     }
+    const targets = page.locator('.browsers .mount-target')
+    assert.match(await get('.browsers .gain h3'), /Target ≤ 1\.5× Vanilla JS time/)
+    assert.equal(await targets.count(), 3)
+    assert.equal(
+      await page.getByRole('table', { name: 'Template cloning' }).locator('tbody td').count(),
+      6,
+    )
+    if (!url) {
+      const { browsers } = JSON.parse(
+        readFileSync(new URL('../benchmarks/results/browsers.json', import.meta.url), 'utf8'),
+      )
+      for (const [i, key] of ['chrome', 'firefox', 'webkit'].entries()) {
+        const { native, before, bingo } = browsers[key].scenes.tree
+        if (!native.cold) {
+          assert.match(await targets.nth(i).textContent(), /No measurable/)
+          continue
+        }
+        const ratio = (row) => (row.cold / native.cold).toFixed(2) + '×'
+        assert.equal(
+          await targets.nth(i).locator('code').textContent(),
+          ratio(before) + ' → ' + ratio(bingo),
+        )
+        const gap = bingo.cold - 1.5 * native.cold
+        const status = await targets.nth(i).locator('span').textContent()
+        assert.ok(status.endsWith(gap > 0 ? 'over target' : gap < 0 ? 'under target' : 'At target'))
+        if (Math.abs(gap) >= 0.001) assert.ok(status.startsWith(Math.abs(gap).toFixed(3) + ' ms'))
+      }
+    }
     await picker.selectOption('update')
     await checkTable(/Component tree · Partial update/, 'update')
+    assert.equal(await targets.count(), 0)
     await picker.selectOption('cold')
     await checkTable(/First mount/, 'cold')
     assert.match(await get('.browser-report .report-meta'), /fresh pages/)
@@ -108,8 +137,18 @@ try {
       await checkTable(title)
     }
     await click('Deep reactivity')
+    await picker.selectOption('update')
+    await checkTable(/Deep reactivity · Partial update/, 'deep-update')
+    assert.equal(
+      await page.getByRole('table', { name: 'Deep update regression' }).locator('tbody td').count(),
+      9,
+    )
+    const changes = await page.locator('.browsers .update-delta').allTextContents()
+    assert.equal(changes.length, 3)
+    assert.ok(changes.every((change) => /µs (saved|added)|Change under 0\.01 µs/.test(change)))
     await picker.selectOption('cold')
     await checkTable(/Deep reactivity · First mount/, 'proxy')
+    assert.equal(await targets.count(), 0)
     assert.equal(await page.locator('.proxy-report tbody tr').count(), 3)
     assert.equal(await page.locator('.proxy-report tbody td').count(), 9)
     await click('Frames')
@@ -124,6 +163,11 @@ try {
       await checkTable(title)
     }
     assert.match(await get('.browser-report .report-meta'), /24 frame intervals/)
+    await click('Component tree')
+    await picker.selectOption('fps')
+    await checkTable(/Component tree · Measured FPS/, 'tree-frames')
+    const retest = page.getByRole('table', { name: /Firefox tree retest/ })
+    if (await retest.count()) assert.equal(await retest.locator('tbody tr').count(), 6)
     await click('Large form')
     await picker.selectOption('fps')
     await checkTable(/Large form · Measured FPS/, 'form-frames')
