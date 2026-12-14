@@ -307,7 +307,14 @@ function App()`,
   const server = await createServer({
     root,
     logLevel: 'error',
-    server: { host: '127.0.0.1', port: 0 },
+    server: {
+      host: '127.0.0.1',
+      port: 0,
+      // The watcher suppresses repeat changes to one path within 50 ms. On fast Linux
+      // runners the next edit can arrive during that window even after the DOM updated.
+      // Deliver each finished write separately while still exercising real Vite HMR.
+      watch: { awaitWriteFinish: { stabilityThreshold: 75, pollInterval: 10 } },
+    },
     optimizeDeps: { noDiscovery: true, include: [] },
   })
   let browser
