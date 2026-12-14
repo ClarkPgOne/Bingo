@@ -1,0 +1,24 @@
+# Contributing to Bingo
+
+Bingo is a public project under the MIT License. To report a suspected vulnerability, follow [SECURITY.md](SECURITY.md) before posting details publicly.
+
+## Propose a change
+
+1. Fork [ClarkPgOne/Bingo](https://github.com/ClarkPgOne/Bingo), clone your fork and create a branch from `main`.
+2. Keep the change focused. Use English for code comments, examples and documentation. For a bug fix, include a test that reproduces the problem when practical.
+3. Push the branch to your fork and open a pull request against `ClarkPgOne/Bingo` on `main`. Describe the change and how you verified it.
+
+External contributors submit changes through forks and do not receive write access to the upstream repository. The owner, [@ClarkPgOne](https://github.com/ClarkPgOne), reviews pull requests and merges accepted changes.
+
+## Verify your work
+
+Use Node.js 22.18 or newer. From the repository root, install the workspace dependencies and test browsers.
+
+```sh
+npx pnpm@11.25.0 install --frozen-lockfile
+npx pnpm@11.25.0 exec playwright install chromium firefox webkit
+```
+
+Run `npm run check` for the full verification suite. For faster feedback, run `npm run typecheck`, `npm test` or `npm run size` separately. See the [README](README.md#development-and-verification) for additional browser and performance checks.
+
+Include the commands and results in your pull request. Mention any relevant checks you skipped and why.

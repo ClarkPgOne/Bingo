@@ -30,6 +30,11 @@ it('builds a portable app and refuses to overwrite an existing directory', () =>
   expect(readFileSync(join(target, 'vendor/core/form.css'), 'utf8')).toBe(
     readFileSync('packages/core/form.css', 'utf8'),
   )
+  for (const name of ['core', 'router', 'store', 'vite-plugin']) {
+    const dir = join(target, 'vendor', name)
+    expect(JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8')).license).toBe('MIT')
+    expect(readFileSync(join(dir, 'LICENSE'), 'utf8')).toBe(readFileSync('LICENSE', 'utf8'))
+  }
   expect(router.peerDependencies['@bingo/core']).toBe(core.version)
   expect(existsSync(join(target, 'vendor/router', router.types))).toBe(true)
   expect(existsSync(join(target, 'vendor/core/core/index.d.ts'))).toBe(true)

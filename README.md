@@ -149,3 +149,11 @@ Install the test browsers with `pnpm exec playwright install chromium firefox we
 ## Scope
 
 Bingo is an experimental alpha. Signals are shallow by default. Component setup runs once per mount, destructuring captures snapshots and JSX requires explicit attributes. Hot updates support one local entry root and unambiguous direct child instances. Streaming renders synchronous sections in order. Hydration assumes matching initial data and list order. See the [roadmap](docs/roadmap.md) for current limits.
+
+## Contributing
+
+To propose changes, fork the repository and open a pull request against `main`. [@ClarkPgOne](https://github.com/ClarkPgOne) reviews contributions and merges accepted changes. The [contribution guide](CONTRIBUTING.md) covers local checks and the review process. For suspected vulnerabilities, follow the [security policy](SECURITY.md).
+
+## License
+
+Bingo is available under the [MIT License](LICENSE). Keep the copyright and permission notices with copies or substantial portions of the software.

@@ -1,0 +1,9 @@
+<!-- For suspected vulnerabilities, follow https://github.com/ClarkPgOne/Bingo/blob/main/SECURITY.md before posting details publicly. -->
+
+## What changed and why
+
+<!-- Describe the problem, the change and any impact on existing applications. Link related issues if available. -->
+
+## Verification
+
+<!-- List commands and results. Mention any relevant checks you skipped and why. For performance claims, include the workload, environment and before-and-after results. -->

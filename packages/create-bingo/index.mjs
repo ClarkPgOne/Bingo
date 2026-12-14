@@ -82,8 +82,10 @@ for (const pkg of ['core', 'router', 'store', 'vite-plugin']) {
       outdir: dir,
     })
   }
+  await cp(join(packages, '../LICENSE'), join(dir, 'LICENSE'))
   await manifest(dir, {
     name: '@bingo/' + pkg,
+    license: workspace.license,
     version: workspace.version,
     type: 'module',
     private: true,
