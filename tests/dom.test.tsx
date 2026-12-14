@@ -397,3 +397,32 @@ it('hash router resolves params, query, static precedence and fallback', async (
   await nextTick()
   expect(host.textContent).toBe('missing')
 })
+
+it('keeps a direct string subscription through edits and releases it on transition or unmount', async () => {
+  const source = signal<Child>('a')
+  const host = document.createElement('main')
+  const dispose = mount(() => <span>{source.value}</span>, host)
+  const text = host.querySelector('span')!.firstChild!
+  source.value = ''
+  await nextTick()
+  expect(text.textContent).toBe('')
+  source.value = 'b'
+  await nextTick()
+  expect(text.textContent).toBe('b')
+  expect(host.querySelector('span')!.firstChild).toBe(text)
+  const nested = signal('nested')
+  source.value = () => nested.value
+  await nextTick()
+  expect(host.textContent).toBe('nested')
+  source.value = 'after'
+  await nextTick()
+  nested.value = 'stale'
+  await nextTick()
+  expect(host.textContent).toBe('after')
+  const last = host.querySelector('span')!
+  source.value = 'queued'
+  dispose()
+  await nextTick()
+  expect(last.textContent).toBe('after')
+  expect(host.childNodes).toHaveLength(0)
+})

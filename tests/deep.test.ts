@@ -260,6 +260,65 @@ describe('lazy deep reactive state', () => {
     expect(read).toHaveLastReturnedWith(10)
     stop()
   })
+  it('reads a cached child through the actual receiver and can replace its descriptor', async () => {
+    const leaf = { count: 1 }
+    const raw = { leaf }
+    const receivers: unknown[] = []
+    const outer = reactive(
+      new Proxy(raw, {
+        get(target, key, receiver) {
+          if (key === 'leaf') receivers.push(receiver)
+          return Reflect.get(target, key, receiver)
+        },
+      }),
+    )
+    const read = vi.fn(() => outer.leaf.count)
+    const stop = effect(read)
+    const cached = outer.leaf
+    const derived = Object.create(outer)
+    expect(derived.leaf).toBe(cached)
+    expect(receivers.at(-1)).toBe(derived)
+    expect(Reflect.get(outer, 'leaf', outer)).toBe(cached)
+    expect(receivers.at(-1)).toBe(outer)
+    const replacement = { count: 2 }
+    Object.defineProperty(outer, 'leaf', {
+      configurable: true,
+      get() {
+        return this === outer ? replacement : leaf
+      },
+    })
+    expect(outer.leaf).toBe(reactive(replacement))
+    expect(derived.leaf).toBe(cached)
+    cached.count++
+    await nextTick()
+    expect(read).toHaveLastReturnedWith(2)
+    outer.leaf.count++
+    await nextTick()
+    expect(read).toHaveLastReturnedWith(3)
+    stop()
+  })
+  it('keeps repeated scalar writes and array descriptor changes observable', async () => {
+    const list = reactive([0, 1])
+    const read = vi.fn(() => list[0])
+    const stop = effect(read)
+    for (let i = 1; i <= 4; i++) {
+      list[0] = i
+      await nextTick()
+      expect(read).toHaveLastReturnedWith(i)
+    }
+    Object.defineProperty(list, '0', { writable: false })
+    expect(Reflect.set(list, '0', 8)).toBe(false)
+    expect(Reflect.set(list, '0', 4)).toBe(false)
+    await nextTick()
+    expect(read).toHaveBeenCalledTimes(5)
+    Object.defineProperty(list, '0', { writable: true })
+    list[0] = -0
+    await nextTick()
+    list[0] = 0
+    await nextTick()
+    expect(read).toHaveBeenCalledTimes(7)
+    stop()
+  })
   it('propagates array additions, truncation, holes and later writes after truncation', async () => {
     const list = reactive([1, 2, 3])
     const count = vi.fn(() => list.length)

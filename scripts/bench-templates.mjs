@@ -180,7 +180,7 @@ const results = {
     cpu: cpus()[0].model,
     platform: process.platform,
     arch: process.arch,
-    baseline: 'c1d7eca',
+    baseline: '632a4f8',
     count,
     slotsPerCard: 2,
     rounds,
@@ -221,10 +221,8 @@ async function benchmark(browser) {
     await load(id)
     checks[id] = await page.evaluate(verify, count)
   }
-  if (checks.before.cardClones !== 0 || checks.bingo.cardClones !== count) {
-    throw Error(
-      'Expected only the current build to clone each card shell. Rebuild with npm run build:lib.',
-    )
+  if (checks.before.cardClones !== count || checks.bingo.cardClones !== count) {
+    throw Error('Both builds should clone each card shell. Rebuild with npm run build:lib.')
   }
   for (let n = 0; n < rounds; n++) {
     for (const id of n % 2 ? ['bingo', 'before'] : ['before', 'bingo']) {

@@ -1,6 +1,233 @@
-// Frozen from Bingo c1d7eca for the same-workload comparison.
-import { transformSync } from '@babel/core';
-import { types as t } from '@babel/core';
+// Frozen from Bingo 632a4f8 for the same-workload comparison.
+import { transformSync, types as t } from '@babel/core';
+const unsafeName = /^(ref$|on|children$|__proto__$|constructor$|prototype$|is$)/i;
+const excluded = /^(svg|math|foreignObject|script|style|template|form|input|textarea|select|option|iframe|object|video|audio|img|link)$/;
+const literal = (node) => t.isStringLiteral(node) || t.isNumericLiteral(node);
+// Inspect the already-expanded return value. Limit the resulting tree, not just
+// nesting depth: a chain of components can duplicate its child at every level.
+function inspect(fn) {
+    const { body, directives } = fn.body;
+    if (fn.async || fn.generator || directives.length || body.length !== 1 || fn.params.length > 1)
+        return;
+    const param = fn.params[0];
+    if (param && !t.isIdentifier(param))
+        return;
+    const propName = param?.name;
+    const statement = body[0];
+    if (!t.isReturnStatement(statement) || !t.isJSXElement(statement.argument))
+        return;
+    const fields = new Set();
+    let budget = 64;
+    function safe(node) {
+        const { name, attributes } = node.openingElement;
+        if (--budget < 0 ||
+            !t.isJSXIdentifier(name) ||
+            !/^[a-z][a-z0-9]*$/.test(name.name) ||
+            excluded.test(name.name))
+            return false;
+        for (const attr of attributes) {
+            if (--budget < 0 ||
+                !t.isJSXAttribute(attr) ||
+                !t.isJSXIdentifier(attr.name) ||
+                unsafeName.test(attr.name.name) ||
+                /^(value|selected|checked)$/i.test(attr.name.name) ||
+                (attr.value && !t.isStringLiteral(attr.value)))
+                return false;
+        }
+        for (const child of node.children) {
+            if (t.isJSXElement(child)) {
+                if (!safe(child))
+                    return false;
+            }
+            else if (--budget < 0)
+                return false;
+            else if (t.isJSXText(child))
+                continue;
+            else if (t.isJSXExpressionContainer(child)) {
+                const expr = child.expression;
+                if (t.isJSXEmptyExpression(expr) || literal(expr))
+                    continue;
+                if (!propName ||
+                    !t.isMemberExpression(expr) ||
+                    expr.computed ||
+                    !t.isIdentifier(expr.object, { name: propName }) ||
+                    !t.isIdentifier(expr.property) ||
+                    unsafeName.test(expr.property.name))
+                    return false;
+                fields.add(expr.property.name);
+            }
+            else
+                return false;
+        }
+        return true;
+    }
+    const tree = statement.argument;
+    if (safe(tree))
+        return { tree, fields };
+}
+// A caller's member read stays in the JSX text expression, where the normal
+// compiler creates its subscription. No calls, computed keys or delayed bindings.
+function safeRead(value, path) {
+    if (literal(value))
+        return true;
+    let base = value;
+    while (t.isMemberExpression(base) && !base.computed && t.isIdentifier(base.property))
+        base = base.object;
+    if (!t.isIdentifier(base))
+        return false;
+    const binding = path.scope.getBinding(base.name);
+    if (!binding || !['param', 'const', 'let'].includes(binding.kind))
+        return false;
+    if (binding.path.isVariableDeclarator() && t.isFunction(binding.path.node.init))
+        return false;
+    return (binding.path.node.end != null &&
+        path.node.start != null &&
+        binding.path.node.end < path.node.start);
+}
+function expand(view, path) {
+    if (path.node.children.length)
+        return;
+    const args = new Map();
+    for (const attr of path.node.openingElement.attributes) {
+        if (!t.isJSXAttribute(attr) || !t.isJSXIdentifier(attr.name))
+            return;
+        const name = attr.name.name;
+        const value = t.isJSXExpressionContainer(attr.value) ? attr.value.expression : attr.value;
+        if (!view.fields.has(name) ||
+            args.has(name) ||
+            !t.isExpression(value) ||
+            !safeRead(value, path))
+            return;
+        args.set(name, value);
+    }
+    if (args.size !== view.fields.size)
+        return;
+    const tree = t.cloneNode(view.tree);
+    t.traverseFast(tree, (node) => {
+        if (!t.isJSXElement(node))
+            return;
+        node.children = node.children.map((child) => {
+            if (!t.isJSXExpressionContainer(child))
+                return child;
+            const expr = child.expression;
+            const value = t.isMemberExpression(expr) && t.isIdentifier(expr.property)
+                ? args.get(expr.property.name)
+                : expr;
+            if (!value || t.isJSXEmptyExpression(value))
+                return child;
+            // JSX indentation normalization must never trim a prop's string value.
+            if (literal(value) && String(value.value) && !/[\r\n\t]/.test(String(value.value)))
+                return t.jsxText(String(value.value));
+            return t.jsxExpressionContainer(t.cloneNode(value));
+        });
+    });
+    path.replaceWith(tree);
+    path.skip();
+}
+function inlineComponents(program) {
+    const views = new WeakMap();
+    program.traverse({
+        FunctionDeclaration: {
+            exit(path) {
+                const id = path.node.id;
+                if (!id || !/^[A-Z]/.test(id.name))
+                    return;
+                const view = inspect(path.node);
+                if (view)
+                    views.set(path.node, view);
+            },
+        },
+        JSXElement: {
+            exit(path) {
+                const tag = path.node.openingElement.name;
+                if (!t.isJSXIdentifier(tag) || !/^[A-Z]/.test(tag.name))
+                    return;
+                const binding = path.scope.getBinding(tag.name);
+                if (!binding?.constant)
+                    return;
+                const view = views.get(binding.path.node);
+                if (!view)
+                    return;
+                if (path.findParent((p) => p.isJSXElement() &&
+                    t.isJSXIdentifier(p.node.openingElement.name) &&
+                    excluded.test(p.node.openingElement.name.name)))
+                    return;
+                expand(view, path);
+            },
+        },
+    });
+}
+// A private component whose first operation snapshots its only prop does not
+// need a wrapper object. Every call site must be known and pass an inert value.
+// Keep the component boundary so setup still runs outside the caller's effect.
+function projectProps(program) {
+    const calls = new WeakMap();
+    program.traverse({
+        FunctionDeclaration(path) {
+            const { id, params, body, async, generator } = path.node;
+            if (!id || async || generator || !/^[A-Z]/.test(id.name) || params.length !== 1)
+                return;
+            if (!path.parentPath.isProgram() && !path.parentPath.isBlockStatement())
+                return;
+            const param = params[0];
+            const decl = body.body[0];
+            if (!t.isIdentifier(param) || !t.isVariableDeclaration(decl, { kind: 'const' }))
+                return;
+            const init = decl.declarations[0]?.init;
+            if (!t.isMemberExpression(init) ||
+                init.computed ||
+                !t.isIdentifier(init.object, { name: param.name }) ||
+                !t.isIdentifier(init.property))
+                return;
+            const argument = path.scope.getBinding(param.name);
+            const view = path.parentPath.scope.getBinding(id.name);
+            if (!argument?.constant ||
+                argument.referencePaths.length !== 1 ||
+                !view?.constant ||
+                view.path.node !== path.node ||
+                !view.referenced)
+                return;
+            const sites = [];
+            for (const ref of view.referencePaths) {
+                const tag = ref.parentPath;
+                if (!tag?.isJSXOpeningElement() ||
+                    ref.key !== 'name' ||
+                    !tag.node.selfClosing ||
+                    !tag.parentPath.isJSXElement() ||
+                    tag.node.attributes.length !== 1)
+                    return;
+                const attr = tag.node.attributes[0];
+                if (!t.isJSXAttribute(attr) || !t.isJSXIdentifier(attr.name, { name: init.property.name }))
+                    return;
+                const value = t.isJSXExpressionContainer(attr.value) ? attr.value.expression : attr.value;
+                if (!t.isIdentifier(value) &&
+                    !t.isStringLiteral(value) &&
+                    !t.isNumericLiteral(value) &&
+                    !t.isBooleanLiteral(value) &&
+                    !t.isNullLiteral(value))
+                    return;
+                if (t.isIdentifier(value)) {
+                    const binding = ref.scope.getBinding(value.name);
+                    if (!binding?.constant || (binding.kind !== 'param' && binding.kind !== 'const'))
+                        return;
+                }
+                sites.push([tag.parentPath.node, value]);
+            }
+            // Implicit arguments can still observe the original wrapper.
+            let escaped = false;
+            t.traverseFast(body, (node) => {
+                if (t.isIdentifier(node) && node.name === 'arguments')
+                    escaped = true;
+            });
+            if (escaped)
+                return;
+            decl.declarations[0].init = init.object;
+            for (const [call, value] of sites)
+                calls.set(call, value);
+        },
+    });
+    return calls;
+}
 function isComponent(path) {
     const fn = path.parentPath?.parentPath?.parentPath;
     if (!fn || !fn.isFunction() || !t.isBlockStatement(fn.node.body))
@@ -215,8 +442,13 @@ function plugin(runtime) {
                     }
                     return t.cloneNode(id);
                 };
+                // Direct eval can call or reassign a component without leaving a binding reference.
+                const dynamicScope = program.scope.hasGlobal('eval');
+                if (!dynamicScope)
+                    inlineComponents(program);
                 const tracked = transformState(program, helper);
                 const lists = planLists(program);
+                const projected = dynamicScope ? undefined : projectProps(program);
                 const lazy = (expr) => t.arrowFunctionExpression([], expr);
                 const built = new WeakSet();
                 const hoisted = [];
@@ -406,7 +638,8 @@ function plugin(runtime) {
                             ? t.callExpression(helper('listBlock'), [t.objectExpression(props), ...plan])
                             : t.callExpression(helper('component'), [
                                 componentName(name),
-                                t.objectExpression(props),
+                                (t.isJSXElement(node) ? projected?.get(node) : undefined) ??
+                                    t.objectExpression(props),
                             ]);
                     }
                     if (t.isJSXElement(node) && candidates.has(node) && t.isJSXIdentifier(name)) {

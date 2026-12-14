@@ -17,7 +17,7 @@ export function queueJob(job: Job) {
     job.slot = queue.length
   }
   queue.push(job)
-  pending ??= resolved.then(flush)
+  pending ??= resolved.then(drain)
 }
 function release(job: Job) {
   if (typeof job === 'function') callbacks.delete(job)
@@ -30,12 +30,21 @@ export function cancelJob(job: Job) {
   release(job)
 }
 
+// Synchronous commits may drain the queue many times in one turn. Reuse
+// the already scheduled microtask until it actually runs.
+function drain() {
+  try {
+    flush()
+  } finally {
+    pending = undefined
+  }
+}
 function flush() {
   if (flushing || !queue.length) return
   flushing = true
   const initial = queue.length
   let runs: Map<Job, number> | undefined
-  const errors: unknown[] = []
+  let errors: unknown[] | undefined
   let i = 0
   try {
     for (; i < queue.length; i++) {
@@ -53,7 +62,7 @@ function flush() {
         }
         const count = (runs.get(job) ?? 0) + 1
         if (count > 100) {
-          errors.push(new Error('Bingo: circular reactive updates (over 100 runs)'))
+          ;(errors ??= []).push(new Error('Bingo: circular reactive updates (over 100 runs)'))
           break
         }
         runs.set(job, count)
@@ -62,7 +71,7 @@ function flush() {
         if (typeof job === 'function') job()
         else job.run()
       } catch (error) {
-        errors.push(error)
+        ;(errors ??= []).push(error)
       }
     }
   } finally {
@@ -70,17 +79,16 @@ function flush() {
       const job = queue[i]
       if (job) release(job)
     }
-    queue.length = 0
+    // Avoid resetting the backing array for a single, frequent text or form job.
+    if (queue.length === 1) queue.pop()
+    else queue.length = 0
     flushing = false
-    pending = undefined
   }
-  if (errors.length === 1) throw errors[0]
-  if (errors.length) throw new AggregateError(errors, 'Bingo: update failed')
+  if (errors?.length === 1) throw errors[0]
+  if (errors) throw new AggregateError(errors, 'Bingo: update failed')
 }
 
 export function nextTick(): Promise<void> {
   return pending ?? resolved
 }
-export function flushSync() {
-  if (queue.length) flush()
-}
+export { flush as flushSync }

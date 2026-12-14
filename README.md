@@ -96,15 +96,23 @@ Read the [component and API guide](docs/guide.md) and [architecture notes](docs/
 | `npm run size` | Check the core bundle for external dependencies and enforce its 5 KiB gzip budget. |
 | `npm run test:browser` | Exercise the production UI at desktop and mobile widths. Screenshots go in `test-results/`. |
 | `npm run bench` | Refresh the production list benchmark. |
+| `npm run bench:setup` | Time local component calls and single-signal effect creation in three browsers without DOM allocation. |
+| `npm run verify:setup` | Recompute setup medians for both builds from the alternating trials. |
 | `npm run bench:subscriptions` | Measure retained JS heap for 10,000 live proxy subscriptions under Node with forced collection. |
 | `npm run verify:subscriptions` | Check retained heap medians for each subscription pattern. |
 | `npm run bench:tree` | Repeat cold mounts in 270 new documents, balancing all six orders of the two builds and native JS. |
 | `npm run verify:tree` | Verify the rotation, measurements, medians and ratios. |
 | `npm run bench:inputs` | Compare settled form input and first proxy subscriptions over 12 paired rounds. |
+| `npm run bench:webkit-input` | Balance build order and filling versus clearing over 24 paired WebKit rounds. |
+| `npm run verify:webkit-input` | Check both phases, order balance and per-pair input medians. |
 | `npm run verify:inputs` | Recompute paired input and initialization medians from the recorded samples. |
 | `npm run bench:templates` | Compare first and warm mounts of 1,000 inventory cards with three local components and two live fields each. |
 | `npm run bench:deep-updates` | Rotate three Bingo builds through a longer 50-record update test. |
 | `npm run bench:browsers` | Run all three engines. Append `-- --quick` for a smoke test or `-- --resume` to continue a matching run. |
+| `npm run bench:branches` | Rotate the six implementations across three browsers while replacing nested subtrees. |
+| `npm run verify:branches` | Validate structural edit samples, trial orders and medians. |
+| `npm run bench:frames` | Repeat the loaded Firefox tree test in six balanced orders and preserve all frame intervals. |
+| `npm run verify:frames` | Recompute per-round FPS, slow frames and work times from the Firefox raw samples. |
 | `npm run bench:firefox-form` | Repeat every Firefox form case after the main run and save the second set separately. |
 | `npm run bench:firefox-tree` | Repeat all Firefox component tree cases without replacing the first run. |
 | `npm run verify:optimizations` | Check the three-build deep update comparison and template clone measurements. |

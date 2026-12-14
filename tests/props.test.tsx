@@ -11,7 +11,10 @@ it('passes a stable input through a private component without materializing prop
     }
     function Page(root){return <Branch data={root} />}
   `)
-  expect(code).toContain('const item = attrs;')
+  expect(code).toContain('function Branch(item)')
+  expect(code).toContain('("strong", item, null)')
+  expect(code).toMatch(/mapChildren\(item\.items, _renderChild\)/)
+  expect(code).toContain('function _renderChild(other)')
   expect(code).toContain('(Branch, other)')
   expect(code).toContain('(Branch, root)')
   expect(code).not.toContain('"data"')
@@ -76,4 +79,18 @@ it('preserves untracked setup, dynamic child tracking and cleanup through projec
   expect(log).toEqual([1, 1, 2])
   expect(container.textContent).toBe('y')
   dispose()
+})
+
+it('skips only unobservable empty props and retains the setup boundary', () => {
+  const build = (setup: string) =>
+    compile(`
+    function Input() { ${setup}; return <input/> }
+    function Form() { return <form><Input/><Input data={run()}/></form> }
+  `).code
+  expect(build('prepare()')).toContain('(Input, void 0)')
+  expect(build('prepare()')).toContain('get "data"()')
+  for (const setup of ['use(arguments[0])', 'eval("arguments")']) {
+    expect(build(setup)).toContain('(Input, {})')
+    expect(build(setup)).not.toContain('(Input, void 0)')
+  }
 })

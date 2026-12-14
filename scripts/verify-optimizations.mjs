@@ -15,6 +15,7 @@ assert.equal(deep.meta.fields, 50)
 assert.equal(deep.meta.steps, 640)
 assert.equal(deep.meta.rounds, 12)
 assert.equal(new Set(Object.values(deep.meta.bundles)).size, 3)
+assert.equal(templates.meta.baseline, '632a4f8')
 assert.equal(templates.meta.count, 1000)
 assert.equal(templates.meta.slotsPerCard, 2)
 assert.notEqual(templates.meta.sha256.before, templates.meta.sha256.bingo)
@@ -26,7 +27,7 @@ for (const engine of ['chrome', 'firefox', 'webkit']) {
     assert.equal(update.medianUs[id], median(update.trials[id]))
     if (id === 'legacy') continue
     assert.equal(cards.samples[id].length, templates.meta.rounds)
-    assert.equal(cards.checks[id].cardClones, id === 'before' ? 0 : templates.meta.count)
+    assert.equal(cards.checks[id].cardClones, templates.meta.count)
     assert.equal(cards.checks[id].isolatedUpdates, 6)
     assert.equal(cards.checks[id].detachedWrites, templates.meta.count * 2)
     for (const metric of ['cold', 'hot']) {

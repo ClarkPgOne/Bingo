@@ -30,10 +30,7 @@ function invoke(task: Task) {
 
 // Common case: a row or an effect has zero or one child. No collection or disposer closure is needed.
 export class Scope {
-  declare private tasks?: Task | Task[] | Set<Task>
-  protected get hasTasks() {
-    return !!this.tasks
-  }
+  declare protected tasks?: Task | Task[] | Set<Task>
   add(fn: Task) {
     const tasks = this.tasks
     if (!tasks) {
@@ -216,13 +213,12 @@ export function signal<T>(initial: T): Signal<T> {
   return new Cell(initial)
 }
 
-// Two inline dependency slots cover a simple binding and e.g. a row plus one field.
+// An ordinary text binding has exactly one source.
 // More complex expressions spill into an array, and can change their dependencies on every run.
 abstract class Observer extends Scope {
   declare protected firstDep?: Dependency
   declare private secondDep?: Dependency
-  declare private rest?: (Dependency | undefined)[]
-  declare private used?: number
+  declare private rest?: Dependency[]
   declare protected stopped?: boolean
   declare protected parent: Scope | undefined
   constructor(attached = true) {
@@ -235,27 +231,17 @@ abstract class Observer extends Scope {
   link(dep: Dependency) {
     if (!this.firstDep) this.firstDep = dep
     else if (!this.secondDep) this.secondDep = dep
-    else {
-      const i = this.used ?? 0
-      ;(this.rest ??= [])[i] = dep
-      this.used = i + 1
-    }
+    else (this.rest ??= []).push(dep)
   }
   protected unlink() {
     this.firstDep?.remove(this)
     this.secondDep?.remove(this)
     this.firstDep = this.secondDep = undefined
     const deps = this.rest
+    // A pop clears its slot while preserving capacity on the common short paths.
     if (deps) {
-      // Reset only the live prefix. Reusing the backing store avoids reallocating
-      // the same array when a long path is tracked again on the next update.
-      for (let i = 0; i < this.used!; i++) {
-        deps[i]!.remove(this)
-        deps[i] = undefined
-      }
-      // Large one-off scans must not keep an oversized backing store alive.
-      if (deps.length > 128 && this.used! < deps.length / 4) this.rest = undefined
-      this.used = 0
+      if (deps.length > 128) this.rest = undefined
+      while (deps.length) deps.pop()!.remove(this)
     }
   }
   private reset() {

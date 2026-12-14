@@ -102,6 +102,18 @@ export class Expression extends Binding {
     }
     this.insert(parent, null, true)
   }
+  override run() {
+    // A direct string binding cannot change its dependencies. Other
+    // values still need the ordinary region transition, tracking and cleanup.
+    if (this.text && this.source instanceof Cell) {
+      const value = this.source.peek()
+      if (typeof value === 'string') {
+        if (this.text.data !== value) this.text.data = value
+        return
+      }
+    }
+    super.run()
+  }
   protected read() {
     const read = this.getter
     return read ? read() : this.source!.value
@@ -109,7 +121,7 @@ export class Expression extends Binding {
   release() {
     this.getter = undefined
     this.source = undefined
-    if (!this.hasTasks) this.stop()
+    if (!this.tasks) this.stop()
   }
 }
 

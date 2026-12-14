@@ -464,7 +464,7 @@ function plugin(runtime: string): PluginObj {
               ? t.callExpression(helper('listBlock'), [t.objectExpression(props), ...plan])
               : t.callExpression(helper('component'), [
                   componentName(name),
-                  (t.isJSXElement(node) ? projected?.get(node) : undefined) ??
+                  (t.isJSXElement(node) ? projected?.calls.get(node) : undefined) ??
                     t.objectExpression(props),
                 ])
           }
@@ -513,6 +513,7 @@ function plugin(runtime: string): PluginObj {
           )
         }
         program.traverse({ JSXElement: { exit: lower }, JSXFragment: { exit: lower } })
+        projected?.finish()
         if (hoisted.length) program.unshiftContainer('body', hoisted)
         if (helpers.size)
           program.unshiftContainer(

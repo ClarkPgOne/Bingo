@@ -1,4 +1,4 @@
-// Frozen from Bingo c1d7eca for the same-workload comparison.
+// Frozen from Bingo 632a4f8 for the same-workload comparison.
 // packages/scheduler/dist/index.js
 var queue = [];
 var callbacks = /* @__PURE__ */ new Map();
@@ -122,13 +122,13 @@ var Scope = class {
       return;
     }
     const task = typeof fn === "function" && (tasks === fn || (tasks instanceof Set ? tasks.has(fn) : Array.isArray(tasks) && tasks.includes(fn))) ? () => fn() : fn;
-    if (tasks instanceof Set)
-      tasks.add(task);
-    else if (Array.isArray(tasks)) {
+    if (Array.isArray(tasks)) {
       tasks.push(task);
       if (tasks.length > 8)
         this.tasks = new Set(tasks);
-    } else
+    } else if (tasks instanceof Set)
+      tasks.add(task);
+    else
       this.tasks = [tasks, task];
   }
   delete(fn) {
@@ -224,7 +224,6 @@ var Dependency = class {
   }
   // Text + input bindings often share a source. Keep that pair inline even across re-runs.
   subscribers;
-  second;
   track(observer = active) {
     const current = this.subscribers;
     if (!observer)
@@ -248,8 +247,11 @@ var Dependency = class {
   remove(sub) {
     const current = this.subscribers;
     if (current === sub) {
-      this.subscribers = this.second;
-      this.second = void 0;
+      if (this.second) {
+        this.subscribers = this.second;
+        this.second = void 0;
+      } else
+        this.subscribers = void 0;
     } else if (this.second === sub)
       this.second = void 0;
     else if (current instanceof Set) {
@@ -258,14 +260,18 @@ var Dependency = class {
         this.subscribers = current.values().next().value;
     }
   }
-  notify() {
+  notify(except) {
     const current = this.subscribers;
-    if (current instanceof Set)
+    if (current instanceof Set) {
       for (const sub of current)
-        sub.invalidate();
-    else {
-      current?.invalidate();
-      this.second?.invalidate();
+        if (sub !== except)
+          sub.invalidate();
+    } else {
+      const second = this.second;
+      if (current !== except)
+        current?.invalidate();
+      if (second !== except)
+        second?.invalidate();
     }
   }
 };
@@ -283,10 +289,14 @@ var Cell = class extends Dependency {
     return this.current;
   }
   set value(next) {
+    this.write(next);
+  }
+  // A control already showing the new value can skip its own notification.
+  write(next, except) {
     if (Object.is(this.current, next))
       return;
     this.current = next;
-    this.notify();
+    this.notify(except);
   }
 };
 function signal(initial) {
@@ -311,7 +321,7 @@ var Observer = class extends Scope {
       this.used = i + 1;
     }
   }
-  reset() {
+  unlink() {
     this.firstDep?.remove(this);
     this.secondDep?.remove(this);
     this.firstDep = this.secondDep = void 0;
@@ -325,6 +335,9 @@ var Observer = class extends Scope {
         this.rest = void 0;
       this.used = 0;
     }
+  }
+  reset() {
+    this.unlink();
     this.clear();
   }
   stop() {
@@ -402,10 +415,16 @@ var Computed = class extends Observer {
     super();
     this.read = read;
   }
+  stop() {
+    this.cached = void 0;
+    super.stop();
+  }
   invalidate() {
     if (this.dirty)
       return;
     this.dirty = true;
+    this.cached = void 0;
+    this.unlink();
     this.dep.notify();
   }
   execute() {
@@ -416,6 +435,8 @@ var Computed = class extends Observer {
       this.dirty = false;
     } finally {
       this.evaluating = false;
+      if (this.dirty)
+        this.unlink();
     }
   }
   get value() {
@@ -426,7 +447,10 @@ var Computed = class extends Observer {
     this.dep.track();
     if (this.dirty)
       this.run();
-    return this.cached;
+    const result = this.cached;
+    if (this.stopped)
+      this.cached = void 0;
+    return result;
   }
 };
 function computed(read) {
@@ -897,6 +921,8 @@ var FieldBinding = class extends Reaction {
     const src = this.source;
     if (Array.isArray(src))
       src[1](next);
+    else if (typeof next === "string" && src instanceof Cell)
+      src.write(next, this);
     else
       src.value = next;
   }
@@ -1014,21 +1040,45 @@ function indexFrom(key, min, max) {
   const n = Number(key);
   return Number.isInteger(n) && n >= min && n < max && String(n) === key;
 }
+var Entry = class extends Dependency {
+  key;
+  constructor(key) {
+    super();
+    this.key = key;
+  }
+  get(key) {
+    return this.key === key ? this : void 0;
+  }
+};
 var Fields = class {
-  // An enumeration-only subscription needs neither map. A second value read
-  // or an "in" check only allocates the map for that operation.
   values;
   present;
   shape;
   budget = 32;
   deleted;
   // Unbounded, changing queries (even for missing properties) must not grow the maps forever.
-  track(map, key) {
+  track(kind, key) {
+    let map = this[kind];
+    if (!map) {
+      this[kind] = map = new Entry(key);
+      map.track();
+      return;
+    }
+    if (map instanceof Entry) {
+      if (map.key === key || map.empty) {
+        map.key = key;
+        map.track();
+        return;
+      }
+      const first = map;
+      this[kind] = map = /* @__PURE__ */ new Map();
+      map.set(first.key, first);
+    }
     let dep = map.get(key);
     if (!dep) {
       if (--this.budget === 0) {
         for (const fields of [this.values, this.present]) {
-          if (!fields)
+          if (!(fields instanceof Map))
             continue;
           for (const [name, slot] of fields)
             if (slot.empty)
@@ -1041,18 +1091,18 @@ var Fields = class {
     dep.track();
   }
   get size() {
-    return (this.values?.size ?? 0) + (this.present?.size ?? 0);
+    return (this.values instanceof Entry ? 1 : this.values?.size ?? 0) + (this.present instanceof Entry ? 1 : this.present?.size ?? 0);
   }
   forget(key) {
-    if (!this.values?.has(key) && !this.present?.has(key))
+    if (!(this.values instanceof Map && this.values.has(key)) && !(this.present instanceof Map && this.present.has(key)))
       return;
     if (!this.deleted) {
       this.deleted = [];
       queueMicrotask(() => {
         for (const deleted of this.deleted) {
-          if (this.values?.get(deleted)?.empty)
+          if (this.values instanceof Map && this.values.get(deleted)?.empty)
             this.values.delete(deleted);
-          if (this.present?.get(deleted)?.empty)
+          if (this.present instanceof Map && this.present.get(deleted)?.empty)
             this.present.delete(deleted);
         }
         this.deleted = void 0;
@@ -1061,28 +1111,25 @@ var Fields = class {
     this.deleted.push(key);
   }
 };
-var Handler = class {
+var Handler = class extends Dependency {
   field;
-  dep;
-  child;
-  wrapped;
   watch(key) {
     if (this.field === key) {
-      this.dep.track();
-    } else if (!this.dep || this.dep.empty && !this.fields?.values?.has(key)) {
+      this.track();
+    } else if (this.empty && !this.fields?.values?.get(key)) {
       this.child = this.wrapped = void 0;
       this.field = key;
-      (this.dep ??= createDependency()).track();
+      this.track();
     } else {
       const fields = this.fields ??= new Fields();
-      fields.track(fields.values ??= /* @__PURE__ */ new Map(), key);
+      fields.track("values", key);
     }
   }
   trigger(key) {
     if (this.field === key) {
       if (this.child)
         this.child = this.wrapped = void 0;
-      this.dep.notify();
+      this.notify();
     } else
       this.fields?.values?.get(key)?.notify();
   }
@@ -1092,20 +1139,26 @@ var Handler = class {
     const value = Reflect.get(target, key, receiver);
     if (this.child === value && value !== void 0 && this.field === key && Object.isExtensible(target)) {
       if (isTracking())
-        this.dep.track();
+        this.track();
       return this.wrapped;
     }
     if (typeof value === "function" && Array.isArray(target) && mutators.has(value) && !Object.hasOwn(target, key))
       return mutators.get(value);
-    if (isTracking())
-      this.watch(key);
+    const repeat = this.field !== void 0;
+    if (isTracking()) {
+      if (!repeat) {
+        this.field = key;
+        this.track();
+      } else
+        this.watch(key);
+    }
     if (value === null || typeof value !== "object")
       return value;
     const desc = Reflect.getOwnPropertyDescriptor(target, key);
-    if (desc && !desc.configurable && "value" in desc && !desc.writable)
+    if (desc && !desc.configurable && desc.writable === false)
       return value;
     const wrapped = reactive(value);
-    if (this.field === key && desc?.configurable && "value" in desc) {
+    if (repeat && this.field === key && desc?.configurable && desc.writable !== void 0) {
       this.child = value;
       this.wrapped = wrapped;
     }
@@ -1121,7 +1174,7 @@ var Handler = class {
       return true;
     if (isTracking()) {
       const fields = this.fields ??= new Fields();
-      fields.track(fields.present ??= /* @__PURE__ */ new Map(), key);
+      fields.track("present", key);
     }
     return Reflect.has(target, key);
   }
@@ -1200,6 +1253,11 @@ var Handler = class {
     for (const map of [fields.values, fields.present]) {
       if (!map)
         continue;
+      if (map instanceof Entry) {
+        if (indexFrom(map.key, length, oldLength))
+          map.notify();
+        continue;
+      }
       for (const [key, dep] of map) {
         if (indexFrom(key, length, oldLength)) {
           dep.notify();

@@ -102,7 +102,7 @@ async function prepareForm({ fields, steps }) {
   }
 }
 
-async function collect(browser, workload, samples) {
+async function collect(browser, workload, samples, orders) {
   const errors = []
   const pages = {}
   try {
@@ -125,8 +125,9 @@ async function collect(browser, workload, samples) {
       await page.addScriptTag({ content: scripts[id][workload] })
       if (workload === 'form') await page.evaluate(prepareForm, meta)
     }
-    for (let round = -meta.warmups; round < meta.rounds; round++) {
-      for (const id of round % 2 ? ['bingo', 'before'] : ids) {
+    for (let round = -meta.warmups; round < (orders?.length ?? meta.rounds); round++) {
+      const order = orders?.[round] ?? (round % 2 ? ['bingo', 'before'] : ids)
+      for (const id of order) {
         const page = pages[id]
         await page.bringToFront()
         if (workload === 'form') {
@@ -163,25 +164,71 @@ function summarize(samples) {
   return summary
 }
 
-const browsers = {}
-const chrome = existsSync('/Applications/Google Chrome.app/Contents/MacOS/Google Chrome')
-const names = { chrome: chrome ? 'Chrome' : 'Chromium', firefox: 'Firefox', webkit: 'WebKit' }
-for (const [engine, launcher] of Object.entries({ chrome: chromium, firefox, webkit })) {
-  const browser = await launcher.launch(engine === 'chrome' && chrome ? { channel: 'chrome' } : {})
+// Three sweeps reverse the initial fill state. Keep each order for two
+// consecutive trials so both builds run first in both phases equally often.
+if (process.argv.includes('--webkit-order')) {
+  const orders = Array.from({ length: 24 }, (_, i) => (i % 4 < 2 ? ids : ['bingo', 'before']))
+  const browser = await webkit.launch()
   try {
-    const samples = Object.fromEntries(ids.map((id) => [id, { inputUs: [], proxyMs: [] }]))
-    await collect(browser, 'form', samples)
-    await collect(browser, 'proxy', samples)
-    const summary = summarize(samples)
-    browsers[engine] = { name: names[engine], version: browser.version(), samples, summary }
-    console.log(names[engine], browser.version(), '| median input and proxy setup costs')
+    const samples = { before: { inputUs: [] }, bingo: { inputUs: [] } }
+    await collect(browser, 'form', samples, orders)
+    const summary = {}
+    for (const id of ids) {
+      const times = samples[id].inputUs
+      const phase = (p) => median(times.filter((_, i) => i % 2 === p))
+      const pairs = Array.from(
+        { length: orders.length / 2 },
+        (_, i) => (times[2 * i] + times[2 * i + 1]) / 2,
+      )
+      summary[id] = { clearFirst: phase(0), fillFirst: phase(1), balanced: median(pairs) }
+    }
     console.table(summary)
+    const result = {
+      meta: {
+        date: meta.date,
+        baseline: revision,
+        version: browser.version(),
+        fields: meta.fields,
+        steps: meta.steps,
+        warmups: meta.warmups,
+        orders,
+        bundles: Object.fromEntries(ids.map((id) => [id, meta.bundles[id].form])),
+        units:
+          'Microseconds per committed input. Even zero-based rounds start by clearing. Balanced uses the median of adjacent two-round means.',
+      },
+      samples,
+      summary,
+    }
+    writeFileSync(
+      resolve(root, 'benchmarks/results/webkit-input-order.json'),
+      JSON.stringify(result, null, 2) + '\n',
+    )
   } finally {
     await browser.close()
   }
+} else {
+  const browsers = {}
+  const chrome = existsSync('/Applications/Google Chrome.app/Contents/MacOS/Google Chrome')
+  const names = { chrome: chrome ? 'Chrome' : 'Chromium', firefox: 'Firefox', webkit: 'WebKit' }
+  for (const [engine, launcher] of Object.entries({ chrome: chromium, firefox, webkit })) {
+    const browser = await launcher.launch(
+      engine === 'chrome' && chrome ? { channel: 'chrome' } : {},
+    )
+    try {
+      const samples = Object.fromEntries(ids.map((id) => [id, { inputUs: [], proxyMs: [] }]))
+      await collect(browser, 'form', samples)
+      await collect(browser, 'proxy', samples)
+      const summary = summarize(samples)
+      browsers[engine] = { name: names[engine], version: browser.version(), samples, summary }
+      console.log(names[engine], browser.version(), '| median input and proxy setup costs')
+      console.table(summary)
+    } finally {
+      await browser.close()
+    }
+  }
+  mkdirSync(resolve(root, 'benchmarks/results'), { recursive: true })
+  writeFileSync(
+    resolve(root, 'benchmarks/results/inputs.json'),
+    JSON.stringify({ meta, browsers }, null, 2) + '\n',
+  )
 }
-mkdirSync(resolve(root, 'benchmarks/results'), { recursive: true })
-writeFileSync(
-  resolve(root, 'benchmarks/results/inputs.json'),
-  JSON.stringify({ meta, browsers }, null, 2) + '\n',
-)

@@ -93,6 +93,26 @@ try {
       }
       if (captureName) await capture('browsers-' + captureName + suffix)
     }
+    async function checkStudy(name, columns) {
+      const table = page.getByRole('table', { name, exact: true })
+      await table.waitFor()
+      assert.equal(await table.locator('tbody tr').count(), 6)
+      for (const impl of ['native', 'before', 'bingo', 'react', 'vue', 'solid']) {
+        const cells = await table.locator('.impl-' + impl + ' td').allTextContents()
+        assert.equal(cells.length, columns)
+        assert.ok(
+          cells.every((cell) => /^\d+(\.\d+)?$/.test(cell)),
+          name + ' ' + impl,
+        )
+      }
+      if (mobile) {
+        assert.ok(
+          await table.evaluate((el) => el.scrollWidth <= el.parentElement.clientWidth + 1),
+          name + ' overflows the mobile panel',
+        )
+      }
+      return table
+    }
     const targets = page.locator('.browsers .mount-target')
     assert.match(await get('.browsers .gain h3'), /Target ≤ 1\.5× Vanilla JS time/)
     assert.equal(await targets.count(), 3)
@@ -105,7 +125,24 @@ try {
       await page.getByRole('table', { name: 'Template cloning' }).locator('tbody td').count(),
       6,
     )
+    const setup = page.getByRole('table', { name: 'Isolated setup costs', exact: true })
+    await setup.waitFor()
+    assert.equal(await setup.locator('tbody tr').count(), 3)
+    assert.equal(await setup.locator('tbody td').count(), 6)
+    assert.match(await get('.setup-study .report-tools'), /µs per 1,000 operations/)
+    assert.match(await get('.setup-study .suite-context'), /524,288 component calls/)
+    assert.match(await get('.setup-study .suite-context'), /32,768 effect subscriptions/)
     if (!url) {
+      const study = JSON.parse(
+        readFileSync(new URL('../benchmarks/results/setup.json', import.meta.url), 'utf8'),
+      )
+      const expected = ['chrome', 'firefox', 'webkit'].flatMap((key) =>
+        ['component', 'subscription'].map((kind) => {
+          const { before, bingo } = study.browsers[key][kind].medianUs
+          return [(before * 1000).toFixed(2), (bingo * 1000).toFixed(2)].join(' → ')
+        }),
+      )
+      assert.deepEqual(await setup.locator('tbody td').allTextContents(), expected)
       const { browsers } = JSON.parse(
         readFileSync(new URL('../benchmarks/results/browsers.json', import.meta.url), 'utf8'),
       )
@@ -129,8 +166,23 @@ try {
     await picker.selectOption('update')
     await checkTable(/Component tree · Partial update/, 'update')
     assert.equal(await targets.count(), 0)
+    assert.equal(await setup.count(), 0)
+    const branches = await checkStudy('Branch replacements', 3)
+    if (!url) {
+      const { browsers } = JSON.parse(
+        readFileSync(new URL('../benchmarks/results/branches.json', import.meta.url), 'utf8'),
+      )
+      for (const id of Object.keys(browsers.chrome.medianUs)) {
+        assert.deepEqual(
+          await branches.locator('.impl-' + id + ' td').allTextContents(),
+          ['chrome', 'firefox', 'webkit'].map((key) => browsers[key].medianUs[id].toFixed(2)),
+        )
+      }
+    }
+    await capture('browsers-branches' + suffix)
     await picker.selectOption('cold')
     await checkTable(/First mount/, 'cold')
+    assert.equal(await branches.count(), 0)
     assert.match(await get('.browser-report .report-meta'), /fresh pages/)
     for (const [value, title] of [
       ['coldLayout', /First mount with layout/],
@@ -176,7 +228,30 @@ try {
     await checkTable(/Component tree · Measured FPS/, 'tree-frames')
     const retest = page.getByRole('table', { name: /Firefox tree retest/ })
     if (await retest.count()) assert.equal(await retest.locator('tbody tr').count(), 6)
+    const frames = await checkStudy('Firefox repeatability', 4)
+    assert.match(await frames.locator('thead').textContent(), /of 540/)
+    const timing = page.getByLabel('Firefox timing metric', { exact: true })
+    assert.equal(await timing.inputValue(), 'medianWorkMs')
+    const work = await frames.locator('tbody td:last-child').allTextContents()
+    await capture('browsers-frame-jitter' + suffix)
+    await timing.selectOption('medianP95Ms')
+    assert.match(await frames.locator('thead th:last-child').textContent(), /P95/)
+    assert.notDeepEqual(await frames.locator('tbody td:last-child').allTextContents(), work)
+    if (!url) {
+      const { summary } = JSON.parse(
+        readFileSync(new URL('../benchmarks/results/frame-jitter.json', import.meta.url), 'utf8'),
+      )
+      for (const [id, row] of Object.entries(summary)) {
+        assert.deepEqual(await frames.locator('.impl-' + id + ' td').allTextContents(), [
+          row.medianFps.toFixed(2),
+          row.worstFps.toFixed(2),
+          String(row.slowCount),
+          row.medianP95Ms.toFixed(3),
+        ])
+      }
+    }
     await click('Large form')
+    assert.equal(await frames.count(), 0)
     await picker.selectOption('fps')
     await checkTable(/Large form · Measured FPS/, 'form-frames')
     const repeated = page.getByRole('table', { name: /Firefox form retest/ })
@@ -210,7 +285,20 @@ try {
     }
     const inputs = page.getByRole('table', { name: 'Single input retest' })
     assert.equal(await inputs.locator('tbody td').count(), 9)
+    const orderCheck = await get('.input-order')
+    assert.match(orderCheck, /WebKit order check.*24 rounds/)
     if (!url) {
+      const { summary } = JSON.parse(
+        readFileSync(
+          new URL('../benchmarks/results/webkit-input-order.json', import.meta.url),
+          'utf8',
+        ),
+      )
+      assert.ok(
+        orderCheck.includes(
+          summary.before.balanced.toFixed(2) + ' → ' + summary.bingo.balanced.toFixed(2),
+        ),
+      )
       const { browsers } = JSON.parse(
         readFileSync(new URL('../benchmarks/results/inputs.json', import.meta.url), 'utf8'),
       )

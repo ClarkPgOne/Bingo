@@ -1,9 +1,16 @@
 import { Copy, Icon } from './ui'
 import subscriptions from '../../../benchmarks/results/subscriptions.json'
 import rotated from '../../../benchmarks/results/tree.json'
+import {
+  summary as webkitInput,
+  meta as webkitOrder,
+} from '../../../benchmarks/results/webkit-input-order.json'
 import inputs from '../../../benchmarks/results/inputs.json'
 import templates from '../../../benchmarks/results/templates.json'
+import setup from '../../../benchmarks/results/setup.json'
 import updates from '../../../benchmarks/results/deep-updates.json'
+import { meta as branchMeta, browsers as branches } from '../../../benchmarks/results/branches.json'
+import { meta as frameMeta, summary as frames } from '../../../benchmarks/results/frame-jitter.json'
 import './browsers.css'
 
 const scenes = { tree: 'Component tree', deep: 'Deep reactivity', form: 'Large form' }
@@ -342,8 +349,59 @@ function Supplemental(props: { cards: boolean }) {
       </div>
       <p class="suite-context">
         {cards
-          ? 'Each card contains three local components and two live fields. It measures a different workload from the recursive tree above.'
-          : 'This longer test rotates three builds through the same eight-level writes. Pre-regression is the older build from before deep updates slowed down. Before is the build at c1d7eca. Each value is the median time per batch across rounds.'}
+          ? 'Both Bingo builds clone a template for each card. Each card contains three local components and two live fields. This workload differs from the recursive tree above.'
+          : 'This longer test rotates three builds through the same eight-level writes. Pre-regression is the older build from before deep updates slowed down. Before is the build at 632a4f8. Each value is the median time per batch across rounds.'}
+      </p>
+    </section>
+  )
+}
+
+function SetupStudy() {
+  const { baseline, count, passes, rounds } = setup.meta
+  const operations = ['component', 'subscription'] as const
+  return (
+    <section class="panel report proxy-report supplementary setup-study">
+      <div class="report-tools">
+        <h3>Isolated setup costs</h3>
+        <p>Before → after · µs per 1,000 operations</p>
+      </div>
+      <div class="report-scroll" tabIndex={0}>
+        <table aria-label="Isolated setup costs">
+          <thead>
+            <tr>
+              <th scope="col">Browser</th>
+              <th scope="col">Component calls</th>
+              <th scope="col">Effect subscriptions</th>
+            </tr>
+          </thead>
+          <tbody>
+            {engines.map((engine) => (
+              <tr>
+                <th scope="row">{snapshot.browsers[engine].name}</th>
+                {operations.map((kind) => {
+                  const { before, bingo } = setup.browsers[engine][kind].medianUs
+                  return (
+                    <td>
+                      <span>{(before * 1000).toFixed(2)} → </span>
+                      {(bingo * 1000).toFixed(2)}
+                    </td>
+                  )
+                })}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <div class="report-meta">
+        <span>
+          Median of {rounds} alternating rounds · baseline {baseline}
+        </span>
+        <code>npm run bench:setup</code>
+      </div>
+      <p class="suite-context">
+        Each trial measures {(count * passes).toLocaleString('en-US')} component calls or{' '}
+        {count.toLocaleString('en-US')} effect subscriptions. Both use existing signals and exclude
+        DOM and proxy creation.
       </p>
     </section>
   )
@@ -409,6 +467,13 @@ function PairedStudy(props: { form: boolean }) {
         The builds alternate order. Negative savings indicate a slowdown. This separate run keeps
         the original measurements above.
       </p>
+      {form && (
+        <p class="suite-context input-order">
+          <strong>WebKit order check</strong> · {webkitInput.before.balanced.toFixed(2)} →{' '}
+          {webkitInput.bingo.balanced.toFixed(2)} µs per input. This follow-up balances filling and
+          clearing across both build orders over {webkitOrder.orders.length} rounds.
+        </p>
+      )}
     </section>
   )
 }
@@ -513,6 +578,123 @@ function ProxyDetails() {
         and DOM work. Each median is calculated separately, so the two stages may not add up to the
         total.
       </div>
+    </section>
+  )
+}
+
+function BranchEdits() {
+  return (
+    <section class="panel report proxy-report supplementary">
+      <div class="report-tools">
+        <h3>Branch replacements</h3>
+        <p>Median time to DOM commit · µs per edit</p>
+      </div>
+      <div class="report-scroll" tabIndex={0}>
+        <table aria-label="Branch replacements">
+          <thead>
+            <tr>
+              <th scope="col">Build</th>
+              {engines.map((engine) => (
+                <th scope="col">{snapshot.browsers[engine].name}</th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {ids.map((id) => (
+              <tr class={'impl-' + id}>
+                <th scope="row">
+                  {names[id]}
+                  <small>{version(id)}</small>
+                </th>
+                {engines.map((engine) => (
+                  <td>{branches[engine].medianUs[id].toFixed(2)}</td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <div class="report-meta">
+        <span>
+          {branchMeta.rounds} order-balanced runs × {branchMeta.steps} edits · baseline{' '}
+          {branchMeta.baseline}
+        </span>
+        <code>npm run bench:branches</code>
+      </div>
+      <p class="suite-context">
+        The main table times a single leaf update. This separate test starts with 1,024 leaves. Each
+        edit replaces the contents and shape of one of 64 branches.
+      </p>
+    </section>
+  )
+}
+
+type FrameTiming = 'medianWorkMs' | 'medianP95Ms'
+function FirefoxRepeatability() {
+  let timing = 'medianWorkMs' as FrameTiming
+  const { rounds, frameCount, frameWork, baseline } = frameMeta
+  return (
+    <section class="panel report proxy-report supplementary frame-study">
+      <div class="report-tools">
+        <h3>Firefox repeatability</h3>
+        <select
+          aria-label="Firefox timing metric"
+          value={timing}
+          onChange={(e) => (timing = e.currentTarget.value as FrameTiming)}
+        >
+          <option value="medianWorkMs">Median work · ms</option>
+          <option value="medianP95Ms">Median P95 interval · ms</option>
+        </select>
+      </div>
+      <div class="report-scroll" tabIndex={0}>
+        <table aria-label="Firefox repeatability">
+          <thead>
+            <tr>
+              <th scope="col">Build</th>
+              <th scope="col">
+                Median <small>FPS</small>
+              </th>
+              <th scope="col">
+                Worst <small>FPS</small>
+              </th>
+              <th scope="col">
+                Slow <small>of {rounds * frameCount}</small>
+              </th>
+              <th scope="col">
+                {timing === 'medianWorkMs' ? 'Work' : 'P95'} <small>ms</small>
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {ids.map((id) => (
+              <tr class={'impl-' + id}>
+                <th scope="row">
+                  {names[id]}
+                  <small>{version(id)}</small>
+                </th>
+                <td>{frames[id].medianFps.toFixed(2)}</td>
+                <td>{frames[id].worstFps.toFixed(2)}</td>
+                <td>{frames[id].slowCount}</td>
+                <td>{frames[id][timing].toFixed(3)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <div class="report-meta">
+        <span>
+          {rounds} order-balanced runs × {frameCount} frames · {frameWork} leaves per frame ·
+          baseline {baseline}
+        </span>
+        <code>npm run bench:frames</code>
+      </div>
+      <p class="suite-context">
+        Each run uses a fresh foreground page. Slow frames exceed 1.5 times that run’s median idle
+        interval. The last column shows the median across runs of{' '}
+        {timing === 'medianWorkMs'
+          ? 'each run’s median time spent updating the tree.'
+          : 'each run’s 95th percentile frame interval.'}
+      </p>
     </section>
   )
 }
@@ -648,7 +830,9 @@ export function Browsers() {
         </div>
       </section>
       {comparison(scene, metric)}
+      {scene === 'tree' && metric === 'cold' && <SetupStudy />}
       {scene === 'tree' && metric === 'cold' && <Supplemental cards={true} />}
+      {scene === 'tree' && metric === 'update' && <BranchEdits />}
       {scene === 'deep' && metric === 'update' && <Supplemental cards={false} />}
       {scene === 'deep' && metrics[metric][2] === 'Rendering' && <ProxyDetails />}
       {scene === 'deep' && metric === 'cold' && <PairedStudy form={false} />}
@@ -656,6 +840,7 @@ export function Browsers() {
       {scene === 'deep' && metrics[metric][2] === 'Memory' && <SubscriptionStudy />}
       {(metrics[metric][2] === 'Frames' || (scene === 'form' && metric === 'update')) &&
         firefoxRepeat(scene, metric)}
+      {scene === 'tree' && metrics[metric][2] === 'Frames' && <FirefoxRepeatability />}
       <div class="bench-note">
         <h3>Reading the results</h3>
         {scene === 'tree' && metric === 'cold' && (

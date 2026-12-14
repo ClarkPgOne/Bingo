@@ -2,7 +2,6 @@ import {
   Cell,
   createRoot,
   effect,
-  isTracking,
   onCleanup,
   Reaction,
   untrack,
@@ -42,7 +41,7 @@ export function mount(view: () => Child, target: string | Element) {
 
 /** Component setup is isolated from the surrounding dynamic expression. */
 export function component<P extends object>(view: Component<P>, props: P): Child {
-  return isTracking() ? untrack(view, props) : view(props)
+  return untrack(view, props)
 }
 
 function attribute(node: Element, key: string, value: unknown) {
@@ -108,16 +107,21 @@ class FieldBinding extends Reaction implements EventListenerObject {
     }
   }
   handleEvent() {
-    const node = this.node
+    const src = this.source,
+      node = this.node
+    if (src instanceof Cell && this.key !== 'checked') {
+      const value = node.value
+      if (typeof src.peek() === 'number') src.value = Number(value)
+      else src.write(value, this)
+      return
+    }
     const next =
       this.key === 'checked'
         ? node.checked
         : typeof this.read() === 'number'
           ? Number(node.value)
           : node.value
-    const src = this.source
     if (Array.isArray(src)) src[1](next)
-    else if (typeof next === 'string' && src instanceof Cell) src.write(next, this)
     else src.value = next
   }
   override stop() {

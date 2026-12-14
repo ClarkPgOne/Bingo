@@ -8,8 +8,8 @@ const proxies = new WeakMap<object, object>()
 // second WeakMap entry for each node just in case a proxy is later assigned back.
 const RAW = Symbol()
 
-function raw(value: unknown) {
-  if (value !== null && typeof value === 'object' && RAW in value) {
+function raw(value: object) {
+  if (RAW in value) {
     const target = value[RAW]
     if (target && typeof target === 'object' && proxies.get(target) === value) return target
   }
@@ -127,11 +127,9 @@ class Handler extends Dependency implements ProxyHandler<object> {
   declare private child?: object
   declare private wrapped?: object
 
-  private watch(key: Key) {
-    if (this.field === key) {
-      this.track()
-    } else if (this.empty && !this.fields?.values?.get(key)) {
-      this.child = this.wrapped = undefined
+  private watchOther(key: Key) {
+    if (this.empty && !this.fields?.values?.get(key)) {
+      if (this.child) this.child = this.wrapped = undefined
       this.field = key
       this.track()
     } else {
@@ -150,16 +148,17 @@ class Handler extends Dependency implements ProxyHandler<object> {
   get(target: object, key: Key, receiver: object) {
     if (key === RAW) return receiver === proxies.get(target) ? target : undefined
     const value = Reflect.get(target, key, receiver)
-    // A cached data property still needs a real read, receiver semantics and a
-    // subscription. Freezing the source invalidates the descriptor shortcut.
-    if (
-      this.child === value &&
-      value !== undefined &&
-      this.field === key &&
-      Object.isExtensible(target)
-    ) {
-      if (isTracking()) this.track()
-      return this.wrapped
+    // A getter can read a different property through its receiver, so inspect
+    // the current slot after Reflect.get. Dependency.track handles untracked reads.
+    if (this.field === key) {
+      if (value !== undefined && this.child === value && Object.isExtensible(target)) {
+        if (isTracking()) this.track()
+        return this.wrapped
+      }
+      if (value === null || (typeof value !== 'object' && typeof value !== 'function')) {
+        this.track()
+        return value
+      }
     }
     if (
       typeof value === 'function' &&
@@ -173,7 +172,8 @@ class Handler extends Dependency implements ProxyHandler<object> {
       if (!repeat) {
         this.field = key
         this.track()
-      } else this.watch(key)
+      } else if (this.field === key) this.track()
+      else this.watchOther(key)
     }
     if (value === null || typeof value !== 'object') return value
     // A proxy must return the exact value of a non-configurable, read-only own property.
@@ -211,16 +211,27 @@ class Handler extends Dependency implements ProxyHandler<object> {
   }
 
   set(target: object, key: Key, input: unknown, receiver: object) {
-    const value = raw(input)
+    const value = input !== null && typeof input === 'object' ? raw(input) : input
     if (receiver !== proxies.get(target)) return Reflect.set(target, key, value, receiver)
     const desc = Reflect.getOwnPropertyDescriptor(target, key)
     // No getter, setter, length growth or new key on this path.
     if (desc?.writable && key !== 'length') {
-      if (Object.is(raw(desc.value), value)) return true
+      const old = desc.value
+      if (Object.is(old !== null && typeof old === 'object' ? raw(old) : old, value)) return true
       if (!Reflect.set(target, key, value)) return false
       this.trigger(key)
       return true
     }
+    return this.writeOther(target, key, value, receiver, desc)
+  }
+
+  private writeOther(
+    target: object,
+    key: Key,
+    value: unknown,
+    receiver: object,
+    desc?: PropertyDescriptor,
+  ) {
     const length = Array.isArray(target) ? target.length : -1
     const ok = Reflect.set(target, key, value, receiver)
     if (length >= 0) {
@@ -233,7 +244,13 @@ class Handler extends Dependency implements ProxyHandler<object> {
     }
     if (!ok) return false
     const added = !desc && Object.hasOwn(target, key)
-    if (added || desc?.set || !Object.is(raw(desc?.value), value)) this.trigger(key)
+    const old = desc?.value
+    if (
+      added ||
+      desc?.set ||
+      !Object.is(old !== null && typeof old === 'object' ? raw(old) : old, value)
+    )
+      this.trigger(key)
     if (added) {
       this.fields?.present?.get(key)?.notify()
       this.fields?.shape?.notify()

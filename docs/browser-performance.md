@@ -2,26 +2,27 @@
 
 This report covers the December 14, 2026 run on an Apple M2 Pro with macOS 15.7.7 (arm64) and Playwright 1.55.1. The browsers were Chrome 158.0.8127.108, Firefox 141.0 and WebKit 26.0. Playwright uses an automated WebKit build, so these results cannot stand in for release Safari. All implementations used production builds in a 1,280 × 800 viewport. The comparisons were native JS, React 19.3.1, Vue 3.5.47 and Solid 1.9.21.
 
-The baseline is the [previous build, c1d7eca](https://github.com/ClarkPgOne/Bingo/commit/c1d7ecaf24477710e2d2b3aca14c461d4a0352c5). The main tests use identical JSX, form validation strings, data generators and update sequences for both builds. The older report and its samples remain available [at that commit](https://github.com/ClarkPgOne/Bingo/blob/c1d7ecaf24477710e2d2b3aca14c461d4a0352c5/docs/browser-performance.md).
+The baseline is the [previous build, 632a4f8](https://github.com/ClarkPgOne/Bingo/commit/632a4f86165e8ac6302a2f6fee04b99736e09269). The two Bingo builds in the main tests use identical JSX, form validation strings, data generators and update sequences. The older report and its samples remain available [at that commit](https://github.com/ClarkPgOne/Bingo/blob/632a4f86165e8ac6302a2f6fee04b99736e09269/docs/browser-performance.md).
 
 ## Findings
 
-- **Component tree.** First mount took 1.90× the native time in Chrome, 2.45× in Firefox and 2.00× in WebKit. All three missed the 1.5× target. Compared with the previous build, Chrome took 4.9% less time, Firefox changed by less than 1% and WebKit was unchanged. Bingo finished ahead of React and Vue in all three engines. It was faster than Solid in Chrome and Firefox and tied it at WebKit’s timer resolution.
-- **Cloning.** Inlining three small local components made a single clone per card possible. First mount of 1,000 cards took 19.4%, 26.6% and 28.6% less time in Chrome, Firefox and WebKit. The dynamic recursive tree above cannot use a single clone for its data-dependent branches.
-- **Proxy setup.** In Firefox, wrapping 1,000 records and subscribing to an eight-level path took 3.20 → 2.98 ms in the main test and 3.96 → 3.15 ms in the alternating test. The first read and subscription account for the main improvement. Creating root proxies alone took longer in the main test. The Chrome total fell 35.2% in the main run but rose 7.5% in the alternating test. WebKit took about 8% longer in both.
-- **Form input.** In Firefox, the short test improved from 17.30 to 16.00 µs per event. The longer sweeps were nearly unchanged at 11.90 → 11.91 µs. Repeating the main workload gave 16.82 → 16.87 µs. The results do not establish a consistent input speedup. Chrome took 1.9% longer in the short test and 3.0% less time on the longer sweeps. WebKit took 25.0% longer in the short test and 3.6% longer on the sweeps. First mount of the form was 1.4–2.2% slower across browsers.
-- **Nested writes.** Bingo completed a 50-write batch faster than React, Vue and Solid in every browser. Compared with the previous Bingo build, Firefox took 13.0% longer in the main test and 5.7% longer in the 12-round test. Chrome was within 2% in either direction and WebKit was unchanged in both. WebKit also took 14.3% longer to mount the deep workload.
-- **Memory.** The five-copy RSS increase for the tree fell by 1.5–4.2%. It stayed above native JS and below the other three frameworks in each engine. For deep reactivity, RSS fell 10.0% in Chrome and 8.6% in Firefox but rose 1.6% in WebKit. In a separate Node.js heap test with 10,000 live rows, memory fell 7.0–38.6% across four access patterns.
-- **Frame rates.** The tree ran near 60 FPS in Chrome and WebKit. Firefox recorded 103.5 FPS for Bingo and 120.0 FPS at idle. The repeat reached 120.0 FPS. Of the eight slow intervals for Bingo, the longest took 46.78 ms, including 0.84 ms of timed updates. Another took 38.68 ms, including 22.62 ms of updates. The measurements do not isolate the cause of either delay. On the WebKit form, Bingo recorded 46.0 FPS and native JS 45.5 FPS.
+- **First mount.** The six-level tree took 1.99× native JS time in Chrome, 2.48× in Firefox and 2.00× in WebKit. All missed the 1.5× goal. The main run took 3.9% longer in Chrome, 5.8% longer in Firefox and the same time in WebKit relative to the previous Bingo build. Bingo mounted faster than React and Vue in each browser. Bingo and Solid both measured 2.00 ms in WebKit.
+- **One leaf.** Chrome improved from 0.349 to 0.284 µs and Firefox from 5.781 to 5.479 µs. WebKit recorded 0.384 µs for both builds. Per-frame work for 128 sequential commits increased from 0.24 to 0.38 ms in Chrome and 1.64 to 1.82 ms in Firefox. A short warm update loop and a full frame measure different conditions.
+- **Deep writes.** Firefox improved from 65.61 to 62.23 µs per batch in the main run and from 58.83 to 57.41 µs in the longer test. The latter is still 5.1% above the pre-regression control. The longer test was nearly flat in Chrome and 6.3% slower in WebKit versus the previous build.
+- **Memory.** With five trees mounted, Bingo used less additional renderer RSS than the React, Vue and Solid implementations in all three engines. Native JS used less than Bingo. The same ranking did not hold for every workload. React used less RSS for deep state and Solid used less for the WebKit form.
+- **Changing the tree shape.** Rebuilding the groups under one live branch took 25.74 µs in Firefox, down 16.5%. The same operation took 4.3% longer in Chrome and tied the baseline in WebKit. No siblings outside the edited branch were replaced.
+- **Setup.** Isolated component calls took 22.9%, 8.3% and 25.0% less time in Chrome, Firefox and WebKit respectively. Creating an effect and subscribing to one signal took 8.8% more time in Chrome and 14.3% more in Firefox, with no measured change in WebKit. Retained heap for 10,000 active subscriptions changed by at most 0.1% across the four Node workloads.
+- **WebKit input.** The short test went from 3.57 to 3.13 µs, while the three-sweep test rose from 4.67 to 4.83 µs. Balancing fill and clear phases against build order gave 4.83 µs for both builds. These results do not establish a consistent speedup. The loaded form ran at 46.9 FPS against 47.6 FPS for native JS.
+- **Firefox frame intervals.** In six additional tree runs, both Bingo builds reached a median of 60.0 FPS. The worst run rose from 59.3 to 59.8 FPS and the longest interval fell from 39.80 to 25.58 ms. Both recorded 10 slow intervals out of 540. The main test and the separate repeat still showed occasional long intervals. The idle callback rate in this run was near 60 Hz, so these numbers cannot establish performance at 120 Hz.
 
 ## First mount versus the 1.5× target
 
-The target uses time through DOM commit in a fresh document. The [compiler](../packages/compiler/src/props.ts) can now pass a stable value directly into a private component when its first statement copies the only prop. This avoids allocating a props object on each recursive call. The collection and its structure are dynamic, so the renderer still sets up subscriptions, observes changes to the child list and tears down removed branches. Layout-inclusive times, warm mounts and the separate card workload do not count toward this target.
+The target uses time through DOM commit in a fresh document. For a private recursive component that reads a single prop, checks a leaf condition and maps children back into itself, the [compiler](../packages/compiler/src/props.ts) can reuse one child renderer across calls to the standard array map. Custom map methods still get a fresh callback and the original receiver. Eligible parameterless components skip the empty props object. The [runtime](../packages/runtime-dom/src/children.ts) keeps a direct string binding subscribed across text changes. It falls back to the general update path for other values. The collection and its structure are dynamic, so the renderer still sets up subscriptions, observes changes to the child list and tears down removed branches. Layout-inclusive times, warm mounts and the separate card workload do not count toward this target.
 
 | Browser | Native JS (ms) | Before → after (ms) | Change | Bingo / native | 1.5× limit (ms) | Over limit (ms) |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| Chrome | 0.880 | 1.761 → 1.676 | -4.9% | 1.90× | 1.320 | 0.356 |
-| Firefox | 1.174 | 2.883 → 2.874 | -0.3% | 2.45× | 1.761 | 1.113 |
+| Chrome | 0.869 | 1.663 → 1.727 | +3.9% | 1.99× | 1.304 | 0.423 |
+| Firefox | 1.114 | 2.609 → 2.760 | +5.8% | 2.48× | 1.671 | 1.089 |
 | WebKit | 1.000 | 2.000 → 2.000 | 0.0% | 2.00× | 1.500 | 0.500 |
 
 ### Order-balanced first mount check
@@ -30,41 +31,58 @@ The full run samples each implementation in a block. A [second run](../scripts/b
 
 | Browser | Native ms | Before ms | After ms | Change | After / native |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| Chrome | 0.852 | 1.790 | 1.737 | -2.9% | 2.04× |
-| Firefox | 1.240 | 2.670 | 2.690 | 0.7% | 2.17× |
+| Chrome | 0.820 | 1.683 | 1.715 | 1.9% | 2.09× |
+| Firefox | 1.180 | 2.540 | 2.520 | -0.8% | 2.14× |
 | WebKit | 1.000 | 2.000 | 2.000 | 0.0% | 2.00× |
+
+## Replacing a branch of the recursive tree
+
+The main tree benchmark changes one leaf. A [second workload](../benchmarks/branches/harness.js) replaces a nested child list, including its shape, on every operation. A six-level tree starts with 1,024 leaves. Each of 64 editable branches initially has four groups of four leaves. An edit generates 16 fresh leaf values in either three groups of 3, 5 and 8 leaves or five groups of 2, 5, 1, 5 and 3. A stride of 37 visits every editable branch once per sweep and the next sweep reverses the shapes. The leaf count stays fixed.
+
+Each [trial](../scripts/bench-branches.mjs) runs in a fresh document. After 128 warmup edits and a remount, the timer covers data creation and 256 updates through DOM commit. It excludes mount, verification, forced layout and paint. Native JS replaces the group nodes directly. Bingo and Solid subscribe to the child list, React stores state on each editable branch and Vue uses a shallow ref. Each implementation can reuse nodes in the edited region. The harness checks the final structure, text and stable ancestors, then edits a branch twice more and checks the identity of unaffected nodes. It also verifies teardown.
+
+The table shows the median of six per-trial means in **µs per replacement**. Each implementation occupies every position once. Bingo took 4.3% longer in Chrome and 16.5% less time in Firefox. WebKit timings were equal at the available precision. This comparison is independent of the first-mount target. See the [samples and production bundle hashes](../benchmarks/results/branches.json).
+
+| Implementation | Chrome | Firefox | WebKit |
+| --- | ---: | ---: | ---: |
+| Vanilla JS | 7.00 | 13.28 | 15.63 |
+| **Bingo** | 11.48 | 25.74 | 23.44 |
+| Bingo baseline | 11.02 | 30.82 | 23.44 |
+| React | 22.72 | 56.29 | 31.25 |
+| Vue | 34.51 | 80.00 | 54.69 |
+| Solid | 12.71 | 29.26 | 19.53 |
 
 ## Checking the nested update regression
 
-The main comparison below measures single batches of 50 writes through the general-purpose proxy. A [separate longer test](../scripts/bench-deep-updates.mjs) also runs the compiler and runtime from before the regression, preserved in the first commit as the previous benchmark baseline. All three versions use the same mounted DOM, 1,000 records and eight-level property path. The driver rotates their order across 12 rounds. Each fresh document warms up for 1,920 batches and times the next 640, then validates every final value and disposes the view. The table reports the median of the 12 per-batch means. Changes below a few percent are sensitive to machine load and timer granularity. Negative changes mean less time. See the [individual rounds and build hashes](../benchmarks/results/deep-updates.json).
+The main comparison below measures single batches of 50 writes through the general-purpose proxy. A [separate longer test](../scripts/bench-deep-updates.mjs) also runs the compiler and runtime from before the regression, preserved as a separate legacy snapshot. All three versions use the same mounted DOM, 1,000 records and eight-level property path. The driver rotates their order across 12 rounds. Each fresh document warms up for 1,920 batches and times the next 640, then validates every final value and disposes the view. The table reports the median of the 12 per-batch means. Changes below a few percent are sensitive to machine load and timer granularity. Negative changes mean less time. See the [individual rounds and build hashes](../benchmarks/results/deep-updates.json).
 
 | Browser | Pre-regression (µs) | Baseline (µs) | Current (µs) | vs. baseline | vs. pre-regression |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| Chrome | 40.97 | 40.63 | 39.88 | -1.9% | -2.7% |
-| Firefox | 68.77 | 64.91 | 68.61 | +5.7% | -0.2% |
-| WebKit | 26.56 | 26.56 | 26.56 | 0.0% | 0.0% |
+| Chrome | 38.75 | 39.02 | 38.79 | -0.6% | +0.1% |
+| Firefox | 54.61 | 58.83 | 57.41 | -2.4% | +5.1% |
+| WebKit | 26.56 | 25.00 | 26.56 | +6.3% | 0.0% |
 
 ## Template cloning in a repeated layout
 
-A [separate workload](../scripts/bench-templates.mjs) mounts 1,000 inventory cards with two live text fields and three local components for the category, warehouse and location. Both builds run the same source. This version of the workload splits the static labels into separate components, so the absolute timings are specific to this test. The [inlining pass](../packages/compiler/src/inline.ts) merges eligible components into one parent template. A deep clone creates the entire article and the runtime attaches the two live bindings at known paths. The baseline clones smaller fragments separately. A bare leaf still creates its text node directly. This test verifies 1,000 independent card clones, six isolated updates, and 2,000 writes after disposal. Instrumentation runs in a separate document. The two builds alternate over 11 fresh documents each. The table shows median DOM commit times for the first mount and for a subsequent mount after three additional warmups. [Raw samples](../benchmarks/results/templates.json) include bundle hashes.
+A [separate workload](../scripts/bench-templates.mjs) mounts 1,000 inventory cards with two live text fields and three local components for the category, warehouse and location. Both builds run the same source. This version of the workload splits the static labels into separate components, so the absolute timings are specific to this test. The [inlining pass](../packages/compiler/src/inline.ts) merges eligible components into one parent template. A deep clone creates the entire article and the runtime attaches the two live bindings at known paths. Both builds use this optimization. A bare leaf still creates its text node directly. This test verifies 1,000 independent card clones, six isolated updates, and 2,000 writes after disposal. Instrumentation runs in a separate document. The two builds alternate over 11 fresh documents each. The table shows median DOM commit times for the first mount and for a subsequent mount after three additional warmups. [Raw samples](../benchmarks/results/templates.json) include bundle hashes.
 
 | Browser | First, before → after (ms) | Change | Warm, before → after (ms) | Change |
 | --- | ---: | ---: | ---: | ---: |
-| Chrome | 4.515 → 3.640 | -19.4% | 2.880 → 2.380 | -17.4% |
-| Firefox | 8.800 → 6.460 | -26.6% | 5.520 → 4.580 | -17.0% |
-| WebKit | 7.000 → 5.000 | -28.6% | 5.000 → 4.000 | -20.0% |
+| Chrome | 3.550 → 3.530 | -0.6% | 2.425 → 2.310 | -4.7% |
+| Firefox | 6.060 → 6.000 | -1.0% | 4.220 → 4.140 | -1.9% |
+| WebKit | 5.000 → 5.000 | 0.0% | 4.000 → 4.000 | 0.0% |
 
 ## General-purpose proxy initialization
 
-The [store](../packages/store/src/deep.ts) uses the handler itself for the first subscription. It caches a child after repeated access to a configurable data property. A second field or a single membership check uses a small subscription slot. Maps appear only when several active keys require them. Stale computed values now drop their cached result and inputs immediately. Cleanup callbacks still run on the next read or disposal. The [retention checks](../scripts/retention.mjs) found zero old payloads reachable in 1,000 lazy computations and zero of 5,000 objects reachable in the shared-computation test. A separate effect stopped reading a thousand signals. None remained reachable after collection with the effect still mounted. The test retained another 1,000 stale computed values and verified that all their old object results could be collected. All 1,000 previous results from stopped computations were also collectible, even when disposal happened during the read. These checks cover specific retention paths.
+The [store](../packages/store/src/deep.ts) uses the handler itself for the first subscription. It caches a child after repeated access to a configurable data property. A second field or a single membership check uses a small subscription slot. Maps appear only when several active keys require them. This release shortens scalar reads and writes and separates the less frequent proxy paths. Observers keep their first two dependencies inline and release additional entries on reset. Stale computed values drop their cached result and inputs immediately. Cleanup callbacks still run on the next read or disposal. The [retention checks](../scripts/retention.mjs) found zero old payloads reachable in 1,000 lazy computations and zero of 5,000 objects reachable in the shared-computation test. A separate effect stopped reading a thousand signals. None remained reachable after collection with the effect still mounted. The test retained another 1,000 stale computed values and verified that all their old object results could be collected. All 1,000 previous results from stopped computations were also collectible, even when disposal happened during the read. These checks cover specific retention paths.
 
-This table isolates Bingo's general-purpose `reactive` API. Each round starts with 8 fresh sets of 1,000 records. Timing excludes data generation and DOM work. The first stage wraps only root objects. The second creates an effect per row and reads to depth 8 for the first time, creating nested proxies and subscriptions on demand. After timing, the harness changes one row and checks the subscription. It runs 3 warmups and 9 measured rounds, divides each round by 8 and reports medians per 1,000 records. The total uses the start and end times of the same round, so individual column medians may not add up to it. Arrows run from baseline to optimized results. Changes use unrounded summary values.
+This table isolates Bingo's general-purpose `reactive` API. Each round starts with 8 fresh sets of 1,000 records. Timing excludes data generation and DOM work. The first stage wraps only root objects. The second creates an effect per row and reads to depth 8 for the first time, creating nested proxies and subscriptions on demand. After timing, the harness changes one row and checks the subscription. It runs 3 warmups and 9 measured rounds, divides each round by 8 and reports medians per 1,000 records. The total uses the start and end times of the same round, so individual column medians may not add up to it. Arrows run from the baseline to the current build. Changes use unrounded summary values.
 
 | Browser | Root proxies (ms) | First read and subscription (ms) | Total (ms) | Change |
 | --- | ---: | ---: | ---: | ---: |
-| Chrome | 0.135 → 0.134 | 1.742 → 1.353 | 2.316 → 1.500 | -35.2% |
-| Firefox | 0.287 → 0.328 | 2.837 → 2.563 | 3.200 → 2.980 | -6.9% |
-| WebKit | 0.125 → 0.250 | 1.375 → 1.375 | 1.625 → 1.750 | +7.7% |
+| Chrome | 0.175 → 0.132 | 1.776 → 1.319 | 2.693 → 1.489 | -44.7% |
+| Firefox | 0.245 → 0.268 | 2.290 → 2.320 | 2.605 → 2.703 | +3.7% |
+| WebKit | 0.125 → 0.125 | 1.000 → 0.875 | 1.250 → 1.125 | -10.0% |
 
 ### Sample variability
 
@@ -72,9 +90,9 @@ The ranges below are the 25th to 75th percentiles of individual rounds in millis
 
 | Browser | Proxy total before | Proxy total after | First tree mount before | First tree mount after |
 | --- | ---: | ---: | ---: | ---: |
-| Chrome | 1.408–2.795 | 1.441–3.304 | 1.700–1.815 | 1.635–1.710 |
-| Firefox | 3.018–3.977 | 2.725–4.290 | 2.580–3.500 | 2.660–3.200 |
-| WebKit | 1.500–2.000 | 1.625–1.875 | 2.000–2.000 | 2.000–2.000 |
+| Chrome | 1.636–3.041 | 1.442–2.853 | 1.615–1.700 | 1.675–1.780 |
+| Firefox | 2.367–4.090 | 2.453–3.590 | 2.420–2.780 | 2.520–3.300 |
+| WebKit | 1.000–1.375 | 1.000–1.500 | 2.000–2.000 | 2.000–2.000 |
 
 ## Paired check for form input and proxy setup
 
@@ -85,9 +103,9 @@ A [second experiment](../scripts/bench-inputs.mjs) alternates the baseline and c
 
 | Browser | Input before → after (µs) | Change | Setup before → after (ms) | Change |
 | --- | ---: | ---: | ---: | ---: |
-| Chrome | 1.90 → 1.85 | −3.0% | 1.934 → 2.078 | +7.5% |
-| Firefox | 11.90 → 11.91 | +0.1% | 3.955 → 3.151 | −20.3% |
-| WebKit | 4.67 → 4.83 | +3.6% | 1.500 → 1.625 | +8.3% |
+| Chrome | 1.57 → 1.48 | −5.7% | 1.851 → 1.860 | +0.5% |
+| Firefox | 11.11 → 10.52 | −5.3% | 2.912 → 2.691 | −7.6% |
+| WebKit | 4.67 → 4.83 | +3.6% | 1.250 → 1.250 | 0.0% |
 
 ### Variation across paired rounds
 
@@ -95,9 +113,9 @@ The table above compares two medians. The table below compares each round with i
 
 | Browser | Faster input rounds | Median input change | Faster setup rounds | Median setup change |
 | --- | ---: | ---: | ---: | ---: |
-| Chrome | 7 / 12 | -10.0% | 7 / 12 | -4.2% |
-| Firefox | 7 / 12 | -1.4% | 8 / 12 | -13.1% |
-| WebKit | 3 / 12 | +3.3% | 3 / 12 | +14.2% |
+| Chrome | 8 / 12 | -1.6% | 6 / 12 | +1.1% |
+| Firefox | 9 / 12 | -5.2% | 9 / 12 | -5.7% |
+| WebKit | 5 / 12 | +7.1% | 6 / 12 | 0.0% |
 
 ### Firefox form repeat at the original workload
 
@@ -105,9 +123,33 @@ A separate [Firefox repeat](../benchmarks/results/firefox-form-repeat.json) used
 
 | Measurement | Main run | Isolated repeat |
 | --- | ---: | ---: |
-| First mount (ms) | 8.246 → 8.426 | 8.443 → 8.366 |
-| One input (µs) | 17.30 → 16.00 | 16.82 → 16.87 |
-| One input with layout (ms) | 1.808 → 1.808 | 1.821 → 1.823 |
+| First mount (ms) | 7.889 → 7.903 | 8.163 → 7.926 |
+| One input (µs) | 14.55 → 14.83 | 15.15 → 15.21 |
+| One input with layout (ms) | 1.760 → 1.733 | 1.746 → 1.720 |
+
+### WebKit input phase and order check
+
+The three full sweeps in a round leave all fields in the opposite state. In the original 12 rounds, alternating the build order every round also tied it to which sweep came first. The current build ran faster in five of six fill-first rounds and slower in all six clear-first rounds. To separate those factors, the [follow-up](../scripts/bench-inputs.mjs) keeps one build order for two consecutive rounds, then swaps it for the next two. Each build therefore runs first six times in each phase. The same scripts and validation checks cover **144,000 additional events**.
+
+Each phase reports its median time per committed input across 12 rounds. The final row uses the median of 12 adjacent two-round averages, giving equal weight to filling and clearing. The [raw measurements](../benchmarks/results/webkit-input-order.json) include all 24 orders. Differences below a single timer tick per 3,000 events warrant caution.
+
+| Sweep sequence | Before µs | After µs | Change |
+| --- | ---: | ---: | ---: |
+| Clear, fill, clear | 5.33 | 5.33 | 0.0% |
+| Fill, clear, fill | 4.33 | 4.33 | 0.0% |
+| Both phases per pair | 4.83 | 4.83 | 0.0% |
+
+## Component calls and subscription creation
+
+The [isolated workload](../benchmarks/browsers/setup-bingo.jsx) starts with 32,768 signals. One trial calls a parameterless local JSX component 524,288 times inside a parent effect. Each call reads one signal and adds the result to a typed array. A separate trial creates one effect per signal, including its first read, subscription and output write. The harness checks every result, changes a signal to verify tracking boundaries and checks disposal outside the timer. Neither test creates DOM nodes or proxies. These figures include loop and output costs. They cannot be subtracted from a tree mount to attribute the rest of its cost.
+
+The [runner](../scripts/bench-setup.mjs) warms each build four times and alternates their order over 12 measured rounds per engine. Entries show the median trial time normalized to **µs per 1,000 operations**. Short loops are sensitive to timer resolution, garbage collection and compiler warmup. See [samples and bundle hashes](../benchmarks/results/setup.json).
+
+| Browser | Component calls before → after | Change | Effect creation before → after | Change |
+| --- | ---: | ---: | ---: | ---: |
+| Chrome | 9.88 → 7.62 | -22.9% | 43.41 → 47.23 | 8.8% |
+| Firefox | 17.20 → 15.77 | -8.3% | 225.83 → 258.18 | 14.3% |
+| WebKit | 7.63 → 5.72 | -25.0% | 61.04 → 61.04 | 0.0% |
 
 ## Retained subscription memory
 
@@ -115,18 +157,18 @@ This [standalone memory check](../scripts/bench-subscriptions.mjs) uses Node v24
 
 | Pattern | Before MiB | After MiB | Change |
 | --- | ---: | ---: | ---: |
-| Two values | 6.21 | 3.93 | -36.8% |
-| Two values and a membership check | 10.51 | 6.45 | -38.6% |
-| Three values | 8.74 | 8.13 | -7.0% |
-| One eight-level path | 13.78 | 9.51 | -31.0% |
+| Two values | 3.93 | 3.93 | 0.0% |
+| Two values and a membership check | 6.45 | 6.45 | 0.0% |
+| Three values | 8.13 | 8.14 | 0.1% |
+| One eight-level path | 9.50 | 9.50 | 0.0% |
 
 ## Frame scheduling
 
 The optional [frame entry point](frame.md) splits an explicit, interruptible loop into slices with a default budget of 4 ms. A slice can overrun when a work item or the final flush takes a long time. The [browser smoke test](../scripts/frame-smoke.mjs) checks intermediate visible state, the final DOM against a synchronous reference, abort and disposal in all three engines. The comparative FPS tests below keep the synchronous workload identical for all implementations. They never defer a portion of Bingo's work to improve the reported frame rate.
 
-Direct string inputs now notify validation and peer controls while skipping the control that already displays the exact value. Previously queued writes, numeric conversion and custom setters retain their respective update paths.
+The [scheduler](../packages/scheduler/src/index.ts) reuses a pending microtask across synchronous flushes and shares its promise with all callers waiting for the next tick. It allocates an error list only when a job fails. Each explicit flush still commits immediately. Direct string inputs inspect the current value without subscribing an enclosing effect. They notify validation and peer controls while skipping the control that already displays the exact value. Previously queued writes, numeric conversion and custom setters retain their respective update paths.
 
-The full default core bundle is 5,105 bytes gzipped, up from 5,016 bytes at the baseline. The optional frame entry and store are separate.
+The default core bundle is 5,103 bytes gzipped, down from 5,105 bytes at the baseline. The optional frame entry and store are separate.
 
 ## Reading the tables
 
@@ -148,34 +190,34 @@ The full default core bundle is 5,105 bytes gzipped, up from 5,016 bytes at the 
 
 | Implementation | First mount ms | With layout ms | Warm mount ms | Update µs | RSS MiB | JS heap MiB | Loaded FPS | Idle FPS | Work ms | P95 ms | Slow frames % |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| Vanilla JS | 0.880 | 2.304 | 0.435 | 0.17 | 15.73 | 0.05 | 60.0 | 60.0 | 0.12 | 17.45 | 0.0 |
-| **Bingo** | 1.676 | 3.084 | 0.606 | 0.34 | 17.84 | 0.18 | 60.0 | 59.9 | 0.22 | 17.48 | 0.0 |
-| Bingo baseline | 1.761 | 3.234 | 0.656 | 0.40 | 18.11 | 0.19 | 60.0 | 60.1 | 0.20 | 17.48 | 0.0 |
-| React | 4.559 | 6.005 | 0.733 | 4.71 | 22.97 | 0.50 | 60.0 | 60.1 | 1.44 | 17.51 | 0.0 |
-| Vue | 6.450 | 7.957 | 1.603 | 0.64 | 42.42 | 1.97 | 60.0 | 60.0 | 0.35 | 17.45 | 0.0 |
-| Solid | 2.160 | 3.581 | 0.648 | 0.47 | 22.14 | 0.55 | 60.0 | 59.9 | 0.24 | 17.38 | 0.0 |
+| Vanilla JS | 0.869 | 2.268 | 0.449 | 0.17 | 15.84 | 0.05 | 60.0 | 59.8 | 0.09 | 17.98 | 0.0 |
+| **Bingo** | 1.727 | 3.146 | 0.601 | 0.28 | 17.94 | 0.18 | 60.0 | 60.0 | 0.38 | 18.02 | 1.1 |
+| Bingo baseline | 1.663 | 3.071 | 0.604 | 0.35 | 17.89 | 0.18 | 60.0 | 59.9 | 0.24 | 18.05 | 0.0 |
+| React | 4.494 | 5.917 | 0.701 | 4.56 | 23.00 | 0.50 | 60.0 | 59.9 | 1.46 | 18.21 | 0.0 |
+| Vue | 6.399 | 7.851 | 1.537 | 0.60 | 42.55 | 1.97 | 60.0 | 60.1 | 0.34 | 18.21 | 0.0 |
+| Solid | 2.144 | 3.567 | 0.658 | 0.50 | 22.16 | 0.55 | 59.9 | 60.0 | 0.24 | 18.17 | 0.0 |
 
 ### Firefox - Component tree
 
 | Implementation | First mount ms | With layout ms | Warm mount ms | Update µs | RSS MiB | Loaded FPS | Idle FPS | Work ms | P95 ms | Slow frames % |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| Vanilla JS | 1.174 | 3.029 | 0.680 | 0.34 | 8.45 | 120.0 | 120.0 | 0.22 | 9.26 | 0.0 |
-| **Bingo** | 2.874 | 4.777 | 0.931 | 6.87 | 11.97 | 103.5 | 120.0 | 1.01 | 16.14 | 8.9 |
-| Bingo baseline | 2.883 | 4.763 | 0.889 | 6.60 | 12.50 | 108.0 | 120.0 | 0.95 | 9.24 | 2.2 |
-| React | 5.943 | 7.949 | 1.703 | 16.63 | 18.47 | 119.9 | 120.3 | 2.51 | 9.40 | 2.2 |
-| Vue | 14.434 | 16.340 | 5.583 | 7.10 | 41.36 | 122.0 | 115.2 | 1.30 | 8.78 | 1.1 |
-| Solid | 3.594 | 5.531 | 1.154 | 0.78 | 17.22 | 120.0 | 119.6 | 0.48 | 9.04 | 0.0 |
+| Vanilla JS | 1.114 | 2.903 | 0.669 | 0.33 | 8.25 | 59.9 | 60.2 | 0.37 | 24.20 | 1.1 |
+| **Bingo** | 2.760 | 4.617 | 0.826 | 5.48 | 11.84 | 60.1 | 60.2 | 1.82 | 24.04 | 1.1 |
+| Bingo baseline | 2.609 | 4.380 | 0.829 | 5.78 | 12.05 | 60.0 | 60.5 | 1.64 | 24.06 | 0.0 |
+| React | 5.766 | 7.703 | 1.580 | 15.73 | 18.19 | 59.9 | 60.1 | 3.15 | 24.10 | 1.1 |
+| Vue | 13.337 | 15.211 | 5.037 | 6.94 | 40.89 | 59.9 | 60.6 | 2.13 | 24.04 | 8.9 |
+| Solid | 3.586 | 5.380 | 1.140 | 0.81 | 17.06 | 59.9 | 60.5 | 0.60 | 24.22 | 3.3 |
 
 ### WebKit - Component tree
 
 | Implementation | First mount ms | With layout ms | Warm mount ms | Update µs | RSS MiB | Loaded FPS | Idle FPS | Work ms | P95 ms | Slow frames % |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| Vanilla JS | 1.000 | 4.429 | 1.000 | 0.24 | 16.52 | 60.0 | 59.9 | 0.00 | 17.00 | 0.0 |
-| **Bingo** | 2.000 | 5.571 | 1.000 | 0.49 | 23.73 | 60.0 | 60.0 | 0.00 | 18.00 | 0.0 |
-| Bingo baseline | 2.000 | 5.286 | 1.000 | 0.49 | 24.50 | 60.0 | 60.0 | 0.00 | 17.00 | 0.0 |
-| React | 3.143 | 6.714 | 1.000 | 4.39 | 35.16 | 60.0 | 59.7 | 1.00 | 17.00 | 0.0 |
-| Vue | 7.143 | 10.714 | 3.000 | 1.29 | 61.88 | 60.0 | 60.0 | 1.00 | 17.00 | 0.0 |
-| Solid | 2.000 | 5.286 | 1.000 | 0.73 | 29.55 | 60.0 | 60.2 | 1.00 | 17.00 | 0.0 |
+| Vanilla JS | 1.000 | 4.000 | 1.000 | 0.31 | 16.58 | 60.0 | 59.9 | 0.00 | 17.00 | 0.0 |
+| **Bingo** | 2.000 | 5.429 | 1.000 | 0.38 | 23.69 | 60.0 | 60.0 | 0.00 | 18.00 | 0.0 |
+| Bingo baseline | 2.000 | 5.143 | 1.429 | 0.38 | 24.05 | 60.0 | 60.0 | 0.00 | 18.00 | 0.0 |
+| React | 3.000 | 7.000 | 1.000 | 4.19 | 35.33 | 60.0 | 60.0 | 1.00 | 18.00 | 0.0 |
+| Vue | 7.000 | 10.571 | 3.143 | 1.26 | 61.73 | 60.0 | 60.0 | 1.00 | 17.00 | 0.0 |
+| Solid | 2.000 | 5.286 | 1.000 | 0.56 | 30.02 | 60.0 | 60.0 | 0.00 | 18.00 | 0.0 |
 
 ## Deep reactivity
 
@@ -183,34 +225,34 @@ The full default core bundle is 5,105 bytes gzipped, up from 5,016 bytes at the 
 
 | Implementation | First mount ms | With layout ms | Warm mount ms | Update µs | RSS MiB | JS heap MiB | Loaded FPS | Idle FPS | Work ms | P95 ms | Slow frames % |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| Vanilla JS | 0.702 | 1.872 | 0.396 | 6.94 | 17.13 | 0.16 | 60.0 | 60.1 | 0.24 | 17.59 | 0.0 |
-| **Bingo** | 3.286 | 4.459 | 2.319 | 43.59 | 26.02 | 0.66 | 60.0 | 59.9 | 1.07 | 17.47 | 0.0 |
-| Bingo baseline | 3.425 | 4.552 | 2.167 | 42.78 | 28.89 | 0.88 | 60.0 | 59.9 | 0.99 | 17.25 | 0.0 |
-| React | 4.768 | 5.951 | 0.544 | 141.11 | 23.20 | 0.48 | 60.0 | 60.0 | 2.52 | 17.42 | 0.0 |
-| Vue | 9.196 | 10.358 | 3.844 | 107.18 | 54.72 | 3.15 | 60.2 | 60.0 | 3.09 | 17.43 | 0.0 |
-| Solid | 9.850 | 11.036 | 6.383 | 100.88 | 52.58 | 3.21 | 60.0 | 60.0 | 2.33 | 17.48 | 0.0 |
+| Vanilla JS | 0.641 | 1.727 | 0.358 | 7.47 | 17.19 | 0.16 | 60.0 | 60.0 | 0.20 | 17.84 | 0.0 |
+| **Bingo** | 2.887 | 4.013 | 2.265 | 43.57 | 26.16 | 0.66 | 60.0 | 59.9 | 0.80 | 18.14 | 0.0 |
+| Bingo baseline | 2.937 | 4.061 | 2.273 | 41.59 | 25.89 | 0.66 | 60.0 | 60.0 | 1.01 | 18.22 | 0.0 |
+| React | 4.425 | 5.541 | 0.525 | 133.33 | 23.41 | 0.48 | 60.0 | 60.1 | 2.57 | 17.98 | 0.0 |
+| Vue | 9.300 | 10.495 | 4.146 | 98.64 | 54.73 | 3.15 | 60.1 | 60.0 | 2.04 | 18.09 | 0.0 |
+| Solid | 9.284 | 10.410 | 6.166 | 92.85 | 52.44 | 3.21 | 60.0 | 59.7 | 1.95 | 18.09 | 0.0 |
 
 ### Firefox - Deep reactivity
 
 | Implementation | First mount ms | With layout ms | Warm mount ms | Update µs | RSS MiB | Loaded FPS | Idle FPS | Work ms | P95 ms | Slow frames % |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| Vanilla JS | 0.877 | 2.254 | 0.494 | 8.02 | 9.78 | 120.0 | 119.8 | 0.30 | 8.64 | 0.0 |
-| **Bingo** | 7.874 | 9.249 | 4.226 | 68.45 | 23.69 | 120.0 | 120.0 | 1.19 | 8.80 | 0.0 |
-| Bingo baseline | 8.323 | 9.729 | 4.029 | 60.59 | 25.92 | 120.0 | 120.0 | 1.29 | 9.22 | 0.0 |
-| React | 5.431 | 6.906 | 1.340 | 278.36 | 19.58 | 118.7 | 120.0 | 3.46 | 10.62 | 3.3 |
-| Vue | 18.386 | 19.771 | 13.069 | 208.91 | 55.25 | 119.7 | 120.4 | 3.68 | 9.00 | 0.0 |
-| Solid | 17.120 | 18.540 | 11.640 | 117.88 | 56.19 | 120.0 | 119.8 | 1.90 | 9.18 | 0.0 |
+| Vanilla JS | 0.723 | 1.980 | 0.469 | 7.64 | 9.75 | 60.0 | 60.1 | 0.35 | 22.62 | 1.1 |
+| **Bingo** | 7.186 | 8.497 | 3.620 | 62.23 | 23.89 | 60.2 | 60.1 | 1.50 | 24.04 | 0.0 |
+| Bingo baseline | 7.340 | 8.623 | 3.880 | 65.61 | 23.61 | 60.1 | 60.4 | 1.77 | 23.86 | 0.0 |
+| React | 4.566 | 5.900 | 1.291 | 272.68 | 20.16 | 60.0 | 59.9 | 4.41 | 22.62 | 2.2 |
+| Vue | 17.177 | 18.483 | 10.477 | 165.84 | 60.53 | 60.0 | 60.5 | 4.32 | 22.56 | 3.3 |
+| Solid | 15.157 | 16.483 | 10.643 | 92.64 | 58.63 | 59.9 | 59.8 | 2.36 | 24.04 | 3.3 |
 
 ### WebKit - Deep reactivity
 
 | Implementation | First mount ms | With layout ms | Warm mount ms | Update µs | RSS MiB | Loaded FPS | Idle FPS | Work ms | P95 ms | Slow frames % |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| Vanilla JS | 0.714 | 2.714 | 0.571 | 7.14 | 11.69 | 60.0 | 59.9 | 0.00 | 17.00 | 0.0 |
-| **Bingo** | 3.429 | 5.714 | 2.429 | 30.36 | 36.66 | 60.0 | 59.9 | 1.00 | 17.00 | 0.0 |
-| Bingo baseline | 3.000 | 5.000 | 2.429 | 30.36 | 36.06 | 60.0 | 60.2 | 1.00 | 17.00 | 0.0 |
-| React | 2.857 | 4.857 | 0.857 | 110.71 | 28.20 | 60.0 | 60.0 | 2.00 | 18.00 | 0.0 |
-| Vue | 8.857 | 10.857 | 6.286 | 110.71 | 77.91 | 60.0 | 60.0 | 3.00 | 17.00 | 0.0 |
-| Solid | 9.000 | 11.000 | 6.571 | 100.89 | 67.05 | 60.0 | 60.0 | 2.00 | 17.00 | 0.0 |
+| Vanilla JS | 1.000 | 3.000 | 0.857 | 6.25 | 11.86 | 60.0 | 60.2 | 0.00 | 17.00 | 0.0 |
+| **Bingo** | 3.000 | 5.429 | 2.143 | 28.57 | 37.20 | 60.0 | 60.2 | 0.00 | 17.00 | 0.0 |
+| Bingo baseline | 3.429 | 5.571 | 2.429 | 26.79 | 36.81 | 60.0 | 59.9 | 0.00 | 17.00 | 0.0 |
+| React | 2.857 | 5.000 | 1.286 | 142.86 | 28.47 | 60.0 | 59.9 | 1.00 | 18.00 | 0.0 |
+| Vue | 8.429 | 10.571 | 5.714 | 106.25 | 76.44 | 60.0 | 60.0 | 2.00 | 18.00 | 0.0 |
+| Solid | 8.571 | 10.714 | 6.286 | 98.21 | 67.19 | 60.0 | 60.0 | 1.00 | 17.00 | 0.0 |
 
 ## Large form
 
@@ -218,64 +260,79 @@ The full default core bundle is 5,105 bytes gzipped, up from 5,016 bytes at the 
 
 | Implementation | First mount ms | With layout ms | Warm mount ms | Update µs | RSS MiB | JS heap MiB | Loaded FPS | Idle FPS | Work ms | P95 ms | Slow frames % |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| Vanilla JS | 1.089 | 6.258 | 0.900 | 1.52 | 35.95 | 0.05 | 60.0 | 60.1 | 0.07 | 17.43 | 0.0 |
-| **Bingo** | 3.017 | 8.226 | 1.506 | 1.83 | 42.48 | 0.27 | 60.0 | 60.0 | 0.09 | 17.50 | 0.0 |
-| Bingo baseline | 2.967 | 8.034 | 1.436 | 1.79 | 42.14 | 0.27 | 60.0 | 60.0 | 0.09 | 17.49 | 0.0 |
-| React | 17.506 | 22.719 | 14.408 | 59.78 | 53.14 | 1.32 | 60.0 | 60.1 | 0.99 | 17.37 | 0.0 |
-| Vue | 18.971 | 24.043 | 15.544 | 2.86 | 61.64 | 1.92 | 60.0 | 60.1 | 0.12 | 17.43 | 0.0 |
-| Solid | 12.811 | 17.866 | 13.302 | 3.33 | 43.22 | 0.77 | 60.0 | 60.1 | 0.12 | 17.49 | 0.0 |
+| Vanilla JS | 1.100 | 6.381 | 0.924 | 2.17 | 35.94 | 0.05 | 60.0 | 60.0 | 0.06 | 18.14 | 0.0 |
+| **Bingo** | 3.006 | 8.121 | 1.482 | 1.75 | 41.91 | 0.27 | 60.0 | 59.7 | 0.09 | 18.14 | 0.0 |
+| Bingo baseline | 2.983 | 8.169 | 1.435 | 1.81 | 41.80 | 0.27 | 60.0 | 60.0 | 0.07 | 18.30 | 0.0 |
+| React | 17.587 | 22.801 | 14.101 | 59.28 | 53.02 | 1.32 | 60.1 | 59.8 | 1.05 | 18.23 | 0.0 |
+| Vue | 18.801 | 23.841 | 15.531 | 2.76 | 61.72 | 1.92 | 60.0 | 60.0 | 0.11 | 17.98 | 0.0 |
+| Solid | 12.957 | 18.045 | 13.099 | 3.42 | 43.20 | 0.77 | 60.0 | 60.0 | 0.12 | 18.17 | 0.0 |
 
 ### Firefox - Large form
 
 | Implementation | First mount ms | With layout ms | Warm mount ms | Update µs | RSS MiB | Loaded FPS | Idle FPS | Work ms | P95 ms | Slow frames % |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| Vanilla JS | 3.369 | 19.126 | 3.131 | 9.00 | 65.50 | 113.3 | 119.9 | 0.28 | 11.10 | 2.2 |
-| **Bingo** | 8.426 | 24.263 | 5.697 | 16.00 | 72.80 | 118.4 | 120.3 | 0.34 | 10.56 | 1.1 |
-| Bingo baseline | 8.246 | 23.837 | 5.571 | 17.30 | 72.88 | 118.7 | 120.0 | 0.34 | 10.74 | 0.0 |
-| React | 15.877 | 31.554 | 10.689 | 128.80 | 88.09 | 105.2 | 120.0 | 1.86 | 12.94 | 8.9 |
-| Vue | 24.823 | 40.574 | 15.040 | 24.06 | 100.44 | 114.0 | 115.2 | 0.46 | 12.28 | 3.3 |
-| Solid | 6.083 | 21.969 | 3.606 | 13.29 | 74.09 | 115.4 | 120.5 | 0.32 | 10.48 | 2.2 |
+| Vanilla JS | 3.237 | 18.137 | 2.963 | 8.28 | 65.59 | 60.1 | 59.8 | 0.28 | 24.08 | 4.4 |
+| **Bingo** | 7.903 | 22.800 | 5.457 | 14.83 | 72.97 | 60.0 | 59.5 | 0.38 | 24.12 | 3.3 |
+| Bingo baseline | 7.889 | 22.783 | 5.534 | 14.55 | 72.91 | 60.1 | 60.2 | 0.40 | 22.50 | 1.1 |
+| React | 15.597 | 30.874 | 10.611 | 121.14 | 87.84 | 60.1 | 60.0 | 1.86 | 24.08 | 1.1 |
+| Vue | 22.826 | 38.123 | 17.089 | 21.49 | 99.08 | 59.5 | 59.9 | 0.50 | 25.76 | 5.6 |
+| Solid | 5.986 | 21.460 | 3.283 | 11.56 | 74.28 | 60.0 | 60.0 | 0.34 | 24.10 | 3.3 |
 
 ### WebKit - Large form
 
 | Implementation | First mount ms | With layout ms | Warm mount ms | Update µs | RSS MiB | Loaded FPS | Idle FPS | Work ms | P95 ms | Slow frames % |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| Vanilla JS | 8.571 | 21.143 | 8.571 | 3.13 | 41.27 | 45.5 | 60.0 | 0.00 | 25.00 | 2.2 |
-| **Bingo** | 10.714 | 22.714 | 9.429 | 4.46 | 61.83 | 46.0 | 60.0 | 0.00 | 25.00 | 1.1 |
-| Bingo baseline | 10.571 | 22.571 | 9.571 | 3.57 | 61.31 | 45.5 | 60.0 | 0.00 | 24.00 | 1.1 |
-| React | 16.429 | 29.143 | 13.571 | 67.41 | 75.28 | 41.8 | 59.9 | 1.00 | 27.00 | 25.6 |
-| Vue | 23.429 | 35.143 | 18.857 | 8.48 | 96.42 | 44.5 | 59.9 | 1.00 | 26.00 | 7.8 |
-| Solid | 13.714 | 25.286 | 13.143 | 7.14 | 54.52 | 44.9 | 59.9 | 0.00 | 25.00 | 3.3 |
+| Vanilla JS | 8.143 | 20.429 | 8.000 | 3.13 | 50.39 | 47.6 | 60.0 | 0.00 | 23.00 | 0.0 |
+| **Bingo** | 10.571 | 22.571 | 9.429 | 3.13 | 70.39 | 46.9 | 60.2 | 0.00 | 25.00 | 3.3 |
+| Bingo baseline | 10.857 | 22.571 | 9.286 | 3.57 | 70.47 | 46.2 | 60.0 | 0.00 | 24.00 | 1.1 |
+| React | 15.571 | 27.429 | 13.000 | 64.73 | 84.17 | 43.5 | 60.0 | 1.00 | 26.00 | 8.9 |
+| Vue | 22.714 | 34.143 | 18.000 | 8.04 | 104.22 | 47.1 | 60.0 | 0.00 | 24.00 | 0.0 |
+| Solid | 13.714 | 25.571 | 11.857 | 5.80 | 64.05 | 46.6 | 60.0 | 0.00 | 24.00 | 2.2 |
 
 ## Firefox tree repeat
 
-We repeated all six implementations with the same workload to check the variation in Firefox frame intervals. The main table keeps the first run. The longest interval in the first run was 84.36 ms for Bingo baseline. An individual delay cannot be attributed to a framework from these measurements alone.
+We repeated all six implementations with the same workload to check the variation in Firefox frame intervals. The main table keeps the first run. The longest interval in the first run was 25.74 ms for Vanilla JS. An individual delay cannot be attributed to a framework from these measurements alone.
 
 | Implementation | First FPS | First P95 ms | First slow % | Repeat FPS | Repeat P95 ms | Repeat slow % |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| Vanilla JS | 120.0 | 9.26 | 0.0 | 120.0 | 9.30 | 0.0 |
-| **Bingo** | 103.5 | 16.14 | 8.9 | 120.0 | 8.86 | 0.0 |
-| Bingo baseline | 108.0 | 9.24 | 2.2 | 119.7 | 10.16 | 0.0 |
-| React | 119.9 | 9.40 | 2.2 | 120.0 | 8.58 | 0.0 |
-| Vue | 122.0 | 8.78 | 1.1 | 118.7 | 9.30 | 1.1 |
-| Solid | 120.0 | 9.04 | 0.0 | 120.1 | 9.10 | 0.0 |
+| Vanilla JS | 59.9 | 24.20 | 1.1 | 59.9 | 24.20 | 6.7 |
+| **Bingo** | 60.1 | 24.04 | 1.1 | 59.9 | 25.32 | 5.6 |
+| Bingo baseline | 60.0 | 24.06 | 0.0 | 60.1 | 24.06 | 3.3 |
+| React | 59.9 | 24.10 | 1.1 | 57.8 | 24.06 | 1.1 |
+| Vue | 59.9 | 24.04 | 8.9 | 59.9 | 24.08 | 3.3 |
+| Solid | 59.9 | 24.22 | 3.3 | 60.0 | 24.00 | 1.1 |
 
 Run `npm run bench:firefox-tree` after the full benchmark to save a separate [summary](../benchmarks/results/firefox-tree-repeat.json) and [raw observations](../benchmarks/results/firefox-tree-repeat-samples.json). The playground displays a repeat only when it matches the main run.
 
 ## Firefox form repeat
 
-We repeated all six implementations with the same workload to check the variation in Firefox frame intervals. The main table keeps the first run. The longest interval in the first run was 18.24 ms for Solid. An individual delay cannot be attributed to a framework from these measurements alone.
+We repeated all six implementations with the same workload to check the variation in Firefox frame intervals. The main table keeps the first run. The longest interval in the first run was 31.72 ms for Vue. An individual delay cannot be attributed to a framework from these measurements alone.
 
 | Implementation | First FPS | First P95 ms | First slow % | Repeat FPS | Repeat P95 ms | Repeat slow % |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| Vanilla JS | 113.3 | 11.10 | 2.2 | 117.0 | 11.08 | 3.3 |
-| **Bingo** | 118.4 | 10.56 | 1.1 | 111.9 | 12.02 | 4.4 |
-| Bingo baseline | 118.7 | 10.74 | 0.0 | 119.3 | 10.46 | 0.0 |
-| React | 105.2 | 12.94 | 8.9 | 109.7 | 12.10 | 2.2 |
-| Vue | 114.0 | 12.28 | 3.3 | 91.2 | 28.42 | 14.4 |
-| Solid | 115.4 | 10.48 | 2.2 | 119.1 | 9.90 | 0.0 |
+| Vanilla JS | 60.1 | 24.08 | 4.4 | 59.9 | 24.06 | 1.1 |
+| **Bingo** | 60.0 | 24.12 | 3.3 | 60.1 | 24.08 | 2.2 |
+| Bingo baseline | 60.1 | 22.50 | 1.1 | 57.5 | 24.04 | 2.2 |
+| React | 60.1 | 24.08 | 1.1 | 59.8 | 24.08 | 1.1 |
+| Vue | 59.5 | 25.76 | 5.6 | 56.8 | 25.56 | 6.7 |
+| Solid | 60.0 | 24.10 | 3.3 | 60.0 | 20.98 | 3.3 |
 
 Run `npm run bench:firefox-form` after the full benchmark to save a separate [summary](../benchmarks/results/firefox-form-repeat.json) and [raw observations](../benchmarks/results/firefox-form-repeat-samples.json). The playground displays a repeat only when it matches the main run.
+
+## Firefox frame stability over six runs
+
+An [independent repeatability study](../scripts/bench-frame-jitter.mjs) uses the production tree bundles and the same foreground frame loop as the main test. Six orders balance both position and adjacent pairs of implementations. Each trial starts on a fresh page, checks the tree, warms the application, records 24 idle intervals and then measures 90 loaded intervals with 128 committed updates each. These **3,240 additional loaded intervals** are separate from the main run and its single Firefox repeat.
+
+Median FPS is the median of the six trial rates. Worst FPS is the lowest trial rate. P95 and work columns also summarize individual trials, so their worst values can come from different rounds. Work is the time to run the updates and flush them. Slow intervals exceed 1.5 times the trial’s median idle interval. A stall can also reflect browser scheduling, garbage collection or other machine activity. See the [raw intervals and workload timings](../benchmarks/results/frame-jitter.json).
+
+| Implementation | Idle FPS | Median FPS | Worst FPS | Work ms | Median P95 ms | Worst P95 ms | Longest ms | Slow intervals | Runs with slow intervals |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Vanilla JS | 60.0 | 59.9 | 57.1 | 0.36 | 24.13 | 24.74 | 98.56 | 16 / 540 | 6 / 6 |
+| **Bingo** | 60.2 | 60.0 | 59.8 | 1.73 | 24.06 | 24.08 | 25.58 | 10 / 540 | 4 / 6 |
+| Bingo baseline | 60.1 | 60.0 | 59.3 | 1.81 | 24.05 | 24.06 | 39.80 | 10 / 540 | 5 / 6 |
+| React | 60.0 | 60.0 | 59.8 | 3.32 | 24.07 | 25.56 | 25.66 | 15 / 540 | 6 / 6 |
+| Vue | 60.2 | 60.0 | 59.8 | 2.07 | 24.02 | 24.08 | 25.58 | 12 / 540 | 5 / 6 |
+| Solid | 59.7 | 59.9 | 59.8 | 0.78 | 24.19 | 24.36 | 26.60 | 29 / 540 | 5 / 6 |
 
 ## Reproducing the results
 
@@ -287,14 +344,22 @@ npm run bench:browsers
 npm run bench:deep-updates
 npm run bench:templates
 npm run bench:inputs
+npm run bench:webkit-input
 npm run bench:tree
+npm run bench:setup
 npm run bench:subscriptions
 npm run bench:firefox-form
 npm run bench:firefox-tree
+npm run bench:frames
+npm run bench:branches
+npm run verify:frames
+npm run verify:branches
 npm run verify:browsers
 npm run verify:optimizations
 npm run verify:inputs
+npm run verify:webkit-input
 npm run verify:tree
+npm run verify:setup
 npm run verify:subscriptions
 npm run test:frames
 npm run dev

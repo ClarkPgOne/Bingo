@@ -267,3 +267,18 @@
   width: 34%;
   white-space: normal;
 }
+
+.browsers .frame-study thead small {
+  display: block;
+  margin: 2px 0 0;
+}
+@media (max-width: 720px) {
+  .browsers .frame-study td,
+  .browsers .frame-study th:not(:first-child) {
+    padding-inline: 3px;
+  }
+  .browsers .frame-study td:last-child,
+  .browsers .frame-study th:last-child {
+    padding-right: 8px;
+  }
+}
