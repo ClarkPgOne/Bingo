@@ -1,12 +1,18 @@
-// Independent Firefox repeatability study. Never overwrite the main browser report.
+// Independent tree and large form repeatability studies. Never overwrite the main browser report.
 import { createHash } from 'node:crypto'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { cpus } from 'node:os'
 import { resolve } from 'node:path'
-import { firefox } from 'playwright'
+import { firefox, webkit } from 'playwright'
 import { compile } from '../benchmarks/browsers/baseline-compiler.js'
 import { createBundler, median } from './bench-browser.mjs'
 
+const formArg = process.argv.slice(2).find((arg) => arg.startsWith('--form'))
+if (formArg && !['--form=firefox', '--form=webkit'].includes(formArg))
+  throw Error('Expected --form=firefox or --form=webkit')
+const form = !!formArg
+const engine = formArg === '--form=webkit' ? 'WebKit' : 'Firefox'
+const output = form ? 'form-frames-' + engine.toLowerCase() : 'frame-jitter'
 const quick = process.argv.includes('--quick')
 const root = resolve(import.meta.dirname, '..')
 const drivers = {
@@ -44,7 +50,7 @@ const meta = {
   cpu: cpus()[0].model,
   platform: process.platform,
   arch: process.arch,
-  browser: 'Firefox',
+  browser: engine,
   versions: {
     playwright: version('playwright'),
     react: version('react'),
@@ -53,21 +59,21 @@ const meta = {
     solid: version('solid-js'),
   },
   viewport: { width: 1280, height: 800 },
-  scene: 'tree',
+  scene: form ? 'form' : 'tree',
   rounds: orders.length,
   orders,
   preparation: {
     verifySteps: 24,
     warmups: quick ? 1 : 3,
     rounds: quick ? 3 : 9,
-    steps: quick ? 96 : 4096,
-    layouts: quick ? 12 : 160,
+    steps: form ? (quick ? 32 : 320) : quick ? 96 : 4096,
+    layouts: form ? (quick ? 6 : 24) : quick ? 12 : 160,
   },
   idleWarmups: 5,
   idleCount: quick ? 8 : 24,
   frameWarmups: 8,
   frameCount: quick ? 12 : 90,
-  frameWork: 128,
+  frameWork: form ? 12 : 128,
   units: 'Intervals and work in ms. FPS counts foreground animation callbacks per second.',
   statistics:
     'Per trial, FPS is 1000 divided by mean interval. P95 uses nearest rank. Slow intervals exceed 1.5 times the trial’s median idle interval. Median and worst values summarize whole trials independently. Slow counts include every measured interval.',
@@ -114,18 +120,21 @@ async function trial(browser, id) {
     await page.goto('http://127.0.0.1/bingo-bench', { waitUntil: 'domcontentloaded' })
     await page.addScriptTag({ content: scripts[id] })
     // Reproduce the main study's final document. Earlier cold samples had separate
-    // globals. The shared verifier checks the full tree, node identity and teardown.
-    await page.evaluate(() => suite.cold('tree'))
-    await page.evaluate((n) => suite.verify('tree', n), meta.preparation.verifySteps)
+    // globals. The shared verifier checks full content, node identity and teardown.
+    await page.evaluate((scene) => suite.cold(scene), meta.scene)
+    await page.evaluate(
+      ({ scene, preparation }) => suite.verify(scene, preparation.verifySteps),
+      meta,
+    )
     await page.bringToFront()
-    await page.evaluate(async ({ warmups, rounds, steps, layouts }) => {
-      for (let i = -warmups; i < rounds; i++) await suite.warm('tree', steps, layouts)
-    }, meta.preparation)
-    // The same harness verifies every final leaf against the last 1,024 updates.
+    await page.evaluate(async ({ scene, preparation: { warmups, rounds, steps, layouts } }) => {
+      for (let i = -warmups; i < rounds; i++) await suite.warm(scene, steps, layouts)
+    }, meta)
+    // The same harness verifies the final state after all updates.
     // It waits for the callback after the last batch before ending measurement.
-    const frames = await page.evaluate(async ({ frameWork, frameCount, idleCount }) => {
-      const result = await suite.frames('tree', frameWork, frameCount, idleCount)
-      if (document.getElementById('app').hasChildNodes()) throw Error('Tree still mounted')
+    const frames = await page.evaluate(async ({ scene, frameWork, frameCount, idleCount }) => {
+      const result = await suite.frames(scene, frameWork, frameCount, idleCount)
+      if (document.getElementById('app').hasChildNodes()) throw Error('Fixture still mounted')
       return result
     }, meta)
     if (errors.length) throw Error(errors.join('\n'))
@@ -136,14 +145,21 @@ async function trial(browser, id) {
 }
 
 const samples = []
-const browser = await firefox.launch()
+const browser = await (engine === 'WebKit' ? webkit : firefox).launch()
 try {
   meta.version = browser.version()
   for (const order of orders) {
     const round = {}
     for (const id of order) {
       const sample = (round[id] = await trial(browser, id))
-      console.log('Firefox tree', samples.length + 1, id, sample.stats.fps.toFixed(2), 'FPS')
+      console.log(
+        meta.browser,
+        meta.scene,
+        samples.length + 1,
+        id,
+        sample.stats.fps.toFixed(2),
+        'FPS',
+      )
     }
     samples.push(round)
   }
@@ -169,10 +185,14 @@ for (const id of ids) {
     roundsWithSlowFrames: trials.filter((t) => t.slowCount > 0).length,
   }
 }
-const folder = resolve(root, quick ? 'test-results' : 'benchmarks/results')
-mkdirSync(folder, { recursive: true })
-writeFileSync(
-  resolve(folder, 'frame-jitter.json'),
-  JSON.stringify({ meta, samples, summary }) + '\n',
+const folder = resolve(
+  root,
+  quick
+    ? 'test-results'
+    : form || process.argv.includes('--local')
+      ? 'test-results/browsers'
+      : 'benchmarks/results',
 )
+mkdirSync(folder, { recursive: true })
+writeFileSync(resolve(folder, output + '.json'), JSON.stringify({ meta, samples, summary }) + '\n')
 console.table(summary)

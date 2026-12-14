@@ -20,45 +20,33 @@ export class Block {
 /** Share the same node/region update code between arbitrary expressions and compiled rows. */
 export abstract class Binding extends Reaction {
   declare protected text?: Text
-  declare private startNode?: Comment
+  declare protected startNode?: Comment
   declare private endNode?: Comment
-  declare private initial?: Child
+  declare protected initial?: Child
 
-  protected abstract read(): Child
   insert(parent: Node, before: Node | null = null, sole = false) {
     this.start()
+    const content = this.initial
+    this.initial = undefined
     // Only a new element with one child can use textContent without disturbing siblings.
-    if (typeof this.initial === 'string') {
-      if (sole && this.initial) {
-        parent.textContent = this.initial
-        // Capture our node now. User code can insert other children before the first update.
+    if (typeof content === 'string') {
+      if (sole && content) {
+        parent.textContent = content
         if (this.firstDep) this.text = parent.firstChild as Text
-        this.initial = undefined
         return
       }
-      this.initial = this.text = document.createTextNode(this.initial)
-    }
-    // Insert large sibling groups as a unit to avoid repeating form owner bookkeeping.
-    const content = this.initial
-    if (Array.isArray(content)) {
+      append(parent, (this.text = document.createTextNode(content)), before)
+    } else if (Array.isArray(content)) {
+      // One fragment avoids repeated form owner bookkeeping for large sibling groups.
       if (content.length >= 32) append(parent, fragment(content), before)
       else
-        for (const child of content) {
-          if (!before && child instanceof Node) parent.appendChild(child)
-          else append(parent, child, before)
+        for (const item of content) {
+          if (!before && item instanceof Node) parent.appendChild(item)
+          else append(parent, item, before)
         }
     } else append(parent, content, before)
-    this.initial = undefined
   }
-  protected execute() {
-    const value = this.read()
-    // A first read without any subscriptions cannot change on its own. Insert its result
-    // once, retaining only child cleanup tasks. Projected rows also update by explicit key.
-    if (!this.firstDep && !this.text && !this.startNode && this instanceof Expression) {
-      this.initial = value
-      this.release()
-      return
-    }
+  protected renderValue(value: Child) {
     const simple =
       typeof value === 'string' || typeof value === 'number' || typeof value === 'bigint'
     if (simple && !this.startNode) {
@@ -67,7 +55,7 @@ export abstract class Binding extends Reaction {
       else if (this.text.data !== next) this.text.data = next
       return
     }
-    if (!this.startNode || !this.endNode) {
+    if (!this.startNode) {
       this.startNode = document.createComment('')
       this.endNode = document.createComment('')
       if (this.text) {
@@ -76,7 +64,7 @@ export abstract class Binding extends Reaction {
       } else this.initial = fragment([this.startNode, this.endNode])
     }
     const start = this.startNode,
-      end = this.endNode
+      end = this.endNode!
     while (start.nextSibling && start.nextSibling !== end) start.nextSibling.remove()
     append(end.parentNode!, value, end)
   }
@@ -103,22 +91,25 @@ export class Expression extends Binding {
     this.insert(parent, null, true)
   }
   override run() {
-    // A direct string binding cannot change its dependencies. Other
+    // A direct scalar binding cannot change its dependencies. Other
     // values still need the ordinary region transition, tracking and cleanup.
     if (this.text && this.source instanceof Cell) {
       const value = this.source.peek()
-      if (typeof value === 'string') {
-        if (this.text.data !== value) this.text.data = value
+      if (typeof value === 'string' || typeof value === 'number') {
+        const next = String(value)
+        if (this.text.data !== next) this.text.data = next
         return
       }
     }
     super.run()
   }
-  protected read() {
+  protected execute() {
     const read = this.getter
-    return read ? read() : this.source!.value
-  }
-  release() {
+    const value = read ? read() : this.source!.value
+    if (this.firstDep || this.text || this.startNode) return this.renderValue(value)
+    // A nonreactive result only needs its nested cleanup tasks. Avoid keeping
+    // the getter and its input tree alive after the initial insertion.
+    this.initial = value
     this.getter = undefined
     this.source = undefined
     if (!this.tasks) this.stop()

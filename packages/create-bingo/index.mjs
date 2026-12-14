@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url'
 import { build } from 'esbuild'
 
 const here = dirname(fileURLToPath(import.meta.url))
+const entries = ['frame', 'server', 'island', 'hydrate', 'embed', 'debug', 'devtools']
 const packages = resolve(here, '..')
 const target = resolve(process.argv[2] || 'my-bingo-app')
 const name = basename(target)
@@ -35,7 +36,11 @@ await manifest(target, {
   private: true,
   type: 'module',
   scripts: { dev: 'vite', build: 'tsc --noEmit && vite build', preview: 'vite preview' },
-  dependencies: { '@bingo/core': 'file:vendor/core', '@bingo/store': 'file:vendor/store' },
+  dependencies: {
+    '@bingo/core': 'file:vendor/core',
+    '@bingo/router': 'file:vendor/router',
+    '@bingo/store': 'file:vendor/store',
+  },
   devDependencies: {
     '@bingo/vite-plugin': 'file:vendor/vite-plugin',
     vite: workspace.devDependencies.vite,
@@ -44,9 +49,10 @@ await manifest(target, {
 })
 
 // A portable snapshot keeps the starter usable without a public package or a link to this repo.
-for (const pkg of ['core', 'store', 'vite-plugin']) {
+for (const pkg of ['core', 'router', 'store', 'vite-plugin']) {
   const core = pkg === 'core'
   const store = pkg === 'store'
+  const usesCore = store || pkg === 'router'
   const plugin = pkg === 'vite-plugin'
   const dir = join(target, 'vendor', pkg)
   const src = join(packages, pkg, 'dist')
@@ -56,23 +62,24 @@ for (const pkg of ['core', 'store', 'vite-plugin']) {
   }
   await build({
     entryPoints: [join(src, 'index.js')],
-    bundle: true,
+    bundle: !store,
     format: 'esm',
     platform: plugin ? 'node' : 'browser',
     target: 'es2022',
-    // A second copy of core would isolate store reads from the app's active effect.
-    external: plugin ? Object.keys(babel) : store ? ['@bingo/core'] : [],
+    // The router and store share the app's active effect, cleanup owner and flush queue.
+    external: plugin ? Object.keys(babel) : pkg === 'router' ? ['@bingo/core'] : [],
     outfile: join(dir, 'index.js'),
   })
-  if (core) {
-    // Keep the relative import of ./index.js so frame jobs share ownership and the
-    // flush queue with the application. Bundling this entry separately duplicates both.
+  if (core) await cp(join(packages, 'core/form.css'), join(dir, 'form.css'))
+  if (core || store) {
+    // Share the core owner and the store's canonical proxy cache across optional entries.
+    const modules = core ? [...entries, 'row-key'] : ['deep', 'debug']
     await build({
-      entryPoints: [join(src, 'frame.js')],
+      entryPoints: modules.map((name) => join(src, name + '.js')),
       bundle: false,
       format: 'esm',
       target: 'es2022',
-      outfile: join(dir, 'frame.js'),
+      outdir: dir,
     })
   }
   await manifest(dir, {
@@ -82,16 +89,22 @@ for (const pkg of ['core', 'store', 'vite-plugin']) {
     private: true,
     main: './index.js',
     types: core ? './core/index.d.ts' : './index.d.ts',
-    sideEffects: false,
-    ...(core
+    sideEffects: core ? ['./form.css'] : false,
+    ...(core || store
       ? {
           exports: {
-            '.': { types: './core/index.d.ts', import: './index.js' },
-            './frame': { types: './core/frame.d.ts', import: './frame.js' },
+            ...(core ? { './form.css': './form.css' } : {}),
+            '.': { types: core ? './core/index.d.ts' : './index.d.ts', import: './index.js' },
+            ...Object.fromEntries(
+              (core ? entries : ['debug']).map((name) => [
+                './' + name,
+                { types: (core ? './core/' : './') + name + '.d.ts', import: './' + name + '.js' },
+              ]),
+            ),
           },
         }
       : {}),
-    ...(store ? { peerDependencies: { '@bingo/core': workspace.version } } : {}),
+    ...(usesCore ? { peerDependencies: { '@bingo/core': workspace.version } } : {}),
     ...(plugin ? { dependencies: babel, peerDependencies: { vite: '^7.0.0' } } : {}),
   })
   for (const module of core ? ['core', 'reactivity', 'scheduler', 'runtime-dom'] : [pkg]) {
@@ -104,7 +117,7 @@ for (const pkg of ['core', 'store', 'vite-plugin']) {
         /\/\/# sourceMappingURL=.*/g,
         '',
       )
-      // Only core embeds its internal packages. Store's public types resolve the same peer as JS.
+      // Only core embeds its internal packages. Router and store resolve the same core peer as JS.
       if (core) content = content.replace(/['"]@bingo\/([\w-]+)['"]/g, "'../$1/index.js'")
       await writeFile(join(out, file), content)
     }

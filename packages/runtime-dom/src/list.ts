@@ -39,8 +39,8 @@ class ProjectedRow<T> extends Binding implements Entry<T> {
     this.first = spec.attrs ? element(spec.tag, spec.attrs, []) : document.createElement(spec.tag)
     this.insert(this.first)
   }
-  protected read() {
-    return this.spec.read(this.value, this.position)
+  protected execute() {
+    this.renderValue(this.spec.read(this.value, this.position))
   }
   update(value: T, index: number) {
     if (

@@ -1,7 +1,9 @@
-import { readFileSync } from 'node:fs'
+import { readFileSync, writeFileSync } from 'node:fs'
 import assert from 'node:assert/strict'
 
-const load = (name) => JSON.parse(readFileSync('benchmarks/results/' + name + '.json', 'utf8'))
+const current = process.argv.includes('--current')
+const folder = current ? 'test-results/browsers/' : 'benchmarks/results/'
+const load = (name) => JSON.parse(readFileSync(folder + name + '.json', 'utf8'))
 const { meta, browsers } = load('browsers')
 const { meta: collected, raw } = load('browsers-samples')
 assert.deepEqual(meta, collected, 'mixed snapshots')
@@ -14,7 +16,16 @@ for (const count of [
   meta.idleCount,
 ])
   assert.ok(Number.isInteger(count) && count > 0, 'invalid sample count')
-const ids = ['native', 'before', 'bingo', 'react', 'vue', 'solid']
+const ids = current
+  ? ['native', 'bingo', 'react', 'vue', 'solid']
+  : ['native', 'before', 'bingo', 'react', 'vue', 'solid']
+if (current) {
+  // Reject abbreviated smoke runs. They write into the same scratch directory.
+  assert.ok(
+    meta.rounds >= 9 && meta.coldRounds >= 11 && meta.frameCount >= 90 && meta.memoryRounds >= 3,
+    'Run npm run bench:current for full samples',
+  )
+}
 const sum = (xs) => xs.reduce((s, x) => s + x, 0)
 const sorted = (xs) => [...xs].sort((a, b) => a - b)
 const median = (xs) => {
@@ -31,7 +42,7 @@ for (const engine of ['chrome', 'firefox', 'webkit']) {
     samples = raw[engine]
   assert.equal(report.name, samples.name)
   assert.equal(report.version, samples.version)
-  for (const id of ['before', 'bingo']) {
+  for (const id of current ? ['bingo'] : ['before', 'bingo']) {
     const trials = samples.proxy[id]
     assert.equal(trials.length, meta.rounds)
     for (const key of ['wrap', 'subscribe', 'total']) {
@@ -42,6 +53,13 @@ for (const engine of ['chrome', 'firefox', 'webkit']) {
     for (const t of trials) close(t.total, t.wrap + t.subscribe)
   }
   for (const scene of ['tree', 'deep', 'form']) {
+    for (const set of [report, samples]) {
+      assert.deepEqual(
+        Object.keys(set.scenes[scene]).sort(),
+        [...ids].sort(),
+        'unexpected adapters',
+      )
+    }
     for (const id of ids) {
       const { cold, warm, rss, heap, frames } = samples.scenes[scene][id]
       const result = report.scenes[scene][id]
@@ -103,3 +121,9 @@ for (const engine of ['chrome', 'firefox', 'webkit']) {
 console.log(
   groups + ' browser/scene/adapter combinations and ' + intervals + ' frame intervals verified',
 )
+
+if (current) {
+  const { browserReport } = await import('./browser-report.mjs')
+  writeFileSync(folder + 'report.md', browserReport(meta, browsers, ids))
+  console.log('Wrote ' + folder + 'report.md')
+}

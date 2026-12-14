@@ -169,3 +169,133 @@ const stillLive = await retained(shrink.discarded)
 console.log('shortened dependencies', stillLive + '/' + count, 'former signals still reachable')
 assert.equal(stillLive, 0)
 shrink.dispose()
+
+// Keep the debug cells alive, but release the listener and its captured data.
+const debug = await import('@bingo/core/debug')
+function stoppedTrace() {
+  const log = []
+  const cell = debug.trace(
+    () =>
+      current.createRoot((dispose) => {
+        const state = debug.signal(0, 'count')
+        state.value++
+        dispose()
+        return state
+      }),
+    (event) => log.push(event),
+  )
+  assert.equal(log.length, 1)
+  return { cell, discarded: new WeakRef(log) }
+}
+const traces = Array.from({ length: count }, stoppedTrace)
+const keptLogs = await retained(traces.map((t) => t.discarded))
+console.log('disposed trace listeners', keptLogs + '/' + count, 'logs still reachable')
+assert.equal(keptLogs, 0)
+for (const { cell } of traces) cell.value++
+
+// Retain a live parent and its trace while replacing nested reactive branches.
+// A debug path must never become a strong reference to an old record.
+const debugStore = await import('@bingo/store/debug')
+function traceReplacements() {
+  return current.createRoot((dispose) =>
+    debug.trace(
+      () => {
+        const state = debugStore.reactive({ child: { value: 0 } }, 'state')
+        const old = []
+        for (let i = 1; i <= count; i++) {
+          old.push(new WeakRef(state.child))
+          state.child = { value: i }
+        }
+        return { old, state, dispose }
+      },
+      () => {},
+    ),
+  )
+}
+const deep = traceReplacements()
+const oldPaths = await retained(deep.old)
+console.log('live deep trace', oldPaths + '/' + count, 'old branches still reachable')
+assert.equal(oldPaths, 0)
+assert.equal(deep.state.child.value, count)
+deep.dispose()
+
+// Exercise the optional DOM entries after the isolated reactive checks above.
+const { JSDOM } = await import('jsdom')
+const { hydrate, listBlock, element } = await import('@bingo/core/hydrate')
+const { embed } = await import('@bingo/core/embed')
+const { window } = new JSDOM()
+for (const name of [
+  'document',
+  'Node',
+  'Element',
+  'Text',
+  'HTMLInputElement',
+  'HTMLTextAreaElement',
+  'HTMLTableElement',
+  'HTMLSelectElement',
+  'HTMLOptGroupElement',
+])
+  globalThis[name] = window[name]
+
+function removedRows() {
+  const host = document.createElement('div')
+  host.innerHTML = '<input>'.repeat(count)
+  const items = current.signal(Array.from({ length: count }, (_, id) => ({ id, text: String(id) })))
+  const controls = Array.from(host.children, (input) => new WeakRef(input))
+  const data = items.value.map((item) => new WeakRef(item))
+  const dispose = hydrate(
+    () =>
+      listBlock({
+        get each() {
+          return items.value
+        },
+        by: (item) => item.id,
+        children: (item) =>
+          element(
+            'input',
+            {
+              'bind:value': [
+                () => item().text,
+                (next) => {
+                  item().text = next
+                },
+              ],
+            },
+            [],
+          ),
+      }),
+    host,
+  )
+  assert.equal(host.lastElementChild, controls.at(-1).deref())
+  assert.equal(host.lastElementChild.value, String(count - 1))
+  items.value = []
+  current.flushSync()
+  assert.equal(host.childElementCount, 0)
+  return { host, items, dispose, data, controls }
+}
+
+const removed = removedRows()
+for (const key of ['data', 'controls']) {
+  const live = await retained(removed[key])
+  console.log('removed hydrated rows', live + '/' + count, key, 'still reachable')
+  assert.equal(live, 0)
+}
+removed.items.value = [{ id: 1, text: 'again' }]
+current.flushSync()
+assert.equal(removed.host.firstElementChild.value, 'again')
+removed.dispose()
+
+function embeddedHandle() {
+  const host = document.createElement('div')
+  const data = { title: 'mounted' }
+  const handle = embed((p) => () => p.data.title, host, { data })
+  assert.equal(host.textContent, 'mounted')
+  handle.dispose()
+  return { handle, discarded: [new WeakRef(host), new WeakRef(data)] }
+}
+const widgets = Array.from({ length: count }, embeddedHandle)
+const keptWidgets = await retained(widgets.flatMap((w) => w.discarded))
+console.log('disposed embeds', keptWidgets + '/' + count * 2, 'hosts and props still reachable')
+assert.equal(keptWidgets, 0)
+for (const { handle } of widgets) handle.dispose()
+window.close()

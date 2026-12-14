@@ -22,10 +22,24 @@ it('builds a portable app and refuses to overwrite an existing directory', () =>
   const manifest = JSON.parse(readFileSync(join(target, 'package.json'), 'utf8'))
   expect(manifest.dependencies['@bingo/core']).toBe('file:vendor/core')
   expect(manifest.dependencies['@bingo/store']).toBe('file:vendor/store')
+  expect(manifest.dependencies['@bingo/router']).toBe('file:vendor/router')
+  const router = JSON.parse(readFileSync(join(target, 'vendor/router/package.json'), 'utf8'))
+  const core = JSON.parse(readFileSync(join(target, 'vendor/core/package.json'), 'utf8'))
+  expect(core.exports['./form.css']).toBe('./form.css')
+  expect(core.sideEffects).toContain('./form.css')
+  expect(readFileSync(join(target, 'vendor/core/form.css'), 'utf8')).toBe(
+    readFileSync('packages/core/form.css', 'utf8'),
+  )
+  expect(router.peerDependencies['@bingo/core']).toBe(core.version)
+  expect(existsSync(join(target, 'vendor/router', router.types))).toBe(true)
   expect(existsSync(join(target, 'vendor/core/core/index.d.ts'))).toBe(true)
   expect(existsSync(join(target, 'vendor/core/core/lazy.d.ts'))).toBe(true)
   expect(existsSync(join(target, 'vendor/core/core/frame.d.ts'))).toBe(true)
-  expect(existsSync(join(target, 'vendor/core/frame.js'))).toBe(true)
+  for (const name of ['frame', 'island', 'server', 'hydrate', 'embed', 'debug', 'devtools']) {
+    const entry = core.exports['./' + name]
+    expect(existsSync(join(target, 'vendor/core', entry.types))).toBe(true)
+    expect(existsSync(join(target, 'vendor/core', entry.import))).toBe(true)
+  }
   expect(existsSync(join(target, 'vendor/vite-plugin/index.js'))).toBe(true)
   const source = join(target, 'src/main.tsx')
   const original = readFileSync(source, 'utf8')
@@ -34,10 +48,10 @@ it('builds a portable app and refuses to overwrite an existing directory', () =>
   expect(readFileSync(source, 'utf8')).toBe(original)
 })
 
-it('shares the portable core with the store and frame entry and resolves their declarations', () => {
+it('shares core with the router, store and frame entry and resolves their declarations', () => {
   const { target } = starter()
-  // Resolve only the app's two local dependencies, without a registry or the workspace aliases.
-  for (const pkg of ['core', 'store']) {
+  // Resolve only the app's local dependencies, without a registry or the workspace aliases.
+  for (const pkg of ['core', 'router', 'store']) {
     cpSync(join(target, 'vendor', pkg), join(target, 'node_modules/@bingo', pkg), {
       recursive: true,
     })
@@ -46,8 +60,45 @@ it('shares the portable core with the store and frame entry and resolves their d
     join(target, 'demo.ts'),
     `
     import { createRoot, effect, flushSync } from '@bingo/core'
+    import { renderToString, renderToStream } from '@bingo/core/server'
+    import { embed } from '@bingo/core/embed'
+    import { hydrate } from '@bingo/core/hydrate'
+    import { connectDevtools } from '@bingo/core/devtools'
+    import { trace } from '@bingo/core/debug'
+    import {activateWhenVisible} from '@bingo/core/island'
     import { scheduleFrames, type FrameTask } from '@bingo/core/frame'
     import { reactive, createStore } from '@bingo/store'
+    import { createRouter, type Routes } from '@bingo/router'
+    Object.assign(globalThis, {
+      window: new EventTarget(),
+      location: new URL('https://example.test/#/'),
+    })
+    if (![activateWhenVisible, renderToStream, embed, hydrate, trace, connectDevtools].every(fn => typeof fn === 'function') || renderToString(()=>'<hello>') !== '&lt;hello&gt;')
+      throw Error('Missing optional entries')
+    const routes: Routes = {
+      '/': () => 'home',
+      '/item/:id': ({ params, query }) => params.id + ':' + query.get('sort'),
+      '*': () => 'missing',
+    }
+    const pages: string[] = []
+    const navigation = createRoot((dispose) => {
+      const router = createRouter(routes)
+      const view = router.View()
+      effect(() => { pages.push(String(view())) })
+      return { dispose, router }
+    })
+    navigation.router.navigate('/item/red%20chair?sort=price')
+    flushSync()
+    location.hash = '/other'
+    window.dispatchEvent(new Event('hashchange'))
+    flushSync()
+    if (pages.join(',') !== 'home,red chair:price,missing') throw Error('Router did not update')
+    navigation.dispose()
+    location.hash = '/'
+    window.dispatchEvent(new Event('hashchange'))
+    flushSync()
+    if (navigation.router.path !== '/other' || pages.length !== 3) throw Error('Router listener leaked')
+
     const profile = reactive({ user: { name: 'A' } })
     const count = createStore({ n: 0 })
     const values: string[] = []

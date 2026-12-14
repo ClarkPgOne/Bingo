@@ -1,0 +1,36 @@
+/* Optional layout for dense forms. Fields remain in document and tab order. */
+:where(.bingo-form-grid) {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--bingo-field-min, 15rem)), 1fr));
+  gap: var(--bingo-field-gap, 0.5rem);
+}
+
+:where(.bingo-form-grid > label) {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  gap: 0.25rem;
+  overflow-wrap: anywhere;
+}
+
+:where(
+  .bingo-form-grid
+    > label
+    > input:not(
+      [type='checkbox'],
+      [type='radio'],
+      [type='hidden'],
+      [type='button'],
+      [type='submit'],
+      [type='reset'],
+      [type='image']
+    )
+) {
+  min-width: 0;
+  flex: 1;
+}
+
+:where(.bingo-form-grid > label > span) {
+  min-width: min(6ch, 100%);
+  overflow-wrap: anywhere;
+}

@@ -1,4 +1,4 @@
-import { effect, mount } from '@bingo/core'
+import { effect, lazy, mount } from '@bingo/core'
 import { createRouter } from '@bingo/router'
 import { createStore } from '@bingo/store'
 import { Examples } from './Examples'
@@ -11,12 +11,30 @@ const links = [
   ['/', 'Examples'],
   ['/bench', 'Benchmarks'],
   ['/guide', 'Guide'],
+  ['/admin', 'Admin'],
 ]
+const Admin = lazy<{ params: Record<string, string>; query: URLSearchParams }>(
+  () => import('./admin/Admin'),
+  {
+    fallback: () => (
+      <main class="container intro" role="status">
+        Loading store…
+      </main>
+    ),
+    error: () => (
+      <main class="container intro" role="alert">
+        Store unavailable. <button onClick={() => location.reload()}>Reload</button>
+      </main>
+    ),
+  },
+)
 function App() {
   const router = createRouter({
     '/': Examples,
     '/bench': Benchmarks,
     '/guide': Guide,
+    '/admin': Admin,
+    '/admin/:section': Admin,
     '*': () => (
       <main class="container intro">
         <h1>Page not found</h1>
@@ -24,13 +42,14 @@ function App() {
       </main>
     ),
   })
+  const active = () => (router.path.startsWith('/admin/') ? '/admin' : router.path)
   const { state, patch } = createStore({ dark: localStorage.getItem('bingo-theme') === 'dark' })
   effect(() => {
     document.documentElement.dataset.theme = state.dark ? 'dark' : 'light'
     localStorage.setItem('bingo-theme', state.dark ? 'dark' : 'light')
   })
   effect(() => {
-    document.title = 'Bingo · ' + (links.find(([path]) => path === router.path)?.[1] ?? '404')
+    document.title = 'Bingo · ' + (links.find(([path]) => path === active())?.[1] ?? '404')
   })
   return (
     <>
@@ -42,7 +61,7 @@ function App() {
           </a>
           <nav>
             {links.map(([path, label]) => (
-              <a href={'#' + path} aria-current={router.path === path ? 'page' : null}>
+              <a href={'#' + path} aria-current={active() === path ? 'page' : null}>
                 {label}
               </a>
             ))}

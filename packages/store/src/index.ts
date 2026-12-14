@@ -1,4 +1,5 @@
 import { createDependency, signal, type Signal } from '@bingo/core'
+import { reactive } from './deep.js'
 
 /** A flat record with one dependency per field. Replace nested objects instead of mutating them. */
 export function createStore<T extends Record<string, unknown>>(initial: T) {
@@ -20,7 +21,22 @@ export function createStore<T extends Record<string, unknown>>(initial: T) {
   return { state: Object.freeze(state), patch, reset: () => patch(defaults) }
 }
 
-export { reactive } from './deep.js'
+export { reactive }
+
+// The compiler emits this helper only for replaceable object/array literals.
+// Keep replacements observable and preserve the canonical proxy for aliases.
+export function deepSignal<T>(initial: T): Signal<T> {
+  const wrap = (value: T) => (value !== null && typeof value === 'object' ? reactive(value) : value)
+  const state = signal<T>(wrap(initial))
+  return {
+    get value() {
+      return state.value
+    },
+    set value(next: T) {
+      state.value = wrap(next)
+    },
+  }
+}
 
 // Explicit record-level invalidation for dense tables and other fixed-granularity consumers.
 // A failed callback may already have written part of the object, so always notify in finally.

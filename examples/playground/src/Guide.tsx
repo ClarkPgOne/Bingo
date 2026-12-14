@@ -44,13 +44,13 @@ export function Guide() {
           <h2>Create a project</h2>
           <p>
             Run these commands from the root of the Bingo repository with Node.js 22.18 or later.
-            The starter copies the runtime, store and Vite plugin into your new project’s{' '}
+            The starter copies the runtime, store, router and Vite plugin into your new project’s{' '}
             <code>vendor</code> directory.
           </p>
           <Snippet source={setup} />
           <p>
             Open the local URL printed in your terminal. Edit <code>src/main.tsx</code> to see the
-            page refresh automatically.
+            heading change while preserving the counter. Editing its initial value resets the count.
           </p>
         </article>
         <article class="panel">
@@ -64,7 +64,7 @@ export function Guide() {
         </article>
       </div>
       <article class="panel rules">
-        <h2>Three rules for writing components</h2>
+        <h2>Writing components</h2>
         <p>
           <code>let</code> Declare state at the top level of a component function whose name starts
           with a capital letter. Assign a new value to update it. Use <code>reactive</code> from{' '}
@@ -77,6 +77,11 @@ export function Guide() {
         <p>
           <code>nextTick</code> Bingo batches state changes made in the same turn. Use{' '}
           <code>await nextTick()</code> before reading the updated DOM.
+        </p>
+        <p>
+          <code>'use bingo'</code> Add this directive to a component or file to track local object
+          and array literals, infer simple calculations and reuse rows in keyed array maps. Try the
+          Cart example and compare the source with its compiled output.
         </p>
         <a href="#/">Back to examples →</a>
       </article>

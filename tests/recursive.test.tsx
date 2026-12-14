@@ -113,3 +113,35 @@ it('preserves ordinary calls for shadowed builtins, extra work, and non-forwardi
     expect(compile(altered).code, altered).not.toContain('mapChildren')
   }
 })
+
+it('releases old sparse and fragment-sized branches when a tracked parent changes', async () => {
+  const rootText = signal('one')
+  const leaf = {
+    get value() {
+      return rootText.value
+    },
+  }
+  const many = Array.from({ length: 33 }, () => leaf)
+  const sparse: Item[] = []
+  sparse[3] = leaf
+  const children = signal<Item[]>([{ children: many }, { children: sparse }])
+  const root = {
+    get children() {
+      return children.value
+    },
+  }
+  const host = document.createElement('section')
+  const dispose = mount(() => <Tree node={root} />, host)
+  const old = Array.from(host.querySelectorAll('span'))
+  expect(old).toHaveLength(34)
+  children.value = [{ children: [leaf] }]
+  rootText.value = 'next'
+  await nextTick()
+  expect(host.textContent).toBe('next')
+  expect(old.every((node) => node.textContent === 'one')).toBe(true)
+  rootText.value = 'final'
+  await nextTick()
+  expect(host.textContent).toBe('final')
+  dispose()
+  expect(host.childNodes).toHaveLength(0)
+})

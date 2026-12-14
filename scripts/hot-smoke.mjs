@@ -1,0 +1,292 @@
+import assert from 'node:assert/strict'
+import { execFileSync } from 'node:child_process'
+import {
+  cpSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs'
+import { createRequire } from 'node:module'
+import { join, resolve } from 'node:path'
+import { chromium } from 'playwright'
+import { build, createServer } from 'vite'
+
+async function launch() {
+  const chrome = existsSync('/Applications/Google Chrome.app/Contents/MacOS/Google Chrome')
+  const channel = existsSync(chromium.executablePath()) ? undefined : chrome ? 'chrome' : 'chromium'
+  try {
+    return await chromium.launch({ headless: true, channel })
+  } catch (error) {
+    if (!chrome || channel === 'chrome') throw error
+    return chromium.launch({ headless: true, channel: 'chrome' })
+  }
+}
+
+async function exercise(page, url, file, source, panelFile, leafFile) {
+  const errors = []
+  page.on('pageerror', (error) => errors.push(error.message))
+  page.setDefaultTimeout(10000)
+  await Promise.all([
+    page.waitForEvent('console', (message) => message.text().includes('[vite] connected.')),
+    page.goto(url),
+  ])
+  const counter = page.getByRole('button', { name: /^Clicks:/ })
+  const input = page.getByRole('textbox', { name: '', exact: true })
+  const checkbox = page.getByRole('checkbox')
+  const nested = page.getByRole('button', { name: /^Nested:/ })
+  const repeated = page.getByRole('button', { name: /^Repeated:/ })
+  const selection = () =>
+    input.evaluate((node) => [
+      node.ownerDocument.activeElement === node,
+      node.selectionStart,
+      node.selectionEnd,
+      node.selectionDirection,
+    ])
+  await page.evaluate(() => {
+    document.body.dataset.cleanups = '0'
+  })
+  await counter.click()
+  await counter.click()
+  await input.fill('Ada')
+  await checkbox.check()
+  await nested.click()
+  await repeated.nth(1).click()
+  assert.deepEqual(await repeated.allTextContents(), ['Repeated: 0', 'Repeated: 1'])
+  await input.focus()
+  await input.evaluate((node) => node.setSelectionRange(1, 3, 'backward'))
+
+  async function check(count, cleanups, child = 1) {
+    assert.equal(await page.locator('body').getAttribute('data-cleanups'), String(cleanups))
+    assert.equal(await counter.innerText(), 'Clicks: ' + count)
+    assert.equal(
+      await page.getByText(/^Double the count is/).innerText(),
+      'Double the count is ' + count * 2,
+    )
+    assert.equal(await nested.innerText(), 'Nested: ' + child)
+    assert.equal(await input.inputValue(), 'Ada')
+    assert.ok(await checkbox.isChecked())
+    if (cleanups > 0)
+      assert.deepEqual(await repeated.allTextContents(), ['Repeated: 0', 'Repeated: 0'])
+    assert.deepEqual(errors, [])
+  }
+
+  await check(2, 0)
+  assert.deepEqual(await selection(), [true, 1, 3, 'backward'])
+  source = source
+    .replace('Hello, Bingo!', 'Edited heading')
+    .replace('import { Editor, Repeated, Draft }', 'import { Editor as Profile, Repeated, Draft }')
+    .replace('<Editor />', '<div><Profile /></div>')
+  writeFileSync(file, source)
+  await page.getByRole('heading', { name: 'Edited heading' }).waitFor()
+  await check(2, 1)
+  assert.deepEqual(await selection(), [true, 1, 3, 'backward'])
+  // A leaf edit must propagate through both importers. No full reload or stale module exports.
+  let leaf = readFileSync(leafFile, 'utf8').replace('Leaf one', 'Leaf two')
+  writeFileSync(leafFile, leaf)
+  await page.getByText('Leaf two', { exact: true }).waitFor()
+  await check(2, 2)
+  assert.deepEqual(await selection(), [true, 1, 3, 'backward'])
+
+  const panel = readFileSync(panelFile, 'utf8').replace('Panel one', 'Panel two')
+  writeFileSync(panelFile, panel)
+  await page.getByText('Panel two', { exact: true }).waitFor()
+  await check(2, 3)
+  assert.deepEqual(await selection(), [true, 1, 3, 'backward'])
+
+  source = source
+    .replace('Edited heading', 'Changed default')
+    .replace('let count = 0', 'let count = 7')
+  writeFileSync(file, source)
+  await page.getByRole('heading', { name: 'Changed default' }).waitFor()
+  await check(7, 4)
+  assert.deepEqual(await selection(), [true, 1, 3, 'backward'])
+  await counter.click()
+  await check(8, 4)
+  await nested.click()
+  await check(8, 4, 2)
+
+  // A changed child default resets only that slot. A second binding makes focus ambiguous.
+  await input.focus()
+  leaf = leaf
+    .replace('Leaf two', 'Changed child default')
+    .replace('let count = 0', 'let count = 9')
+    .replace(
+      '<input bind:value={name} />',
+      '<input bind:value={name} /><input type="hidden" bind:value={name} />',
+    )
+  writeFileSync(leafFile, leaf)
+  await page.getByText('Changed child default', { exact: true }).waitFor()
+  await check(8, 5, 9)
+  assert.equal((await selection())[0], false)
+
+  // State follows the keys of both the imported pair and the local pair through a reorder.
+  const left = page.getByRole('textbox', { name: 'left' })
+  const right = page.getByRole('textbox', { name: 'right' })
+  const local = page.getByRole('button', { name: /^Local / })
+  await left.fill('Apple')
+  await local.nth(1).click()
+  await right.fill('Berry')
+  await right.evaluate((node) => node.setSelectionRange(1, 4, 'backward'))
+  const initial = '<Draft key="left"/><Draft key="right"/><Counter key={1}/><Counter key={2}/>'
+  const reordered = '<Counter key={2}/><Draft key="right"/><Counter key={1}/><Draft key="left"/>'
+  const remaining = '<Counter key={1}/><Draft key="left"/>'
+  source = source.replace('Changed default', 'Moved keys').replace(initial, reordered)
+  writeFileSync(file, source)
+  await page.getByRole('heading', { name: 'Moved keys' }).waitFor()
+  await check(8, 6, 9)
+  assert.deepEqual(await local.allTextContents(), ['Local 2: 1', 'Local 1: 0'])
+  assert.equal(await left.inputValue(), 'Apple')
+  assert.equal(await right.inputValue(), 'Berry')
+  assert.deepEqual(
+    await right.evaluate((node) => [
+      node.ownerDocument.activeElement === node,
+      node.selectionStart,
+      node.selectionEnd,
+      node.selectionDirection,
+    ]),
+    [true, 1, 4, 'backward'],
+  )
+
+  // Returning an instance after an intervening edit starts it with a fresh value.
+  source = source.replace('Moved keys', 'Removed keys').replace(reordered, remaining)
+  writeFileSync(file, source)
+  await page.getByRole('heading', { name: 'Removed keys' }).waitFor()
+  await check(8, 7, 9)
+  assert.equal(await right.count(), 0)
+  assert.equal(await left.inputValue(), 'Apple')
+  source = source.replace('Removed keys', 'Added keys').replace(remaining, initial)
+  writeFileSync(file, source)
+  await page.getByRole('heading', { name: 'Added keys' }).waitFor()
+  await check(8, 8, 9)
+  assert.deepEqual(await local.allTextContents(), ['Local 1: 0', 'Local 2: 0'])
+  assert.equal(await left.inputValue(), 'Apple')
+  assert.equal(await right.inputValue(), '')
+  assert.equal(await right.evaluate((node) => node.ownerDocument.activeElement === node), false)
+}
+
+// Vite excludes test-results from its file watcher.
+mkdirSync('dist', { recursive: true })
+const temp = mkdtempSync(resolve('dist/hot-'))
+const root = join(temp, 'starter')
+try {
+  execFileSync(process.execPath, ['packages/create-bingo/index.mjs', root])
+  // Use the starter's portable packages and the compiler's installed Babel dependencies offline.
+  cpSync(join(root, 'vendor'), join(root, 'node_modules/@bingo'), { recursive: true })
+  symlinkSync(
+    resolve('packages/compiler/node_modules/@babel'),
+    join(root, 'node_modules/@babel'),
+    'junction',
+  )
+  const file = join(root, 'src/main.tsx')
+  const panelFile = join(root, 'src/Panel.tsx')
+  const leafFile = join(root, 'src/Field.jsx')
+  const configFile = join(root, 'tsconfig.json')
+  const config = JSON.parse(readFileSync(configFile, 'utf8'))
+  config.compilerOptions.allowJs = true
+  writeFileSync(configFile, JSON.stringify(config))
+  writeFileSync(
+    panelFile,
+    `import Field from './Field'
+export function Editor() {
+  return <div><p>Panel one</p><Field /></div>
+}
+export function Draft(props: { key: string }) {
+  let text = ''
+  return <input aria-label={props.key} bind:value={text} />
+}
+export function Repeated() {
+  let count = 0
+  return <button onClick={() => count++}>Repeated: {count}</button>
+}
+`,
+  )
+  writeFileSync(
+    leafFile,
+    `export default function Field() {
+  let name = ''
+  let count = 0
+  return (
+    <section>
+      <p>Leaf one</p>
+      <input bind:value={name} />
+      <button onClick={() => count++}>Nested: {count}</button>
+    </section>
+  )
+}
+`,
+  )
+  const source = readFileSync(file, 'utf8')
+    .replace(
+      'function App()',
+      `import { Editor, Repeated, Draft } from './Panel'
+function Counter(props: { key: number }) {
+  let score = 0
+  return <button onClick={() => score++}>Local {props.key}: {score}</button>
+}
+function App()`,
+    )
+    .replace('{ mount }', '{ mount, onCleanup }')
+    .replace(
+      'let count = 0',
+      `let count = 0
+  let enabled = false
+  onCleanup(() => {
+    const data = document.body.dataset
+    data.cleanups = String(Number(data.cleanups) + 1)
+  })`,
+    )
+    .replace(
+      '</h1>',
+      `</h1>
+      <Editor />
+      <Repeated /><Repeated />
+      <Draft key="left"/><Draft key="right"/><Counter key={1}/><Counter key={2}/>
+      <input type="checkbox" bind:checked={enabled} />`,
+    )
+  writeFileSync(file, source)
+
+  const server = await createServer({
+    root,
+    logLevel: 'error',
+    server: { host: '127.0.0.1', port: 0 },
+    optimizeDeps: { noDiscovery: true, include: [] },
+  })
+  let browser
+  try {
+    await server.listen()
+    browser = await launch()
+    await exercise(
+      await browser.newPage(),
+      server.resolvedUrls.local[0],
+      file,
+      source,
+      panelFile,
+      leafFile,
+    )
+  } finally {
+    await Promise.all([browser?.close(), server.close()])
+  }
+
+  const tsc = createRequire(import.meta.url).resolve('typescript/bin/tsc')
+  execFileSync(process.execPath, [tsc, '--noEmit'], { cwd: root, stdio: 'inherit' })
+  process.env.NODE_ENV = 'production'
+  const result = await build({ root, logLevel: 'error', build: { write: false, minify: false } })
+  const code = result.output
+    .filter((item) => item.type === 'chunk')
+    .map((item) => item.code)
+    .join('\n')
+  assert.match(code, /Changed child default/)
+  assert.doesNotMatch(
+    code,
+    /import\.meta\.hot|@vite\/client|bg_restore|bg_control|bg_slots|bg_context|virtual:bingo|data\.bingo/,
+  )
+  console.log(
+    'Cross-module and keyed updates, selection, cleanup, type checking and production build passed.',
+  )
+} finally {
+  rmSync(temp, { recursive: true, force: true })
+}

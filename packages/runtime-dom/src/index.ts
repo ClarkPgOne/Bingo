@@ -27,7 +27,8 @@ export function mount(view: () => Child, target: string | Element) {
   return createRoot((dispose) => {
     const result = view()
     const content = result instanceof Node ? result : fragment([result])
-    host.replaceChildren(content)
+    // The hydration entry returns the existing host after claiming its children.
+    if (content !== host) host.replaceChildren(content)
     mounts.set(host, dispose)
     onCleanup(() => {
       if (mounts.get(host) === dispose) {
@@ -109,18 +110,13 @@ class FieldBinding extends Reaction implements EventListenerObject {
   handleEvent() {
     const src = this.source,
       node = this.node
-    if (src instanceof Cell && this.key !== 'checked') {
-      const value = node.value
-      if (typeof src.peek() === 'number') src.value = Number(value)
-      else src.write(value, this)
-      return
-    }
-    const next =
-      this.key === 'checked'
-        ? node.checked
-        : typeof this.read() === 'number'
-          ? Number(node.value)
-          : node.value
+    const checked = this.key === 'checked'
+    const value = checked ? node.checked : node.value
+    // Native checkbox and string changes already display the committed value.
+    // Number normalization can change the text, so keep its normal notification.
+    const numeric = !checked && typeof (src instanceof Cell ? src.peek() : this.read()) === 'number'
+    if (!numeric && src instanceof Cell) return src.write(value, this)
+    const next = numeric ? Number(value) : value
     if (Array.isArray(src)) src[1](next)
     else src.value = next
   }
@@ -148,20 +144,25 @@ export function element(
   children: Child[] | (() => Child) | null,
   svg = false,
 ) {
+  if (children === null) {
+    const leaf = typeof tag === 'string' ? document.createElement(tag) : tag
+    new Expression().insertSource(leaf, data as { readonly value: Child })
+    return leaf
+  }
   const node =
     typeof tag !== 'string'
       ? tag
       : svg
         ? document.createElementNS(svgNS, tag)
         : document.createElement(tag)
-  if (children === null) {
-    new Expression().insertSource(node, data as { readonly value: Child })
-    return node
-  }
   if (typeof children === 'function') new Expression(children).insert(node, null, true)
   else for (const child of children) append(node, child)
   const props = data as Props | null
-  if (!props) return node
+  if (props) bindProps(node, props)
+  return node
+}
+
+function bindProps(node: Element, props: Props) {
   for (const key in props) {
     if (!Object.hasOwn(props, key)) continue
     const value = props[key]
@@ -182,7 +183,6 @@ export function element(
       attribute(node, key, value)
     }
   }
-  return node
 }
 
 /** Hoisted static subtrees are created lazily, then cloned without sharing DOM identity. */

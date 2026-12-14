@@ -9,6 +9,7 @@
   "dependencies": {
     "esbuild": "0.28.2",
     "@bingo/core": "workspace:*",
+    "@bingo/router": "workspace:*",
     "@bingo/store": "workspace:*",
     "@bingo/vite-plugin": "workspace:*"
   }

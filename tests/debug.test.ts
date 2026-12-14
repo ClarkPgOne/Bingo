@@ -1,0 +1,263 @@
+import bingo from '@bingo/vite-plugin'
+import { compile } from '@bingo/compiler'
+import { expect, it, vi } from 'vitest'
+import { createRoot, effect, flushSync, nextTick, untrack } from '@bingo/core'
+import { computed, signal, trace, type TraceEvent } from '@bingo/core/debug'
+
+it('reports changed writes immediately and previews lazy results only on demand', async () => {
+  const events: TraceEvent[] = []
+  const { count, double, total, read, dispose } = trace(
+    () =>
+      createRoot((dispose) => {
+        const count = signal(1, 'count')
+        const read = vi.fn(() => count.value + count.value)
+        const double = computed(read, 'double')
+        const total = computed(() => double.value + count.value, 'total')
+        return { count, double, total, read, dispose }
+      }),
+    (event) => events.push(event),
+  )
+
+  expect(read).not.toHaveBeenCalled()
+  const values: number[] = []
+  const stop = effect(() => {
+    values.push(total.value)
+  })
+  expect(double.value).toBe(2)
+  expect(read).toHaveBeenCalledOnce()
+  expect(events).toEqual([])
+  count.value = 1
+  count.value = 2
+  count.value = 3
+  expect(events).toEqual([
+    { kind: 'state', name: 'count', before: '1', after: '2', inputs: [] },
+    { kind: 'state', name: 'count', before: '2', after: '3', inputs: [] },
+  ])
+  await nextTick()
+  expect(values).toEqual([3, 9])
+  expect(read).toHaveBeenCalledTimes(2)
+  expect(events.slice(2)).toEqual([
+    { kind: 'computed', name: 'double', before: '2', after: '6', inputs: ['count'] },
+    { kind: 'computed', name: 'total', before: '3', after: '9', inputs: ['double', 'count'] },
+  ])
+  stop()
+  count.value++
+  await nextTick()
+  expect(read).toHaveBeenCalledTimes(2)
+  dispose()
+})
+
+it('rebuilds named inputs on branch changes and ignores unchanged results and untracked reads', () => {
+  const events: TraceEvent[] = []
+  const dispose = createRoot((stop) =>
+    trace(
+      () => {
+        const first = signal(true, 'first')
+        const a = signal(2, 'a')
+        const b = signal(2, 'b')
+        const offset = signal(10, 'offset')
+        const chosen = computed(
+          () => (first.value ? a.value : b.value) + untrack(() => offset.value),
+          'chosen',
+        )
+        expect(chosen.value).toBe(12)
+        first.value = false
+        expect(chosen.value).toBe(12)
+        offset.value = 20
+        a.value++
+        expect(chosen.value).toBe(12)
+        b.value++
+        expect(chosen.value).toBe(23)
+        return stop
+      },
+      (event) => events.push(event),
+    ),
+  )
+  expect(events.filter((event) => event.kind === 'computed')).toEqual([
+    { kind: 'computed', name: 'chosen', before: '12', after: '23', inputs: ['first', 'b'] },
+  ])
+  dispose()
+})
+
+it('never subscribes writers to old values or observers to listener reads', () => {
+  const read = vi.fn()
+  const writer = vi.fn()
+  const dispose = createRoot((stop) => {
+    const noise = signal(0, 'noise')
+    return trace(
+      () => {
+        const source = signal(0, 'source')
+        const copy = signal(0, 'copy')
+        const result = computed(() => {
+          read()
+          return source.value * 2
+        }, 'result')
+        effect(() => {
+          writer()
+          copy.value = source.value
+        })
+        effect(() => {
+          void result.value
+        })
+        source.value++
+        flushSync()
+        noise.value++
+        copy.value = 42
+        flushSync()
+        expect(writer).toHaveBeenCalledTimes(2)
+        expect(read).toHaveBeenCalledTimes(2)
+        return stop
+      },
+      () => {
+        void noise.value
+      },
+    )
+  })
+  dispose()
+})
+
+it('restores nested sinks after exceptions and stops reporting escaped handles on disposal', () => {
+  const outer = vi.fn()
+  const inner = vi.fn()
+  const { x, twice, dispose } = createRoot((dispose) =>
+    trace(() => {
+      expect(() =>
+        trace(() => {
+          const nested = signal('a', 'nested')
+          nested.value = 'b'
+          throw new Error('setup failed')
+        }, inner),
+      ).toThrow('setup failed')
+      const x = signal(1, 'x')
+      const twice = computed(() => x.value * 2, 'twice')
+      expect(twice.value).toBe(2)
+      return { x, twice, dispose }
+    }, outer),
+  )
+  const late = signal(0, 'late')
+  late.value++
+  x.value++
+  expect(twice.value).toBe(4)
+  dispose()
+  x.value++
+  expect(twice.value).toBe(6)
+  expect(outer.mock.calls.map(([event]) => event.name)).toEqual(['x', 'twice'])
+  expect(inner).toHaveBeenCalledExactlyOnceWith({
+    kind: 'state',
+    name: 'nested',
+    before: 'a',
+    after: 'b',
+    inputs: [],
+  })
+})
+
+it('restores the parent input collector after a failing calculation', () => {
+  const events: TraceEvent[] = []
+  const dispose = createRoot((stop) =>
+    trace(
+      () => {
+        const text = signal('A', 'text')
+        const failure = computed(() => {
+          throw new Error('missing')
+        }, 'failure')
+        const value = computed(() => {
+          try {
+            return failure.value
+          } catch {
+            return text.value
+          }
+        }, 'value')
+        expect(value.value).toBe('A')
+        text.value = 'B'
+        expect(value.value).toBe('B')
+        return stop
+      },
+      (event) => events.push(event),
+    ),
+  )
+  expect(events.at(-1)).toEqual({
+    kind: 'computed',
+    name: 'value',
+    before: 'A',
+    after: 'B',
+    inputs: ['failure', 'text'],
+  })
+  dispose()
+})
+
+it('compares opaque results by identity without traversing objects or coercing functions', () => {
+  const events: TraceEvent[] = []
+  const dispose = createRoot((stop) =>
+    trace(
+      () => {
+        const a = new Proxy(
+          {},
+          {
+            get() {
+              throw new Error('unexpected read')
+            },
+          },
+        )
+        const b = {}
+        const tick = signal(0, 'tick')
+        const result = computed(() => (tick.value < 2 ? a : b), 'result')
+        expect(result.value).toBe(a)
+        tick.value++
+        expect(result.value).toBe(a)
+        tick.value++
+        expect(result.value).toBe(b)
+        const item = signal<unknown>(a, 'item')
+        item.value = () => 'private'
+        return stop
+      },
+      (event) => events.push(event),
+    ),
+  )
+  expect(events.slice(2)).toEqual([
+    { kind: 'computed', name: 'result', before: '[object]', after: '[object]', inputs: ['tick'] },
+    { kind: 'state', name: 'item', before: '[object]', after: '[function]', inputs: [] },
+  ])
+  dispose()
+})
+
+it('instruments scalar and deep state only in opted-in development modules', () => {
+  const source = `function Counter(){
+   'use bingo'
+   let count=0
+   let rows=[]
+   const record={n:1}
+   const twice=count*2
+   return <div>{twice}</div>
+ }`
+  const run = compile(source, { debug: true }).code
+  expect(run).toContain('@bingo/core/debug')
+  expect(run).toContain('_bg_signal(0, "count")')
+  expect(run).toContain('@bingo/store/debug')
+  expect(run).toContain('_bg_deepSignal([], "rows")')
+  expect(run).toMatch(/_bg_reactive\(\{[^}]*\}, "record"\)/)
+  expect(run).toContain('2, "twice"')
+  const plugin = bingo({ debug: (file) => file.endsWith('Counter.tsx') })
+  const configure = plugin.configResolved as (cfg: object) => void
+  const transform = plugin.transform as (
+    data: string,
+    file: string,
+    ctx?: { ssr: boolean },
+  ) => { code: string }
+  const mod = '/Counter.tsx'
+  configure({ command: 'serve', server: {} })
+  expect(transform(source, mod).code).toContain('@bingo/core/debug')
+  for (const code of [
+    transform(source, '/Other.tsx').code,
+    transform(source, mod + '?compiled').code,
+    transform(source, mod, { ssr: true }).code,
+    compile(source, { server: true, debug: true }).code,
+  ])
+    expect(code).not.toContain('/debug')
+  configure({ command: 'build', server: {} })
+  const production = transform(source, mod).code
+  expect(production).not.toContain('/debug')
+  expect(production).toContain('_bg_deepSignal([])')
+  const custom = compile(source, { debug: true, store: 'custom-store' }).code
+  expect(custom).toContain('custom-store')
+  expect(custom).toContain('_bg_deepSignal([])')
+})

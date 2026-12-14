@@ -13,6 +13,7 @@ const paths = {
   terminal: 'm4 6 6 6-6 6m9 0h7',
   counter: 'M5 5h8M9 1v8m3 9h8M4 20 20 4',
   bind: 'M3 8h17l-4-4m5 12H4l4 4',
+  cart: 'M2 3h3l3 13h11l3-9H6M10 20h.01M18 20h.01',
   list: 'm2 6 2 2 4-5m-6 14 2 2 4-5M12 6h10M12 17h10',
   folder: 'M2 5h8l2 3h10v11H2z',
   right: 'M4 12h16m-6-6 6 6-6 6',

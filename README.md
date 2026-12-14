@@ -32,7 +32,11 @@ npx pnpm@11.25.0 install --frozen-lockfile
 npm run dev
 ```
 
-Open the local URL printed by Vite. Try the counter, form binding and todo list. Switch between the JSX and the generated code to see which DOM nodes change. Edit [Counter.tsx](examples/playground/src/demos/Counter.tsx) to try live reload.
+Open the local URL printed by Vite. Try the counter, form binding, todo list and [shopping cart](examples/playground/src/demos/Cart.tsx). Click the counter or change a cart quantity in development to [trace state writes and calculations](docs/debug.md) alongside DOM changes. The optional [Bingo DevTools panel](docs/devtools.md) lets you inspect the inputs of a calculation. Switch between the JSX and the generated code to see which DOM nodes change. Open `/grid.html` for the [1,000-field form and optional grid layout](docs/form-grid.md). Edit [Counter.tsx](examples/playground/src/demos/Counter.tsx) to try live reload.
+
+Open **Admin** at `#/admin` for the [Paper Trail demo](examples/playground/src/admin/Admin.tsx). Edit inventory, place an order, then cancel it to see the reserved stock return. The demo stores data in this tab's session. **Reset demo** restores the sample records.
+
+Run `npm run dev:server` for the [server-rendered product page](docs/server.md). It streams HTML, supports navigation with JavaScript disabled and hydrates the calculator when it scrolls into view. Run `npm run build:server` and `npm run preview:server` for a local preview of the bundled app.
 
 The playground includes [cross-browser measurements](docs/browser-performance.md), [component trees, deep state, large forms and retention tests](docs/complex-performance.md), and [keyed list benchmarks](docs/performance.md). You can also run a quick detached-DOM comparison in your browser.
 
@@ -47,7 +51,7 @@ npm install
 npm run dev
 ```
 
-Start in `src/main.tsx`. Run `npm run build` to check types and bundle the app into `dist/`. The starter includes a portable copy of the runtime, store, type declarations and Vite plugin in `vendor/`. Later changes to this workspace do not automatically update that copy.
+Start in `src/main.tsx`. Run `npm run build` to check types and bundle the app into `dist/`. The starter includes a portable copy of the runtime, router, store, type declarations and Vite plugin in `vendor/`. Later changes to this workspace do not automatically update that copy. The starter enables [hot updates across compatible local and imported components](docs/guide.md#5-hot-updates) in development.
 
 The `@bingo/*` packages are private to this workspace. Use the local starter. The public npm package called `bingo` belongs to a different project.
 
@@ -56,16 +60,18 @@ The `@bingo/*` packages are private to this workspace. Use the local starter. Th
 | Task | Example |
 | --- | --- |
 | Local state | Declare `let count = 0` at the top level of a capitalized component function, then write `count++`. |
+| Automatic mode | Add [`'use bingo'`](docs/automatic.md) to a component to track local data literals, infer simple calculations and reuse keyed rows in `.map()`. |
 | Deep state | Track individual fields with [`reactive`](docs/deep.md) or use `mutable` to subscribe to a whole record. |
 | Derived values | Import `derived` from `@bingo/core` and write `const total = derived(() => price * quantity)`. |
 | Plain TypeScript | Use `signal(0)`, `computed(() => count.value * 2)` and explicit `.value` reads. |
 | Form controls | Use `<input bind:value={name} />` or `<input type="checkbox" bind:checked={done} />`. |
 | Lists | Reassign the array and supply a unique key with `<For each={items} by={item => item.id}>`. |
+| Host frameworks | [Embed a compiled component](docs/embedding.md) in HTML, React or Vue and update its props in place. |
 | Background work | Use [`scheduleFrames`](docs/frame.md) from `@bingo/core/frame` to split a loop over animation frames. |
 | DOM reads | Call `await nextTick()` after writing state. |
 | Cleanup | Register `onCleanup(fn)` inside components or effects. Call the disposer returned by `mount` to unmount a root. |
 
-Read the [component and API guide](docs/guide.md) and [architecture notes](docs/architecture.md).
+Read the [component and API guide](docs/guide.md), [compiler diagnostics and component metadata](docs/diagnostics.md), [architecture notes](docs/architecture.md) and [roadmap](docs/roadmap.md).
 
 ## Repository layout
 
@@ -81,6 +87,7 @@ Read the [component and API guide](docs/guide.md) and [architecture notes](docs/
 | [router](packages/router/src/index.ts) | Hash routes, parameters, query strings and fallbacks |
 | [create-bingo](packages/create-bingo/index.mjs) | Standalone TypeScript and Vite starter |
 | [playground](examples/playground/src/main.tsx) | Interactive examples built with Bingo |
+| [server example](examples/server/dev.mjs) | Request-time HTML and deferred interaction |
 | [benchmarks](benchmarks) | Browser comparisons, adapters and sample data |
 | [tests](tests) | Unit and integration tests |
 
@@ -94,6 +101,16 @@ Read the [component and API guide](docs/guide.md) and [architecture notes](docs/
 | `npm run build` / `npm run preview` | Build or preview the production playground. |
 | `npm run typecheck` / `npm test` | Check TypeScript or run Vitest. |
 | `npm run size` | Check the core bundle for external dependencies and enforce its 5 KiB gzip budget. |
+| `npm run test:hot` | Check imported components, state, focus, selection and cleanup across live edits and verify the production bundle. |
+| `npm run test:debug` | Check the counter and deep cart traces in the browser. |
+| `npm run build:devtools` | Build the unpacked Chromium extension into `tools/devtools/dist`. |
+| `npm run test:grid` | Check the 1,000-field example and reactive validation in the production build. |
+| `npm run bench:form-grid` | Compare the default and opt-in grid layouts for native JavaScript and Bingo. |
+| `npm run test:touch` | Run [touch emulation](docs/mobile.md) in Chromium and WebKit across portrait, landscape and compact viewports. |
+| `npm run bench:form-frames` | Measure and verify six rounds of 1,000-field form updates in Firefox and WebKit. |
+| `npm run test:devtools` | Exercise the panel against the development playground with a simulated DevTools transport. |
+| `npm run test:extension` | Load the extension in a temporary [full Chromium profile](docs/devtools.md) and check live cart updates. |
+| `npm run test:server` | Check both server builds, navigation without scripts and delayed hydration across three browser engines. |
 | `npm run test:browser` | Exercise the production UI at desktop and mobile widths. Screenshots go in `test-results/`. |
 | `npm run bench` | Refresh the production list benchmark. |
 | `npm run bench:setup` | Time local component calls and single-signal effect creation in three browsers without DOM allocation. |
@@ -108,9 +125,12 @@ Read the [component and API guide](docs/guide.md) and [architecture notes](docs/
 | `npm run verify:inputs` | Recompute paired input and initialization medians from the recorded samples. |
 | `npm run bench:templates` | Compare first and warm mounts of 1,000 inventory cards with three local components and two live fields each. |
 | `npm run bench:deep-updates` | Rotate three Bingo builds through a longer 50-record update test. |
+| `npm run bench:current` | Compare Bingo with native JS, React, Vue and Solid in all three browsers. Verify the fresh samples and save a local report in `test-results/browsers/report.md`. The archived results stay intact. |
+| `npm run report:current` | Recalculate and validate the local five-way report from its raw samples. A quick run or incomplete set is rejected. |
 | `npm run bench:browsers` | Run all three engines. Append `-- --quick` for a smoke test or `-- --resume` to continue a matching run. |
 | `npm run bench:branches` | Rotate the six implementations across three browsers while replacing nested subtrees. |
 | `npm run verify:branches` | Validate structural edit samples, trial orders and medians. |
+| `npm run bench:frames:local` | Repeat the full Firefox frame study without replacing the archived data. Writes a verified `test-results/browsers/frame-jitter.md`. |
 | `npm run bench:frames` | Repeat the loaded Firefox tree test in six balanced orders and preserve all frame intervals. |
 | `npm run verify:frames` | Recompute per-round FPS, slow frames and work times from the Firefox raw samples. |
 | `npm run bench:firefox-form` | Repeat every Firefox form case after the main run and save the second set separately. |
@@ -128,4 +148,4 @@ Install the test browsers with `pnpm exec playwright install chromium firefox we
 
 ## Scope
 
-Bingo is an alpha release for experiments and small client-side applications. Signals are shallow by default. Component setup runs once, destructured variables capture snapshots, and JSX requires explicit attributes. Vite reloads reset local component state. Server rendering, hydration and state-preserving hot updates are outside the current release.
+Bingo is an experimental alpha. Signals are shallow by default. Component setup runs once per mount, destructuring captures snapshots and JSX requires explicit attributes. Hot updates support one local entry root and unambiguous direct child instances. Streaming renders synchronous sections in order. Hydration assumes matching initial data and list order. See the [roadmap](docs/roadmap.md) for current limits.

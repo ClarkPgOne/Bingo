@@ -1,24 +1,31 @@
 // Recompute every published statistic from the raw frame intervals, without a browser.
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
+import { readFileSync, writeFileSync } from 'node:fs'
 
+const formArg = process.argv.slice(2).find((arg) => arg.startsWith('--form'))
+if (formArg && !['--form=firefox', '--form=webkit'].includes(formArg))
+  throw Error('Expected --form=firefox or --form=webkit')
+const form = !!formArg
+const engine = formArg === '--form=webkit' ? 'WebKit' : 'Firefox'
+const output = form ? 'form-frames-' + engine.toLowerCase() : 'frame-jitter'
 const quick = process.argv.includes('--quick')
-const folder = quick ? 'test-results' : 'benchmarks/results'
-const file = new URL('../' + folder + '/frame-jitter.json', import.meta.url)
+const local = !quick && (form || process.argv.includes('--local'))
+const folder = quick ? 'test-results' : local ? 'test-results/browsers' : 'benchmarks/results'
+const file = new URL('../' + folder + '/' + output + '.json', import.meta.url)
 const { meta, samples, summary } = JSON.parse(readFileSync(file, 'utf8'))
 const ids = ['native', 'before', 'bingo', 'react', 'vue', 'solid'].sort()
 const complete = (keys) => assert.deepEqual([...keys].sort(), ids)
 
 assert.equal(meta.quick, quick)
-assert.equal(meta.browser, 'Firefox')
-assert.equal(meta.scene, 'tree')
+assert.equal(meta.browser, engine)
+assert.equal(meta.scene, form ? 'form' : 'tree')
 assert.ok(meta.version && Number.isFinite(Date.parse(meta.date)))
 assert.match(meta.baseline, /^[a-f\d]{7,40}$/)
 assert.deepEqual(meta.viewport, { width: 1280, height: 800 })
 assert.equal(meta.rounds, quick ? 1 : 6)
 assert.equal(meta.orders.length, meta.rounds)
 assert.equal(samples.length, meta.rounds)
-assert.equal(meta.frameWork, 128)
+assert.equal(meta.frameWork, form ? 12 : 128)
 assert.equal(meta.frameWarmups, 8)
 assert.equal(meta.idleWarmups, 5)
 assert.equal(meta.frameCount, quick ? 12 : 90)
@@ -27,8 +34,8 @@ assert.deepEqual(meta.preparation, {
   verifySteps: 24,
   warmups: quick ? 1 : 3,
   rounds: quick ? 3 : 9,
-  steps: quick ? 96 : 4096,
-  layouts: quick ? 12 : 160,
+  steps: form ? (quick ? 32 : 320) : quick ? 96 : 4096,
+  layouts: form ? (quick ? 6 : 24) : quick ? 12 : 160,
 })
 complete(Object.keys(meta.bundles))
 complete(Object.keys(summary))
@@ -108,7 +115,60 @@ for (const id of ids) {
 console.log(
   'Verified',
   samples.length,
-  'Firefox tree rounds and',
+  engine,
+  meta.scene,
+  'rounds and',
   intervals,
   'loaded frame intervals',
 )
+
+if (local) {
+  const labels = {
+    native: 'Native JS',
+    bingo: '**Bingo**',
+    before: 'Bingo ' + meta.baseline,
+    react: 'React',
+    vue: 'Vue',
+    solid: 'Solid',
+  }
+  const report = [
+    '# ' + engine + (form ? ' large form' : '') + ' frame repeatability',
+    '',
+    meta.date + ' · ' + engine + ' ' + meta.version + ' · ' + meta.cpu,
+    '',
+    'Each implementation ran once in every position. Each trial updated ' +
+      meta.frameWork +
+      (form
+        ? ' fields per frame with validation in a 1,000-field form over '
+        : ' leaves per frame over ') +
+      meta.frameCount +
+      ' loaded intervals. FPS measures foreground animation callbacks in the automated browser.',
+    '',
+    '| Implementation | Median idle FPS | Median FPS | Worst FPS | Median P95 ms | Longest ms | Slow intervals |',
+    '| --- | ---: | ---: | ---: | ---: | ---: | ---: |',
+  ]
+  for (const [id, name] of Object.entries(labels)) {
+    const s = summary[id]
+    report.push(
+      '| ' +
+        [
+          name,
+          s.medianIdleFps.toFixed(1),
+          s.medianFps.toFixed(1),
+          s.worstFps.toFixed(1),
+          s.medianP95Ms.toFixed(2),
+          s.longestMs.toFixed(2),
+          s.slowCount + ' / ' + meta.rounds * meta.frameCount,
+        ].join(' | ') +
+        ' |',
+    )
+  }
+  report.push(
+    '',
+    'A slow interval exceeds 1.5× the median idle interval of its own trial. The P95 column uses the median of the trial percentiles. See the [raw intervals, trial orders and build hashes](' +
+      output +
+      '.json).',
+    '',
+  )
+  writeFileSync(new URL(output + '.md', file), report.join('\n'))
+}

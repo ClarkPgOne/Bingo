@@ -164,10 +164,8 @@ export class Dependency {
   remove(sub: Observer) {
     const current = this.subscribers
     if (current === sub) {
-      if (this.second) {
-        this.subscribers = this.second
-        this.second = undefined
-      } else this.subscribers = undefined
+      this.subscribers = this.second
+      if (this.second) this.second = undefined
     } else if (this.second === sub) this.second = undefined
     else if (current instanceof Set) {
       current.delete(sub)

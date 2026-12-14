@@ -1,0 +1,64 @@
+# Compiler diagnostics
+
+The compiler throws on the first failure. A build tool or editor can use `toDiagnostic` from `@bingo/compiler` to show a concise message and a repair hint. Use the stable `code` for program logic. Message wording can change.
+
+```ts
+import { compile, toDiagnostic } from '@bingo/compiler'
+
+try {
+  compile('function Page() { const n = 0; return <input bind:value={n}/> }', {
+    filename: 'src/Page.tsx',
+  })
+} catch (error) {
+  const report = toDiagnostic(error)
+  console.log(JSON.stringify(report))
+  if (report.code === 'BINGO_BINDING') {
+    console.log('Use a writable field for a two-way binding.')
+  }
+}
+```
+
+For this example, changing `const n = 0` to `let n = 0` makes the input writable. If the value is display-only, use `value={n}`.
+
+## Report format
+
+Every `CompilerDiagnostic` has a string `code`, a short `message`, a suggested `hint` and a `filename`. Where available, `line` starts at 1 and `column` starts at 0, matching Babel. Both refer to the source construct associated with the error. Add one to the column for a one-based editor display. An optional second argument to `toDiagnostic(error, filename)` overrides the displayed filename.
+
+The original compiler error retains its Babel code, message, stack and source frame. Its `diagnostic` property holds the structured report. Serialize the report alone to omit the stack and frame from logs. The compiler does not apply suggested edits or perform TypeScript type checking.
+
+## Codes
+
+| Code | Suggested repair |
+| --- | --- |
+| `BINGO_BINDING` | Use `bind:value` or `bind:checked` with a component-local `let` or a writable property. |
+| `BINGO_DERIVED_BINDING` | Bind the input to writable source state or display the derived value with `value={total}`. |
+| `BINGO_DERIVED_WRITE` | Change the inputs of the calculation instead of assigning to its result. |
+| `BINGO_DESTRUCTURE` | Destructure into temporary names, then assign to reactive variables individually. |
+| `BINGO_SPREAD` | Replace JSX spread attributes with explicit attributes. |
+| `BINGO_ATTRIBUTE` | Supply a value for an empty attribute expression. |
+| `BINGO_EVENT` | Pass a callback in braces to a camelCase event such as `onClick`. |
+| `BINGO_REF` | Pass a callback such as `ref={captureNode}`. |
+| `BINGO_TAG` | Use a supported tag or component name. |
+| `BINGO_CHILD` | Render child expressions in braces without a JSX spread. |
+| `BINGO_SYNTAX` | Check the parser location, matching JSX tags and delimiters. |
+| `BINGO_COMPILE` | Inspect the underlying compiler error and plugin configuration. |
+
+These codes cover compilation. A runtime exception from a component, a failed request or an asynchronous effect is outside this API.
+
+## Describe component exports
+
+Use `describeComponents` in editors, documentation generators or coding assistants. It parses a JSX or TSX source string without evaluating the module, following imports or loading Babel configuration.
+
+```ts
+import { describeComponents } from '@bingo/compiler'
+
+const source = `export function Badge(p: { name: string, count?: number }) {
+  return <strong>{p.name} {p.count}</strong>
+}`
+const [badge] = describeComponents(source, { filename: 'Badge.tsx' })
+console.log(badge.exportName, badge.props)
+```
+
+The result is an array in export order. Each entry has `name`, `exportName`, `filename`, `line`, `column` and `props`. Coordinates use the same convention as diagnostics. Each prop has a name, its TypeScript type as source text and a `required` flag. Here `name` is required and `count` is optional.
+
+Discovery covers local synchronous JSX functions, capitalized named exports, aliases and default exports. Inline object types and simple local interfaces and type aliases are supported. An empty array means no declared parameters or properties. A `null` contract means the tool could not resolve the props locally, for example when the type is imported, inherited or generic. Use the TypeScript checker for project-wide inference. Parser failures use the same diagnostic format as compilation.

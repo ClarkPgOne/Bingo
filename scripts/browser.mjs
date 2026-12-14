@@ -1,3 +1,5 @@
+import { checkAdmin } from './check-admin.mjs'
+import { checkCart } from './check-cart.mjs'
 import { chromium, firefox, webkit } from 'playwright'
 import { preview } from 'vite'
 import { existsSync, readFileSync } from 'node:fs'
@@ -405,6 +407,13 @@ try {
   await click('+')
   assert.equal(await get('.counter b'), '4')
   assert.match(await get('.logs'), /1 → 2/)
+  if (process.env.BINGO_TEST_TRACE === '1') {
+    assert.match(await get('.logs'), /Statecount\s+1 → 2/)
+    assert.match(await get('.logs'), /Derivedcount → double\s+2 → 4/)
+    assert.match(await get('.logs'), /DOM × 2/)
+    await capture('trace')
+    assert.match(await get('.logs'), /strong\s+1 → 2/)
+  }
   await click('−')
   assert.equal(await get('.counter strong'), '1')
   await click('Clear')
@@ -495,6 +504,8 @@ try {
       tab + ' controls overflow at 320 px',
     )
   }
+  await checkCart(page, origin, folder)
+  await checkAdmin(page, origin, folder)
   assert.deepEqual(errors, [])
   console.log('Browser interactions, DOM changes, routing, benchmarks and mobile layout OK')
 } finally {

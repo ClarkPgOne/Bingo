@@ -6,7 +6,7 @@ type Dep = ReturnType<typeof createDependency>
 const proxies = new WeakMap<object, object>()
 // Only the proxy traps know this key. Never write a marker to user data or allocate a
 // second WeakMap entry for each node just in case a proxy is later assigned back.
-const RAW = Symbol()
+export const RAW = Symbol()
 
 function raw(value: object) {
   if (RAW in value) {
@@ -121,7 +121,7 @@ class Fields {
 
 // The handler itself is the first subscription. Dirty computed values unlink
 // immediately, so their old paths cannot pin a cached child through this slot.
-class Handler extends Dependency implements ProxyHandler<object> {
+export class Handler extends Dependency implements ProxyHandler<object> {
   private field?: Key
   declare private fields?: Fields
   declare private child?: object
@@ -146,7 +146,8 @@ class Handler extends Dependency implements ProxyHandler<object> {
   }
 
   get(target: object, key: Key, receiver: object) {
-    if (key === RAW) return receiver === proxies.get(target) ? target : undefined
+    if (key === RAW)
+      return receiver === proxies.get(target) ? target : receiver === proxies ? this : undefined
     const value = Reflect.get(target, key, receiver)
     // A getter can read a different property through its receiver, so inspect
     // the current slot after Reflect.get. Dependency.track handles untracked reads.
@@ -314,4 +315,11 @@ export function reactive<T extends object>(value: T): T {
   const proxy = new Proxy(value, new Handler()) as T
   proxies.set(value, proxy)
   return proxy
+}
+
+// Internal access for the optional debug entry. No debug state or extra traps on hot paths.
+export function handlerOf(value: unknown): Handler | undefined {
+  if (!value || typeof value !== 'object' || raw(value) === value) return
+  const handler = Reflect.get(value, RAW, proxies)
+  if (handler instanceof Handler) return handler
 }

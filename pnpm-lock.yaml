@@ -126,6 +126,9 @@ importers:
       '@bingo/core':
         specifier: workspace:*
         version: link:../core
+      '@bingo/router':
+        specifier: workspace:*
+        version: link:../router
       '@bingo/store':
         specifier: workspace:*
         version: link:../store

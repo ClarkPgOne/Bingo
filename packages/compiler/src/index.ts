@@ -2,13 +2,35 @@ import { transformSync, type NodePath, type PluginObj } from '@babel/core'
 import * as t from '@babel/types'
 import { inlineComponents } from './inline.js'
 import { projectProps } from './props.js'
+import { automaticMode, collection, inferCalculation } from './automatic.js'
+import { hotEntry } from './hot.js'
+import { lowerKeyedMaps } from './keyed.js'
+import { withDiagnostic, compilerError } from './diagnostics.js'
+export { describeComponents, type ComponentDescription, type PropDescription } from './describe.js'
+export { toDiagnostic, type CompilerDiagnostic } from './diagnostics.js'
 
 export interface CompileOptions {
   filename?: string
   runtime?: string
+  store?: string
+  automatic?: boolean
+  hot?: boolean
+  /** Shared dev-only context supplied by the Vite plugin. */
+  hotRuntime?: string
+  server?: boolean
+  hydrate?: boolean
+  debug?: boolean
 }
 type Helper =
-  'signal' | 'computed' | 'component' | 'element' | 'fragment' | 'template' | 'listBlock'
+  | 'reactive'
+  | 'deepSignal'
+  | 'signal'
+  | 'computed'
+  | 'component'
+  | 'element'
+  | 'fragment'
+  | 'template'
+  | 'listBlock'
 
 function isComponent(path: NodePath) {
   const fn = path.parentPath?.parentPath?.parentPath
@@ -24,7 +46,14 @@ function isComponent(path: NodePath) {
   )
 }
 
-function transformState(program: NodePath<t.Program>, helper: (key: Helper) => t.Identifier) {
+function transformState(
+  program: NodePath<t.Program>,
+  helper: (key: Helper) => t.Identifier,
+  enabled: (path: NodePath) => boolean,
+  debug: boolean,
+  debugStore: boolean,
+) {
+  const sources = new Map<t.Identifier, t.ArrayExpression | t.ObjectExpression | undefined>()
   const tracked = new Map<t.Identifier, 'signal' | 'computed'>()
   // Discover declarations first. A closure may reference a variable declared later.
   program.traverse({
@@ -33,10 +62,22 @@ function transformState(program: NodePath<t.Program>, helper: (key: Helper) => t
       const { id, init } = path.node
       const kind = path.parentPath.node.kind
       if (!t.isIdentifier(id)) return
+      const auto = enabled(path)
+      const deep = auto && init ? collection(init) : undefined
       let mode: 'signal' | 'computed'
       if (kind === 'let') {
         mode = 'signal'
-        path.node.init = t.callExpression(helper('signal'), [init ?? t.identifier('undefined')])
+        path.node.init = t.callExpression(helper(deep ? 'deepSignal' : 'signal'), [
+          init ?? t.unaryExpression('void', t.numericLiteral(0)),
+        ])
+      } else if (kind === 'const' && init && deep) {
+        path.node.init = t.callExpression(helper('reactive'), [init])
+        if (debugStore) path.node.init.arguments.push(t.stringLiteral(id.name))
+        sources.set(id, deep)
+        return
+      } else if (kind === 'const' && init && auto && inferCalculation(path, init, sources)) {
+        mode = 'computed'
+        path.node.init = t.callExpression(helper('computed'), [t.arrowFunctionExpression([], init)])
       } else if (kind === 'const' && t.isCallExpression(init) && t.isIdentifier(init.callee)) {
         const imported = path.scope.getBinding(init.callee.name)?.path
         const macro =
@@ -48,7 +89,11 @@ function transformState(program: NodePath<t.Program>, helper: (key: Helper) => t
         mode = 'computed'
         init.callee = helper('computed')
       } else return
+      if ((deep ? debugStore : debug) && t.isCallExpression(path.node.init)) {
+        path.node.init.arguments.push(t.stringLiteral(id.name))
+      }
       id.typeAnnotation = null
+      sources.set(id, deep)
       tracked.set(id, mode)
     },
   })
@@ -62,7 +107,7 @@ function transformState(program: NodePath<t.Program>, helper: (key: Helper) => t
         (parent.isAssignmentExpression() && path.key === 'left') || parent.isUpdateExpression()
       if (!write && !path.isReferencedIdentifier()) return
       if (write && tracked.get(binding.identifier) === 'computed') {
-        throw path.buildCodeFrameError('Bingo: derived values are read-only')
+        throw compilerError(path, 'BINGO_DERIVED_WRITE')
       }
       if (parent.isObjectProperty() && parent.node.shorthand) parent.node.shorthand = false
       path.replaceWith(t.memberExpression(t.identifier(path.node.name), t.identifier('value')))
@@ -74,7 +119,7 @@ function transformState(program: NodePath<t.Program>, helper: (key: Helper) => t
       for (const name of Object.keys(t.getBindingIdentifiers(left))) {
         const binding = path.scope.getBinding(name)
         if (binding && tracked.has(binding.identifier)) {
-          throw path.buildCodeFrameError('Bingo: assign reactive variables individually')
+          throw compilerError(path, 'BINGO_DESTRUCTURE')
         }
       }
     },
@@ -208,7 +253,47 @@ function planLists(program: NodePath<t.Program>) {
   return planned
 }
 
-function plugin(runtime: string): PluginObj {
+// Clone an empty, inert control with its literal attributes. Only attach the
+// two-way binding to the instance. Leave event/ref order and other controls alone.
+function boundInput(node: t.JSXElement) {
+  const { attributes } = node.openingElement
+  if (node.children.length) return false
+  const binding = attributes.at(-1)
+  if (
+    !t.isJSXAttribute(binding) ||
+    !t.isJSXNamespacedName(binding.name) ||
+    binding.name.namespace.name !== 'bind'
+  )
+    return false
+  let type = 'text'
+  const names = new Set<string>()
+  for (const attr of attributes.slice(0, -1)) {
+    if (!t.isJSXAttribute(attr) || !t.isJSXIdentifier(attr.name) || !t.isStringLiteral(attr.value))
+      return false
+    const key = attr.name.name
+    if (names.has(key)) return false
+    names.add(key)
+    if (key === 'type') type = attr.value.value
+    else if (
+      !/^(class|className|placeholder|min|max|step|maxlength|aria-[a-z-]+|data-[a-z-]+)$/.test(key)
+    )
+      return false
+  }
+  return type === 'checkbox'
+    ? jsxName(binding.name) === 'bind:checked'
+    : /^(text|search|number|email|tel|url)$/.test(type) && jsxName(binding.name) === 'bind:value'
+}
+
+function plugin({
+  server = false,
+  debug = false,
+  hydrate = false,
+  runtime = server ? '@bingo/core/server' : hydrate ? '@bingo/core/hydrate' : '@bingo/core',
+  store = '@bingo/store',
+  automatic = false,
+  hot = false,
+  hotRuntime,
+}: CompileOptions): PluginObj {
   return {
     name: 'bingo',
     visitor: {
@@ -224,9 +309,17 @@ function plugin(runtime: string): PluginObj {
         }
         // Direct eval can call or reassign a component without leaving a binding reference.
         const dynamicScope = program.scope.hasGlobal('eval')
+        const enabled = automaticMode(program, automatic)
+        const keyedImport = lowerKeyedMaps(program, enabled)
         if (!dynamicScope) inlineComponents(program)
-        const tracked = transformState(program, helper)
+        const trace = debug && !server
+        const debugStore = trace && store === '@bingo/store'
+        const tracked = transformState(program, helper, enabled, trace, debugStore)
+        program.node.directives = program.node.directives.filter(
+          (d) => d.value.value !== 'use bingo',
+        )
         const lists = planLists(program)
+        keyedImport?.remove()
         const projected = dynamicScope ? undefined : projectProps(program)
         const lazy = (expr: t.Expression) => t.arrowFunctionExpression([], expr)
         const built = new WeakSet<t.Expression>()
@@ -234,7 +327,7 @@ function plugin(runtime: string): PluginObj {
         // A shell contains only ordinary HTML and literal attributes. Each dynamic
         // region owns all children of its host, so earlier bindings can never shift
         // a sibling's address. Keep expressions and static DOM construction separate.
-        type Slot = { path: number[]; args: t.Expression[] }
+        type Slot = { path: (number | 'last')[]; args: t.Expression[] }
         type Shell = { create: t.CallExpression; slots: Slot[]; count: number }
         const shells = new WeakMap<t.Expression, Shell>()
         const hoist = (shell: Shell) => {
@@ -250,8 +343,8 @@ function plugin(runtime: string): PluginObj {
             let node: t.Expression = t.cloneNode(root)
             for (const index of slot.path)
               node =
-                index === 0
-                  ? t.memberExpression(node, t.identifier('firstChild'))
+                index === 0 || index === 'last'
+                  ? t.memberExpression(node, t.identifier(index === 0 ? 'firstChild' : 'lastChild'))
                   : t.memberExpression(
                       t.memberExpression(node, t.identifier('childNodes')),
                       t.numericLiteral(index),
@@ -268,71 +361,77 @@ function plugin(runtime: string): PluginObj {
           )
         }
         // Decide which trees can share a skeleton before JSX children are lowered.
-        // A component, ref, binding or event breaks the shell, not its eligible descendants.
+        // Components, refs and events break the shell. Safe field bindings become slots.
         const candidates = new WeakSet<t.JSXElement>()
-        program.traverse({
-          JSXElement: {
-            exit(path) {
-              const { node } = path
-              const { name, attributes } = node.openingElement
-              if (
-                !t.isJSXIdentifier(name) ||
-                !/^[a-z][a-z0-9]*$/.test(name.name) ||
-                // Named controls can shadow firstChild, childNodes or cloneNode on a form.
-                /^(script|style|template|form|textarea|select|option|input|svg|math|iframe|object|video|audio|img|link)$/.test(
-                  name.name,
-                ) ||
-                isSvg(path)
-              )
-                return
-              if (
-                !attributes.every(
-                  (a) =>
-                    t.isJSXAttribute(a) &&
-                    t.isJSXIdentifier(a.name) &&
-                    !/^(ref$|on|value$|selected$|checked$|is$|__proto__$)/i.test(a.name.name) &&
-                    (!a.value || t.isStringLiteral(a.value)),
+        // Server snapshots and claimed DOM both need the full structure of each subtree.
+        if (!server && !hydrate)
+          program.traverse({
+            JSXElement: {
+              exit(path) {
+                const { node } = path
+                const { name, attributes } = node.openingElement
+                if (!t.isJSXIdentifier(name)) return
+                if (name.name === 'input') {
+                  if (!hot && !isSvg(path) && boundInput(node)) candidates.add(node)
+                  return
+                }
+                if (
+                  !/^[a-z][a-z0-9]*$/.test(name.name) ||
+                  // Named controls can shadow firstChild, childNodes or cloneNode on a form.
+                  /^(script|style|template|form|textarea|select|option|svg|math|iframe|object|video|audio|img|link)$/.test(
+                    name.name,
+                  ) ||
+                  isSvg(path)
                 )
-              )
-                return
-              const kids = node.children.filter((child) =>
-                t.isJSXText(child)
-                  ? !!jsxText(child.value)
-                  : !t.isJSXExpressionContainer(child) || !t.isJSXEmptyExpression(child.expression),
-              )
-              if (
-                kids.every(
-                  (child) => t.isJSXText(child) || (t.isJSXElement(child) && candidates.has(child)),
-                ) ||
-                (kids.length === 1 &&
-                  t.isJSXExpressionContainer(kids[0]) &&
-                  t.isExpression(kids[0].expression) &&
-                  !t.isJSXElement(kids[0].expression) &&
-                  !t.isJSXFragment(kids[0].expression))
-              )
-                candidates.add(node)
+                  return
+                if (
+                  !attributes.every(
+                    (a) =>
+                      t.isJSXAttribute(a) &&
+                      t.isJSXIdentifier(a.name) &&
+                      !/^(ref$|on|value$|selected$|checked$|is$|__proto__$)/i.test(a.name.name) &&
+                      (!a.value || t.isStringLiteral(a.value)),
+                  )
+                )
+                  return
+                const kids = node.children.filter((child) =>
+                  t.isJSXText(child)
+                    ? !!jsxText(child.value)
+                    : !t.isJSXExpressionContainer(child) ||
+                      !t.isJSXEmptyExpression(child.expression),
+                )
+                if (
+                  kids.every(
+                    (child) =>
+                      t.isJSXText(child) || (t.isJSXElement(child) && candidates.has(child)),
+                  ) ||
+                  (kids.length === 1 &&
+                    t.isJSXExpressionContainer(kids[0]) &&
+                    t.isExpression(kids[0].expression) &&
+                    !t.isJSXElement(kids[0].expression) &&
+                    !t.isJSXFragment(kids[0].expression))
+                )
+                  candidates.add(node)
+              },
             },
-          },
-        })
+          })
 
         function lower(path: NodePath<t.JSXElement | t.JSXFragment>) {
           const node = path.node
           const opening = t.isJSXElement(node) ? node.openingElement : null
           const name = opening?.name
-          if (t.isJSXNamespacedName(name)) throw path.buildCodeFrameError('Bingo: invalid tag name')
+          if (t.isJSXNamespacedName(name)) throw compilerError(path, 'BINGO_TAG')
           const native = t.isJSXIdentifier(name) && /^[a-z]/.test(name.name)
           const props: (t.ObjectMethod | t.ObjectProperty)[] = []
-          for (const attr of opening?.attributes ?? []) {
-            if (t.isJSXSpreadAttribute(attr))
-              throw path.buildCodeFrameError(
-                'Bingo: use explicit JSX attributes instead of spreads',
-              )
+          const attributes = path.isJSXElement() ? path.get('openingElement').get('attributes') : []
+          for (const attrPath of attributes) {
+            const attr = attrPath.node
+            if (t.isJSXSpreadAttribute(attr)) throw compilerError(attrPath, 'BINGO_SPREAD')
             const key = jsxName(attr.name)
             const expr = t.isJSXExpressionContainer(attr.value)
               ? attr.value.expression
               : (attr.value ?? t.booleanLiteral(true))
-            if (!t.isExpression(expr))
-              throw path.buildCodeFrameError('Bingo: missing attribute expression')
+            if (!t.isExpression(expr)) throw compilerError(attrPath, 'BINGO_ATTRIBUTE')
             if (!native) {
               // Static literals and stable function parameters do not need a getter per instance.
               // Leave live bindings, mutable variables and late-initialized declarations lazy.
@@ -357,23 +456,19 @@ function plugin(runtime: string): PluginObj {
               /^on/i.test(key) &&
               (!/^on[A-Z]/.test(key) || !t.isJSXExpressionContainer(attr.value))
             ) {
-              throw path.buildCodeFrameError(
-                'Bingo: pass a function using onClick={handler} or another camelCase event',
-              )
+              throw compilerError(attrPath, 'BINGO_EVENT')
             }
             if (key === 'ref' && !t.isJSXExpressionContainer(attr.value)) {
-              throw path.buildCodeFrameError('Bingo: ref expects a callback')
+              throw compilerError(attrPath, 'BINGO_REF')
             }
             let value: t.Expression
             if (key.startsWith('bind:')) {
               if (!['bind:value', 'bind:checked'].includes(key) || !t.isMemberExpression(expr)) {
-                throw path.buildCodeFrameError(
-                  'Bingo: bind:value / bind:checked requires a component let or a writable signal.value',
-                )
+                throw compilerError(attrPath, 'BINGO_BINDING')
               }
               const binding = t.isIdentifier(expr.object) && path.scope.getBinding(expr.object.name)
               if (binding && tracked.get(binding.identifier) === 'computed') {
-                throw path.buildCodeFrameError('Bingo: cannot bind to a derived value')
+                throw compilerError(attrPath, 'BINGO_DERIVED_BINDING')
               }
               if (
                 binding &&
@@ -407,7 +502,7 @@ function plugin(runtime: string): PluginObj {
               if (t.isJSXEmptyExpression(expr)) continue
               children.push((!name || native) && !built.has(expr) ? lazy(expr) : expr)
             } else {
-              throw path.buildCodeFrameError('Bingo: unsupported JSX child')
+              throw compilerError(path, 'BINGO_CHILD')
             }
           }
           let out: t.CallExpression
@@ -479,7 +574,10 @@ function plugin(runtime: string): PluginObj {
                 count += sub.count
                 base.push(sub.create)
                 for (const slot of sub.slots)
-                  slots.push({ path: [i, ...slot.path], args: slot.args })
+                  slots.push({
+                    path: [i > 0 && i === children.length - 1 ? 'last' : i, ...slot.path],
+                    args: slot.args,
+                  })
               } else if (t.isStringLiteral(child)) {
                 base.push(child)
                 count++
@@ -491,10 +589,17 @@ function plugin(runtime: string): PluginObj {
                 slots.push({ path: [], args })
               }
             }
+            const control = name.name === 'input'
+            const fixedProps = control ? props.slice(0, -1) : props
+            if (control)
+              slots.push({
+                path: [],
+                args: [t.objectExpression([props.at(-1)!]), t.arrayExpression([])],
+              })
             const shell: Shell = {
               create: t.callExpression(helper('element'), [
                 t.stringLiteral(name.name),
-                props.length ? t.objectExpression(props) : t.nullLiteral(),
+                fixedProps.length ? t.objectExpression(fixedProps) : t.nullLiteral(),
                 t.arrayExpression(base),
               ]),
               slots,
@@ -502,7 +607,7 @@ function plugin(runtime: string): PluginObj {
             }
             if (path.parentPath.isJSXElement() && candidates.has(path.parentPath.node))
               shells.set(out, shell)
-            else if (count > 1 || props.length > 0) out = hoist(shell)
+            else if (!control && (count > 1 || props.length > 0)) out = hoist(shell)
           }
           built.add(out)
           t.inherits(out, node)
@@ -514,15 +619,26 @@ function plugin(runtime: string): PluginObj {
         }
         program.traverse({ JSXElement: { exit: lower }, JSXFragment: { exit: lower } })
         projected?.finish()
+        if (hot && !server && !dynamicScope)
+          hotEntry(program, runtime, tracked, helpers, hotRuntime)
         if (hoisted.length) program.unshiftContainer('body', hoisted)
-        if (helpers.size)
-          program.unshiftContainer(
-            'body',
-            t.importDeclaration(
-              [...helpers].map(([key, id]) => t.importSpecifier(id, t.identifier(key))),
-              t.stringLiteral(runtime),
-            ),
-          )
+        const imports = new Map<string, t.ImportSpecifier[]>()
+        for (const [key, id] of helpers) {
+          const source =
+            key === 'deepSignal' || key === 'reactive'
+              ? debugStore
+                ? '@bingo/store/debug'
+                : store
+              : trace && (key === 'signal' || key === 'computed')
+                ? '@bingo/core/debug'
+                : runtime
+          const specifiers = imports.get(source) ?? []
+          specifiers.push(t.importSpecifier(id, t.identifier(key)))
+          imports.set(source, specifiers)
+        }
+        for (const [source, specifiers] of imports) {
+          program.unshiftContainer('body', t.importDeclaration(specifiers, t.stringLiteral(source)))
+        }
       },
     },
   }
@@ -531,15 +647,19 @@ function plugin(runtime: string): PluginObj {
 /** Transforms JSX and reactive bindings. Any remaining TS syntax is handled by Vite. */
 export function compile(source: string, options: CompileOptions = {}) {
   const filename = options.filename ?? 'Component.tsx'
-  const result = transformSync(source, {
-    filename,
-    sourceFileName: filename,
-    sourceMaps: true,
-    configFile: false,
-    babelrc: false,
-    parserOpts: { plugins: ['jsx', 'typescript'] },
-    plugins: [plugin(options.runtime ?? '@bingo/core')],
-  })
-  if (result?.code == null) throw new Error('Bingo: failed to compile ' + filename)
-  return { code: result.code, map: result.map ?? null }
+  try {
+    const result = transformSync(source, {
+      filename,
+      sourceFileName: filename,
+      sourceMaps: true,
+      configFile: false,
+      babelrc: false,
+      parserOpts: { plugins: ['jsx', 'typescript'] },
+      plugins: [plugin(options)],
+    })
+    if (result?.code == null) throw new Error('Bingo: failed to compile ' + filename)
+    return { code: result.code, map: result.map ?? null }
+  } catch (error) {
+    throw withDiagnostic(error, filename)
+  }
 }

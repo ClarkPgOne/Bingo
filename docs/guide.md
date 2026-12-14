@@ -15,14 +15,16 @@ export function Greeting() {
     document.title = greeting
   })
 
-  const id = setTimeout(() => { name = 'World' }, 3000)
+  const id = setTimeout(() => {
+    name = 'World'
+  }, 3000)
   onCleanup(() => clearTimeout(id))
 
   return (
     <section>
       <input bind:value={name} />
       <p>Hello, {greeting}!</p>
-      {name && <button onClick={() => name = ''}>Clear</button>}
+      {name && <button onClick={() => (name = '')}>Clear</button>}
     </section>
   )
 }
@@ -35,6 +37,8 @@ export function Greeting() {
 - Use `onClick={handler}` and similar props for native events. Bingo inserts text through `Text` nodes by default. Your application must validate the sources of URL attributes.
 - Use `bind:value` on text inputs and single-select dropdowns. If the initial value is numeric, Bingo converts input with `Number`, which turns an empty string into 0. Use `bind:checked` for checkboxes.
 
+For a component that edits plain arrays in place, try [automatic mode](automatic.md). The directive also enables inferred calculations and keyed array maps. Check [compiler diagnostics](diagnostics.md) for error codes and hints.
+
 ## 2. Components, props and lists
 
 ```tsx
@@ -45,14 +49,19 @@ function Label(props: { title: string }) {
 }
 
 export function List() {
-  let rows = [{ id: 1, title: 'A' }, { id: 2, title: 'B' }]
+  let rows = [
+    { id: 1, title: 'A' },
+    { id: 2, title: 'B' },
+  ]
   return (
     <section>
-      <button onClick={() => rows = [...rows].reverse()}>Reverse</button>
+      <button onClick={() => (rows = [...rows].reverse())}>Reverse</button>
       <ul>
-        <For each={rows} by={row => row.id}>
+        <For each={rows} by={(row) => row.id}>
           {(row, index) => (
-            <li>{index() + 1}. <Label title={row().title} /></li>
+            <li>
+              {index() + 1}. <Label title={row().title} />
+            </li>
           )}
         </For>
       </ul>
@@ -89,7 +98,7 @@ The effect first prints 2. The two synchronous writes are batched and it then pr
 
 ## 4. Shared state, routing and lazy loading
 
-The standalone starter includes core, the store and the Vite plugin. This example also uses the router package from this repository.
+The standalone starter includes the runtime, store, router and Vite plugin. The [store admin example](../examples/playground/src/admin/Admin.tsx) combines the three runtime packages. Try the inventory filter at `#/admin/inventory?stock=low`.
 
 ```tsx
 import { lazy, mount } from '@bingo/core'
@@ -105,7 +114,11 @@ const About = lazy(() => import('./About'), {
 function App() {
   const router = createRouter({
     '/': () => <h1>{profile.state.name}</h1>,
-    '/users/:id': props => <p>{props.params.id} / {props.query.get('lang')}</p>,
+    '/users/:id': (props) => (
+      <p>
+        {props.params.id} / {props.query.get('lang')}
+      </p>
+    ),
     '/about': About,
     '*': () => <p>Page not found</p>,
   })
@@ -124,3 +137,68 @@ const unmount = mount(App, '#app')
 ```
 
 The initial object defines the store fields. `patch` notifies subscribers only for changed fields, and `reset` restores the initial values. Create the router inside a component or root scope so unmounting removes its listeners. Static routes take precedence over parameterized routes. Lazy modules should export a component as the default. Instances share the load request, and a result that arrives after unmounting cannot update the page.
+
+## 5. Hot updates
+
+The standalone starter uses `bingo({ hot: true })` in `vite.config.ts`. Click its counter and change the heading in `src/main.tsx`. Vite disposes the old root and mounts the new code with the saved counter value. Change the initial count to give that field a fresh start. The compiler omits this code from production builds, server transforms and the compiled-source viewer.
+
+Use one entry ending in `mount(App, '#app')` with an imported `mount` and a literal selector. The root can be a local capitalized function with a block body or a relative import. Only the mount call can reference it. Keep the other top-level statements to imports, type declarations and functions. Exports in the entry, multiple roots and top-level side effects fall back to Vite's normal update behavior.
+
+The plugin follows directly rendered components across `.tsx` and `.jsx` files. Use a named or default export with a capitalized function name or variable binding. Keep these modules to imports, types and function declarations or function-valued constants. Editing a child propagates through its importers to the mounting entry. For example, typing into the field below and then editing its label preserves the field's value and selection.
+
+```tsx
+// src/main.tsx
+import { mount } from '@bingo/core'
+import App from './App'
+mount(App, '#app')
+```
+
+```tsx
+// src/App.tsx
+import { Editor } from './Editor'
+export default function App() {
+  return (
+    <main>
+      <Editor />
+    </main>
+  )
+}
+```
+
+```tsx
+// src/Editor.tsx
+export function Editor() {
+  let title = ''
+  return (
+    <label>
+      Title <input bind:value={title} />
+    </label>
+  )
+}
+```
+
+The compiler saves `let` fields initialized with string, number or boolean literals. Identity follows the selector, component chain, import path, export and field name. Renaming an import alias or adding an HTML wrapper keeps the same identity. Changing a default, its type or the source module resets the field. Objects, arrays and function results start fresh.
+
+A single directly rendered component can omit its key. For multiple instances of the same local or imported component, give every instance a unique string or numeric literal key. Declare `key` in the component's props when using TypeScript. Bingo passes it through to the component.
+
+```tsx
+function Draft(props: { key: string }) {
+  let text = ''
+  return <input aria-label={props.key} bind:value={text} />
+}
+
+function Editors() {
+  return (
+    <section>
+      <Draft key="title" />
+      <Draft key="subtitle" />
+    </section>
+  )
+}
+```
+
+Reordering the two fields during an edit preserves each draft. Removing one and restoring it in a later edit starts a fresh draft. A number such as `key={1}` and a string such as `key="1"` identify separate instances.
+
+Keep all calls to a repeated component in the same direct return tree, including HTML children and fragments. Missing, duplicate, dynamic or ambiguous keys disable restoration for the whole group. Recursive calls, ambiguous aliases, conditional branches, list callbacks, slots, namespace imports and package imports skip the handoff. The compiler never matches state by DOM position or array index.
+
+A unique directly bound control can restore focus and text selection, including selection direction. The field, tag, input type, ID and name must be compatible. Ambiguous bindings and controls that have lost their identity skip focus restoration. Vite stores the snapshot in memory. Register external resources with `onCleanup` during setup. A full page refresh starts over.

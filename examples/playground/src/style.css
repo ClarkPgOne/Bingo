@@ -1023,3 +1023,144 @@ h1 {
     padding-inline: 9px;
   }
 }
+
+.cart-demo {
+  align-self: safe center;
+  width: min(100%, 394px);
+  background: var(--panel);
+  border-radius: 15px;
+  border: 1px solid var(--line);
+  box-shadow: var(--shadow);
+  padding: 16px 18px;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+.cart-actions,
+.cart-line,
+.cart-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.cart-actions strong {
+  margin-right: auto;
+  font-size: 16px;
+}
+.cart-demo button {
+  color: var(--violet);
+  font-size: 13px;
+  font-weight: 600;
+  border-radius: 7px;
+  padding: 5px 8px;
+}
+.cart-actions button:last-child,
+.cart-demo button:not(:disabled):hover {
+  background: var(--tint);
+}
+.cart-lines {
+  border-block: 1px solid var(--line);
+  padding-block: 7px;
+  margin-block: 12px;
+}
+.cart-line {
+  padding-block: 5px;
+}
+.cart-line span {
+  flex: 1;
+}
+.cart-demo small,
+.cart-lines p {
+  color: var(--muted);
+  font-size: 12px;
+}
+.cart-line small {
+  margin-left: 3px;
+}
+.cart-line input {
+  width: 56px;
+  padding: 3px 5px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--bg);
+}
+.cart-line strong {
+  min-width: 42px;
+  text-align: right;
+}
+.cart-line button {
+  font-size: 19px;
+  color: var(--muted);
+  line-height: 1;
+}
+.cart-summary strong {
+  color: var(--violet);
+  font-size: 16px;
+}
+@media (min-width: 851px) and (max-width: 1150px) {
+  .intro:has(.tabs[aria-label='Choose an example']) {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 14px;
+  }
+}
+@media (max-width: 640px) {
+  .tabs[aria-label='Choose an example'] button svg {
+    display: none;
+  }
+  .tabs[aria-label='Choose an example'] button {
+    padding-inline: 4px;
+  }
+}
+@media (max-width: 470px) {
+  .navbar nav {
+    gap: 10px;
+  }
+  .navbar nav a {
+    font-size: 12px;
+  }
+  .brand span,
+  .brand img {
+    display: none;
+  }
+  .cart-demo {
+    padding: 10px;
+    font-size: 13px;
+  }
+  .cart-actions strong,
+  .cart-summary strong {
+    font-size: 14px;
+  }
+  .cart-demo small {
+    font-size: 11px;
+  }
+}
+@media (max-width: 380px) {
+  .navbar nav {
+    gap: 7px;
+  }
+  .navbar nav a {
+    font-size: 11px;
+  }
+  .tabs[aria-label='Choose an example'] {
+    display: grid;
+    grid-template-columns: 1fr 1.45fr 1fr 0.65fr;
+  }
+  .tabs[aria-label='Choose an example'] button {
+    font-size: 11px;
+    padding-inline: 1px;
+  }
+  .cart-line input {
+    width: 43px;
+  }
+  .cart-line strong {
+    min-width: 32px;
+  }
+  .cart-actions button {
+    padding-inline: 4px;
+  }
+  .cart-line small {
+    display: block;
+    margin-left: 0;
+  }
+}

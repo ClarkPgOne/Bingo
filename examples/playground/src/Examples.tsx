@@ -1,3 +1,5 @@
+import { connectDevtools } from '@bingo/core/devtools'
+import { trace, type TraceEvent } from '@bingo/core/debug'
 import { derived, onCleanup, type Component } from '@bingo/core'
 import { Copy, Icon, Source, type IconName } from './ui'
 import Counter from './demos/Counter'
@@ -9,6 +11,10 @@ import todos from './demos/Todos.tsx?raw'
 import compiledCounter from './demos/Counter.tsx?compiled'
 import compiledBinding from './demos/Binding.tsx?compiled'
 import compiledTodos from './demos/Todos.tsx?compiled'
+
+import Cart from './demos/Cart'
+import cart from './demos/Cart.tsx?raw'
+import compiledCart from './demos/Cart.tsx?compiled'
 
 type Demo = {
   name: string
@@ -43,6 +49,7 @@ const demos: Demo[] = [
     source: todos,
     compiled: compiledTodos,
   },
+  { name: 'Cart', title: 'Cart', icon: 'cart', view: Cart, source: cart, compiled: compiledCart },
 ]
 
 function changes(records: MutationRecord[]) {
@@ -73,16 +80,40 @@ function Session(p: { demo: Demo }) {
   let seq = 0
   let logs = [{ id: 0, label: 'Mount', detail: p.demo.name + '.tsx' }]
   const DemoView = p.demo.view
-  const canvas = (
+  const debug = import.meta.env.DEV && (p.demo.name === 'Counter' || p.demo.name === 'Cart')
+  const record =
+    import.meta.env.DEV && debug ? connectDevtools(p.demo.name, { values: true }) : undefined
+  function log(label: string, detail: string) {
+    seq++
+    logs = [{ id: seq, label, detail }, ...logs.slice(0, 29)]
+  }
+  function onValue(event: TraceEvent) {
+    record?.(event)
+    const names = event.inputs.slice(0, 3).join(', ')
+    const more = event.inputs.length > 3 ? ' +' + (event.inputs.length - 3) : ''
+    const from = names ? names + more + ' → ' : ''
+    log(
+      event.kind === 'state' ? 'State' : 'Derived',
+      from + event.name + '  ' + event.before + ' → ' + event.after,
+    )
+  }
+  const render = () => (
     <div class="canvas">
       <DemoView />
     </div>
   )
+  const canvas = import.meta.env.DEV && debug ? trace(render, onValue) : render()
   const observer = new MutationObserver((records) => {
     const detail = changes(records)
     if (!detail) return
-    seq++
-    logs = [{ id: seq, label: 'Update', detail }, ...logs.slice(0, 29)]
+    record?.({
+      kind: 'dom',
+      name: 'DOM × ' + records.length,
+      before: '',
+      after: detail,
+      inputs: [],
+    })
+    log(debug ? 'DOM × ' + records.length : 'Update', detail)
   })
   observer.observe(canvas, {
     subtree: true,
@@ -97,7 +128,7 @@ function Session(p: { demo: Demo }) {
       {canvas}
       <div class="log-heading">
         <h3>
-          <Icon name="pulse" /> DOM updates
+          <Icon name="pulse" /> {debug ? 'Update trace' : 'DOM updates'}
         </h3>
         <button class="light-button" disabled={!logs.length} onClick={() => (logs = [])}>
           <Icon name="trash" size={15} />
@@ -193,8 +224,9 @@ export function Examples() {
           <Icon name="folder" size={16} />
           examples/playground/src/demos/{demo.name}.tsx
         </span>
-        <a href="#/guide">
-          How reactivity works <Icon name="right" size={15} />
+        <a href={demo.name === 'Binding' ? '/grid.html' : '#/guide'}>
+          {demo.name === 'Binding' ? 'Try 1,000 fields' : 'How reactivity works'}{' '}
+          <Icon name="right" size={15} />
         </a>
       </div>
     </main>

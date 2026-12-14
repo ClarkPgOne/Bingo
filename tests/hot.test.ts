@@ -1,0 +1,248 @@
+import { expect, it } from 'vitest'
+import { compile } from '@bingo/compiler'
+import bingo from '@bingo/vite-plugin'
+
+const entry = `
+import {mount as start} from '@bingo/core'
+function Child() { let count = 1; return <b>{count}</b> }
+function App() {
+  let count = 1, name = '', enabled = false
+  let values = [], fromCall = read()
+  const double = count * 2
+  return <main>{name} {enabled} {double}<Child /></main>
+}
+start(App, '#app')`
+
+it('keeps primitive literals scoped to the root and direct singleton children', () => {
+  const hot = compile(entry, { hot: true, automatic: true }).code
+  expect(hot).toContain('import.meta.hot.accept()')
+  expect(hot).toContain('import.meta.hot.dispose')
+  expect(hot.match(/= _bg_restore\(/g)).toHaveLength(4)
+  expect(hot).toContain('_bg_deepSignal([])')
+  expect(hot).toContain('_bg_computed')
+  expect(hot).toContain('_bg_signal(read())')
+  expect(compile(entry).code).not.toContain('import.meta.hot')
+  expect(
+    compile(entry.replace('function App()', 'const App = () =>'), { hot: true }).code,
+  ).toContain('import.meta.hot')
+})
+it('follows direct fragments, local function and arrow components by binding identity', () => {
+  const source = entry
+    .replace(
+      'function App() {',
+      `const Panel = () => <><section><Child /></section></>
+function App() {
+  const Editor = () => {
+    let name = ''
+    return <input bind:value={name} />
+  }`,
+    )
+    .replace('{double}<Child />', '{double}<Panel/><Editor />')
+  const code = compile(source, { hot: true }).code
+  expect(code.match(/= _bg_restore\(/g)).toHaveLength(5)
+  expect(code).toContain('return _bg_control(')
+  expect(code).toContain('selectionDirection')
+  expect(code).toContain('setSelectionRange')
+  expect(compile(source).code).not.toContain('_bg_control')
+  const collision = compile(
+    source.replace('function Child()', 'function _bg_component(){} function Child()'),
+    { hot: true },
+  ).code
+  expect(collision.match(/= _bg_restore\(/g)).toHaveLength(5)
+})
+
+it('never indexes state by list position, conditional branch or ambiguous invocation order', () => {
+  for (const child of [
+    '<Child /><Child />',
+    '<Child key={name} />',
+    '{enabled && <Child />}',
+    '{enabled ? <Child /> : <b/>}',
+    '{values.map(() => <Child/>)}',
+    '<Card><Child/></Card>',
+    '<button onClick={() => Child()}>Create</button>',
+    '{Child()}',
+    '<Child />{Child()}',
+    '<Child />{[Child].length}',
+    '<For each={values} by={v => v}>{() => <Child/>}</For>',
+  ]) {
+    const source = "import { For } from '@bingo/core';" + entry.replace('<Child />', child)
+    expect(compile(source, { hot: true }).code.match(/= _bg_restore\(/g), child).toHaveLength(3)
+  }
+  for (const source of [
+    entry.replace('return <main>', 'if (enabled) return null; return <main>'),
+    entry.replace('return <b>', 'if (count === 0) return <Child/>; return <b>'),
+    entry
+      .replace('function Child()', 'const Child = function Self()')
+      .replace('return <b>', 'if (count === 0) return Self(); return <b>'),
+  ]) {
+    expect(compile(source, { hot: true }).code.match(/= _bg_restore\(/g), source).toHaveLength(3)
+  }
+})
+
+it('leaves library exports, custom mounts, side effects and ambiguous instances alone', () => {
+  for (const source of [
+    entry.replace('@bingo/core', 'somewhere-else'),
+    entry.replace('function App', 'export function App'),
+    entry.replace('function App', 'log(); function App'),
+    entry.replace('function App', 'eval("App"); function App'),
+    entry.replace("start(App, '#app')", 'start(App, selector)'),
+    entry.replace('function App', 'function Other(){return <App/>} function App'),
+    entry + "\nstart(App,'#another')",
+    entry + '\nexport { App }',
+  ])
+    expect(compile(source, { hot: true }).code, source).not.toContain('import.meta.hot')
+})
+
+it('limits Vite injection to client dev mode and skips source inspection', () => {
+  const plugin = bingo({ hot: true })
+  const configure = plugin.configResolved as (config: object) => void
+  const transform = plugin.transform as (
+    source: string,
+    id: string,
+    context?: { ssr?: boolean },
+  ) => { code: string }
+  for (const config of [
+    { command: 'build', server: {} },
+    { command: 'serve', server: { hmr: false } },
+    { command: 'serve', mode: 'test', server: {} },
+    { command: 'serve', isProduction: true, server: {} },
+  ]) {
+    configure(config)
+    expect(transform(entry, '/main.tsx').code).not.toContain('import.meta.hot')
+  }
+  configure({ command: 'serve', server: {} })
+  expect(transform(entry, '/main.tsx').code).toContain('import.meta.hot')
+  expect(transform(entry, '/main.tsx?compiled').code).not.toContain('import.meta.hot')
+  expect(transform(entry, '/main.tsx', { ssr: true }).code).not.toContain('import.meta.hot')
+})
+
+function devTransform() {
+  const plugin = bingo({ hot: true })
+  const configure = plugin.configResolved as (config: object) => void
+  configure({ command: 'serve', server: {} })
+  const transform = plugin.transform as (
+    source: string,
+    id: string,
+    context?: { ssr?: boolean },
+  ) => { code: string }
+  return (source: string, id = '/App.tsx', ssr = false) => transform(source, id, { ssr }).code
+}
+
+it('routes an imported root and direct children through the entry without accepting stale exports', () => {
+  const dev = devTransform()
+  const main = dev(
+    "import {mount} from '@bingo/core'; import App from './App'; mount(App,'#app')",
+    '/main.tsx',
+  )
+  expect(main).toContain('import.meta.hot.accept()')
+  expect(main).toContain('.enter(')
+  expect(main).toContain('virtual:bingo/hot')
+  const app = dev(
+    "import {Editor as Field} from '../ui/Editor'; export default function App(){return <main><Field /></main>}",
+  )
+  expect(app).toContain('.claim(App, import.meta.url)')
+  expect(app).toContain('.enter(')
+  expect(app).not.toContain('import.meta.hot')
+  const child = "export const Editor = () => { let text = ''; return <input bind:value={text}/> }"
+  const output = dev(child, '/ui/Editor.jsx')
+  expect(output).toContain('.claim(Editor, import.meta.url)')
+  expect(output).toContain('.restore(')
+  expect(output).toContain('.control(')
+  expect(output).not.toContain('import.meta.hot')
+  const closed = dev(`export function Panel() {
+    let text = ''
+    function Editor() { return <input bind:value={text}/> }
+    return <Editor/>
+  }`)
+  expect(closed).toContain('_bg_context.restore')
+  expect(closed).toContain('_bg_context.control')
+  expect(closed).not.toContain('_bg_context2.control')
+  expect(dev(child, '/ui/Editor.jsx?compiled')).not.toContain('virtual:bingo/hot')
+  expect(dev(child, '/ui/Editor.jsx', true)).not.toContain('virtual:bingo/hot')
+  expect(compile(child).code).not.toContain('virtual:bingo/hot')
+})
+
+it('skips cross-module handoff for ambiguous, conditional, dynamic or shadowed components', () => {
+  const dev = devTransform()
+  const page = (body: string, imports = "import Child from './Child'") =>
+    dev(
+      imports +
+        "; import {mount} from '@bingo/core'; function App(){return <div>" +
+        body +
+        "</div>} mount(App,'#app')",
+    )
+  expect(page('<Child/>')).toContain('.enter(')
+  for (const expr of [
+    '<Child/><Child/>',
+    '{enabled && <Child/>}',
+    '{rows.map(() => <Child/>)}',
+    '<Child key={value}/>',
+    '<Child key="a"/><Child/>',
+    '<Child key="a"/><Child key={"a"}/>',
+    '<Child key="a"/>{enabled && <Child key="b"/>}',
+    '<Child key="a"/>{rows.map(() => <Child key="b"/>)}',
+    '<Child/>{Child()}',
+  ]) {
+    expect(page(expr), expr).not.toContain('.enter(')
+  }
+  expect(
+    page(
+      '<Child/><Alias/>',
+      "import Child from './Child'; import {default as Alias} from './Child'",
+    ),
+  ).not.toContain('.enter(')
+  expect(page('<Child/>', "import Child from 'external-package'")).not.toContain('.enter(')
+  for (const source of [
+    'export function Child(Child) { let count = 0; return <div>{count}</div> }',
+    'export function Child() { let count = 0; return count ? <Child/> : null }',
+    'run(); export function Child(){ let count = 0; return <div/> }',
+    'export function Child(){ let count = 0; return <div/> } export const factory = () => Child()',
+  ])
+    expect(dev(source), source).not.toContain('virtual:bingo/hot')
+})
+
+it('keeps explicit string and number keys separate through local and imported component calls', () => {
+  const rows = '<Child key="1"></Child><aside><Child key={1}/></aside>'
+  const source = entry.replace('<Child />', rows)
+  const code = compile(source, { hot: true }).code
+  expect(code.match(/_bg_keyed\("/g)).toHaveLength(2)
+  expect(code).toContain('_bg_context.restore')
+  expect(code).toContain('"key": "1"')
+  expect(code).toContain('"key": 1')
+  expect(code).not.toContain('virtual:bingo')
+  expect(compile(source).code).not.toContain('_bg_keyed')
+  const dev = devTransform()
+  const page = (content: string) =>
+    dev("import Child from './Child'; export function Page(){return <main>" + content + '</main>}')
+  expect(page(rows).match(/\.enter\(/g)).toHaveLength(2)
+  expect(page('<Child key="1"/>')).toContain('.enter(')
+  expect(page('<Child key="a"/><Child key="a"/>')).not.toContain('.enter(')
+  const inner = source
+    .replace(
+      'function Child()',
+      'function Leaf() {let name = "";return <input bind:value={name}/>} function Child()',
+    )
+    .replace('<b>{count}</b>', '<b>{count}<Leaf/></b>')
+  const nested = compile(inner, { hot: true }).code
+  expect(nested.match(/\.restore\(/g)?.length).toBeGreaterThanOrEqual(2)
+  expect(nested).toContain('_bg_context2.control(')
+})
+
+it('skips all local instances of a binding when even one call is ambiguous', () => {
+  for (const rows of [
+    '<Child key="x"/><Child key="x"/>',
+    '<Child key={1}/><Child key={1.0}/>',
+    '<Child key="x"/><Child/>',
+    '<Child key="x"/><Child key={name}/>',
+    '<Child key="x" key="y"/>',
+    '<Child key="x"/>{enabled && <Child key="y"/>}',
+    '<Child key="x"/>{values.map(item => <Child key={item.id}/>)}',
+    '{values.map(() => <Child key="only"/>)}',
+    '<Child key="x"/>{Child()}',
+    '<Child key="x"/><Card><Child key="y"/></Card>',
+  ]) {
+    const code = compile(entry.replace('<Child />', rows), { hot: true }).code
+    expect(code, rows).not.toContain('_bg_keyed')
+    expect(code.match(/= _bg_restore\(/g), rows).toHaveLength(3)
+  }
+})

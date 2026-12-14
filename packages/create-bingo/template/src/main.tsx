@@ -1,9 +1,11 @@
-import { mount, derived } from '@bingo/core'
+import { mount } from '@bingo/core'
 import './style.css'
 
 function App() {
+  'use bingo'
+
   let count = 0
-  const double = derived(() => count * 2)
+  const double = count * 2
   return (
     <main>
       <p>Bingo</p>

@@ -13,6 +13,8 @@
   "include": [
     "examples/**/*.ts",
     "examples/**/*.tsx",
+    "tools/devtools/**/*.ts",
+    "tools/devtools/**/*.tsx",
     "tests/**/*.ts",
     "tests/**/*.tsx",
     "vitest.config.ts"
