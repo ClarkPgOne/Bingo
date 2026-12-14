@@ -1,0 +1,29 @@
+{
+  "files": [],
+  "references": [
+    {
+      "path": "./packages/scheduler"
+    },
+    {
+      "path": "./packages/reactivity"
+    },
+    {
+      "path": "./packages/runtime-dom"
+    },
+    {
+      "path": "./packages/core"
+    },
+    {
+      "path": "./packages/compiler"
+    },
+    {
+      "path": "./packages/vite-plugin"
+    },
+    {
+      "path": "./packages/router"
+    },
+    {
+      "path": "./packages/store"
+    }
+  ]
+}

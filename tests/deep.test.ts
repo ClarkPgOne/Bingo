@@ -1,0 +1,346 @@
+import { computed, createRoot, effect, nextTick, signal, untrack } from '@bingo/core'
+import { createStore, mutable, reactive } from '@bingo/store'
+import { describe, it, expect, vi } from 'vitest'
+
+describe('lazy deep reactive state', () => {
+  it('adds no metadata to sealed data and preserves read-only property invariants', async () => {
+    const leaf = Object.seal({ count: 1 })
+    const source = { leaf }
+    const originalKeys = Reflect.ownKeys(source)
+    const state = reactive(source)
+    const read = vi.fn(() => state.leaf.count)
+    const stop = effect(read)
+    expect(reactive(state.leaf)).toBe(state.leaf)
+    expect(Reflect.ownKeys(source)).toEqual(originalKeys)
+    expect(Reflect.ownKeys(state)).toEqual(originalKeys)
+    expect(Reflect.ownKeys(leaf)).toEqual(['count'])
+    state.leaf.count = 2
+    await nextTick()
+    expect(read).toHaveLastReturnedWith(2)
+    Object.freeze(source)
+    expect(state.leaf).toBe(leaf)
+    expect(Reflect.set(state, 'leaf', { count: 3 })).toBe(false)
+    stop()
+  })
+  it('does not confuse a derived receiver with the proxy when reading or assigning', async () => {
+    const parent = reactive({ count: 1 })
+    const child = Object.create(parent)
+    const raw = { ref: { count: 0 } }
+    const state = reactive(raw)
+    const read = vi.fn(() => parent.count)
+    const stop = effect(read)
+    expect(reactive(child)).toBe(child)
+    state.ref = child
+    expect(raw.ref).toBe(child)
+    expect(Reflect.set(parent, 'count', 2, child)).toBe(true)
+    await nextTick()
+    expect(child.count).toBe(2)
+    expect(parent.count).toBe(1)
+    expect(read).toHaveBeenCalledOnce()
+    state.ref = parent
+    expect(raw.ref).not.toBe(parent)
+    expect(state.ref).toBe(parent)
+    stop()
+  })
+  it('avoids speculative reads when wrapping, assigning or checking existing proxies', () => {
+    const get = vi.fn((target: { count: number }, key: PropertyKey, receiver: object) =>
+      Reflect.get(target, key, receiver),
+    )
+    const source = new Proxy({ count: 1 }, { get })
+    const nested = reactive(source)
+    const state = reactive({ child: { count: 2 } })
+    state.child = nested
+    expect(reactive(nested)).toBe(nested)
+    expect(state.child).toBe(nested)
+    expect(get).not.toHaveBeenCalled()
+    expect(state.child.count).toBe(1)
+    expect(get).toHaveBeenCalledOnce()
+  })
+  it('reuses aliases, cycles and previously wrapped input and leaves native receivers intact', () => {
+    interface Node {
+      n: number
+      self?: Node
+    }
+    const node: Node = { n: 1 }
+    node.self = node
+    class Box {
+      #n = 4
+      read() {
+        return this.#n
+      }
+    }
+    const raw = {
+      node,
+      alias: node,
+      list: [node],
+      date: new Date(123),
+      box: new Box(),
+      map: new Map([['a', 1]]),
+    }
+    const state = reactive(raw)
+    expect(state).not.toBe(raw)
+    expect(reactive(raw)).toBe(state)
+    expect(reactive(state)).toBe(state)
+    expect(state.node).toBe(state.node.self)
+    expect(state.node).toBe(state.alias)
+    expect(state.node).toBe(state.list[0])
+    expect(state.date.getTime()).toBe(123)
+    expect(state.box.read()).toBe(4)
+    expect(state.map.get('a')).toBe(1)
+    state.alias = state.node
+    expect(raw.alias).toBe(node)
+    const sealed = Object.freeze({ node })
+    expect(reactive(sealed).node).toBe(node)
+    expect(Reflect.set(reactive(sealed), 'node', {})).toBe(false)
+  })
+  it('defers traversal of deep branches and works with null-prototype objects and symbols', async () => {
+    const getter = vi.fn(() => ({ deep: 1 }))
+    const key = Symbol('code')
+    const object = Object.assign(Object.create(null), { [key]: 2 })
+    const state = reactive({
+      object,
+      get unused() {
+        return getter()
+      },
+    })
+    const report = vi.fn(() => state.object[key])
+    const stop = effect(report)
+    state.object[key]++
+    await nextTick()
+    expect(report).toHaveLastReturnedWith(3)
+    expect(getter).not.toHaveBeenCalled()
+    stop()
+  })
+  it('tracks only the read path and detaches old subtrees when a parent is replaced', async () => {
+    const state = reactive({ profile: { location: { city: 'A', zip: '2' }, name: 'ada' } })
+    const old = state.profile.location
+    const read = vi.fn(() => state.profile.location.city)
+    const stop = effect(read)
+    state.profile.name = 'ben'
+    old.zip = '3'
+    state.profile.location = old
+    await nextTick()
+    expect(read).toHaveBeenCalledOnce()
+    old.city = 'B'
+    old.city = 'C'
+    await nextTick()
+    expect(read).toHaveLastReturnedWith('C')
+    state.profile.location = { city: 'D', zip: '2' }
+    await nextTick()
+    old.city = 'E'
+    await nextTick()
+    expect(read).toHaveBeenCalledTimes(3)
+    expect(read).toHaveLastReturnedWith('D')
+    stop()
+  })
+  it('tracks membership and enumeration separately from values, including undefined and NaN', async () => {
+    const state = reactive<{ n?: number; other?: number }>({})
+    const has = vi.fn(() => 'n' in state)
+    const shape = vi.fn(() => Object.keys(state).join())
+    const read = vi.fn(() => state.n)
+    const release = createRoot((stop) => {
+      effect(has)
+      effect(shape)
+      effect(read)
+      return stop
+    })
+    state.n = undefined
+    await nextTick()
+    expect(shape).toHaveLastReturnedWith('n')
+    expect(has).toHaveLastReturnedWith(true)
+    state.n = NaN
+    await nextTick()
+    state.n = NaN
+    await nextTick()
+    expect(read).toHaveBeenCalledTimes(3)
+    expect(shape).toHaveBeenCalledTimes(2)
+    expect(has).toHaveBeenCalledTimes(2)
+    delete state.n
+    await nextTick()
+    delete state.n
+    await nextTick()
+    expect(has).toHaveLastReturnedWith(false)
+    expect(shape).toHaveLastReturnedWith('')
+    expect(read).toHaveBeenCalledTimes(4)
+    release()
+  })
+  it('invalidates the observed child on truncation, replacement and descriptor changes', async () => {
+    const items = reactive([{ id: 1 }, { id: 2 }])
+    const slot = vi.fn(() => items[1]?.id)
+    const stop = effect(slot)
+    const old = items[1]
+    expect(items[1]).toBe(old)
+    items.length = 1
+    await nextTick()
+    expect(slot).toHaveLastReturnedWith(undefined)
+    items.push({ id: 3 })
+    await nextTick()
+    old.id = 5
+    await nextTick()
+    expect(slot).toHaveBeenCalledTimes(3)
+    expect(slot).toHaveLastReturnedWith(3)
+    const next = { id: 7 }
+    items[1] = next
+    await nextTick()
+    expect(items[1]).not.toBe(next)
+    Object.defineProperty(items, '1', { value: next, configurable: false, writable: false })
+    expect(items[1]).toBe(next)
+    stop()
+  })
+  it('preserves the receiver of accessors and does not evaluate a getter to perform a write', async () => {
+    const getter = vi.fn()
+    const obj = reactive({
+      x: 4,
+      get value() {
+        getter()
+        return this.x
+      },
+      set value(next: number) {
+        this.x = next
+      },
+    })
+    const read = vi.fn(() => obj.value)
+    const stop = effect(read)
+    obj.value = 8
+    expect(getter).toHaveBeenCalledOnce()
+    await nextTick()
+    expect(read).toHaveLastReturnedWith(8)
+    obj.x = 10
+    await nextTick()
+    expect(read).toHaveLastReturnedWith(10)
+    stop()
+  })
+  it('propagates array additions, truncation, holes and later writes after truncation', async () => {
+    const list = reactive([1, 2, 3])
+    const count = vi.fn(() => list.length)
+    const slot = vi.fn(() => list[2])
+    const has = vi.fn(() => 2 in list)
+    const keys = vi.fn(() => Object.keys(list).join())
+    const stop = createRoot((dispose) => {
+      effect(count)
+      effect(slot)
+      effect(has)
+      effect(keys)
+      return dispose
+    })
+    list[1] = 8
+    await nextTick()
+    expect(slot).toHaveBeenCalledOnce()
+    expect(count).toHaveBeenCalledOnce()
+    expect(keys).toHaveBeenCalledOnce()
+    list.length = 1
+    await nextTick()
+    expect(count).toHaveLastReturnedWith(1)
+    expect(slot).toHaveLastReturnedWith(undefined)
+    expect(has).toHaveLastReturnedWith(false)
+    expect(keys).toHaveLastReturnedWith('0')
+    list[2] = 33
+    await nextTick()
+    expect(has).toHaveLastReturnedWith(true)
+    expect(count).toHaveLastReturnedWith(3)
+    expect(slot).toHaveLastReturnedWith(33)
+    expect(keys).toHaveLastReturnedWith('0,2')
+    Reflect.deleteProperty(list, '2')
+    await nextTick()
+    expect(slot).toHaveLastReturnedWith(undefined)
+    expect(count).toHaveBeenCalledTimes(3)
+    stop()
+  })
+  it('supports splice, reverse, push and immediate computed reads inside one batch', async () => {
+    const state = reactive({ rows: [{ price: 2 }, { price: 3 }] })
+    const sum = computed(() => state.rows.reduce((acc, row) => acc + row.price, 0))
+    const observed = vi.fn(() => sum.value)
+    const stop = effect(observed)
+    state.rows.push({ price: 5 })
+    expect(sum.value).toBe(10)
+    state.rows.reverse()
+    state.rows.splice(1, 1, { price: 9 })
+    state.rows[1].price++
+    expect(sum.value).toBe(17)
+    await nextTick()
+    expect(observed).toHaveBeenCalledTimes(2)
+    stop()
+  })
+  it('does not subscribe a producer to the length read inside push', async () => {
+    const list = reactive<number[]>([])
+    const value = signal(1)
+    const stop = effect(() => list.push(value.value))
+    value.value = 2
+    await nextTick()
+    expect([...list]).toEqual([1, 2])
+    stop()
+  })
+  it('does not lose a dynamic subscription while many keys are removed and re-added', async () => {
+    const data = reactive<Record<string, number>>({})
+    const index = signal(0)
+    const track = vi.fn(() => data['k' + index.value] ?? 0)
+    const read = vi.fn(() => data.fixed)
+    const stop = createRoot((dispose) => {
+      effect(read)
+      effect(track)
+      return dispose
+    })
+    for (let i = 1; i <= 150; i++) {
+      delete data['k' + (i - 1)]
+      index.value = i
+      await nextTick()
+      data['k' + i] = i
+      await nextTick()
+      expect(track).toHaveLastReturnedWith(i)
+    }
+    data.fixed = 9
+    await nextTick()
+    expect(read).toHaveBeenCalledTimes(2)
+    expect(read).toHaveLastReturnedWith(9)
+    expect(track).toHaveBeenCalledTimes(301)
+    stop()
+    data.k150 = 999
+    await nextTick()
+    expect(track).toHaveBeenCalledTimes(301)
+  })
+  it('untracked reads remain snapshots, and flat stores keep their existing shallow semantics', async () => {
+    const raw = { user: { name: 'Bingo' } }
+    const flat = createStore(raw)
+    const deep = reactive(raw)
+    const shallow = vi.fn(() => flat.state.user.name)
+    const snapshot = vi.fn(() => untrack(() => deep.user.name))
+    const stop = createRoot((dispose) => {
+      effect(shallow)
+      effect(snapshot)
+      return dispose
+    })
+    deep.user.name = 'X'
+    await nextTick()
+    expect(shallow).toHaveBeenCalledOnce()
+    expect(snapshot).toHaveBeenCalledOnce()
+    stop()
+  })
+})
+
+it('batches record writes without path copies and publishes partially completed mutations', async () => {
+  const record = mutable({ data: { n: 1 }, other: 'x' })
+  const original = record.value.data
+  const listener = vi.fn(() => record.value.data.n)
+  const stop = effect(listener)
+  record.mutate((row) => row.data.n++)
+  record.mutate((row) => row.data.n++)
+  await nextTick()
+  expect(record.value.data).toBe(original)
+  expect(listener).toHaveBeenCalledTimes(2)
+  expect(listener).toHaveLastReturnedWith(3)
+  record.mutate((row) => (row.other = 'y'))
+  await nextTick()
+  expect(listener).toHaveBeenCalledTimes(3)
+  expect(() =>
+    record.mutate((row) => {
+      row.data.n = 7
+      throw Error('partial')
+    }),
+  ).toThrow('partial')
+  await nextTick()
+  expect(listener).toHaveLastReturnedWith(7)
+  stop()
+  record.mutate((row) => row.data.n++)
+  await nextTick()
+  expect(listener).toHaveBeenCalledTimes(4)
+})

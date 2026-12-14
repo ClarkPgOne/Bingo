@@ -1,0 +1,21 @@
+{
+  "name": "@bingo/compiler",
+  "version": "0.1.0-alpha.1",
+  "type": "module",
+  "private": true,
+  "sideEffects": false,
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "dependencies": {
+    "@babel/core": "7.29.7",
+    "@babel/types": "7.29.11",
+    "@types/babel__core": "7.20.5"
+  }
+}

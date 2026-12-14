@@ -1,0 +1,37 @@
+body {
+  margin: 0;
+  background: #f7f7fc;
+  color: #1d1e2b;
+  font:
+    16px system-ui,
+    sans-serif;
+  display: grid;
+  min-height: 100vh;
+  place-items: center;
+}
+main {
+  background: white;
+  border: 1px solid #e2e3ee;
+  padding: 3rem;
+  border-radius: 1.5rem;
+}
+p {
+  color: #7562dd;
+}
+button {
+  border: 0;
+  background: #6146e5;
+  color: white;
+  padding: 0.75rem 1.2rem;
+  border-radius: 0.65rem;
+  cursor: pointer;
+  font: inherit;
+}
+button.reset {
+  background: #efecff;
+  color: #6042d9;
+  margin-left: 0.75rem;
+}
+button:hover {
+  filter: brightness(0.95);
+}

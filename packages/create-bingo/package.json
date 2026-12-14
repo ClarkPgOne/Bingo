@@ -1,0 +1,15 @@
+{
+  "name": "create-bingo",
+  "version": "0.1.0-alpha.1",
+  "private": true,
+  "type": "module",
+  "bin": {
+    "create-bingo": "index.mjs"
+  },
+  "dependencies": {
+    "esbuild": "0.28.2",
+    "@bingo/core": "workspace:*",
+    "@bingo/store": "workspace:*",
+    "@bingo/vite-plugin": "workspace:*"
+  }
+}

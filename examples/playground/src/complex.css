@@ -1,0 +1,238 @@
+.complex-tabs {
+  display: flex;
+  gap: 32px;
+  padding: 0 22px;
+  border-bottom: 1px solid var(--line);
+}
+.complex-tabs button {
+  position: relative;
+  height: 54px;
+  font-size: 14px;
+  font-weight: 570;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.complex-tabs button:hover,
+.complex-tabs button[aria-pressed='true'] {
+  color: var(--violet);
+}
+.complex-tabs button[aria-pressed='true']::after {
+  position: absolute;
+  content: '';
+  inset: auto 0 -1px;
+  height: 3px;
+  border-radius: 3px 3px 0 0;
+  background: var(--violet);
+}
+.complex .report-tools p {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 14px;
+  color: var(--muted);
+}
+.complex .report-tools p svg {
+  color: var(--violet);
+}
+.complex .report-tools {
+  min-height: 70px;
+}
+.complex .gain-grid strong.unchanged {
+  color: var(--muted);
+}
+.complex .report th small:empty {
+  display: none;
+}
+.stability {
+  --other: #148f84;
+  margin-top: 20px;
+}
+[data-theme='dark'] .stability {
+  --other: #53ceba;
+}
+.stability .report-tools h3 small {
+  color: var(--muted);
+  font: 12px var(--mono);
+}
+.stability label,
+.stability-key,
+.stability-key span {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--muted);
+}
+.stability select {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--panel);
+  color: var(--text);
+}
+.stability-key {
+  gap: 24px;
+  margin: 0 22px 25px;
+}
+.stability-key span::before {
+  content: '';
+  width: 18px;
+  height: 3px;
+  border-radius: 3px;
+  background: var(--violet);
+}
+.stability-key span + span::before {
+  background: var(--other);
+}
+.stability-plot {
+  margin: 0 38px 35px 104px;
+  height: 176px;
+  position: relative;
+  font: 12px var(--mono);
+  color: var(--muted);
+}
+.stability-plot svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+.stability-guide,
+.stability-axis {
+  position: absolute;
+  width: 100%;
+}
+.stability-guide {
+  border-top: 1px solid var(--line);
+}
+.stability-guide span {
+  position: absolute;
+  right: calc(100% + 12px);
+  transform: translateY(-50%);
+}
+.stability-axis {
+  top: calc(100% + 10px);
+  display: flex;
+  justify-content: space-between;
+}
+.stability-axis span {
+  width: 0;
+  display: flex;
+  justify-content: center;
+}
+.stability-caption {
+  padding: 0 38px 15px 104px;
+  text-align: center;
+  font-size: 12px;
+  color: var(--muted);
+}
+.stability details {
+  border-top: 1px solid var(--line);
+}
+.stability summary {
+  cursor: pointer;
+  font-size: 13px;
+  color: var(--violet);
+  padding: 14px 22px;
+}
+.stability .report-scroll {
+  max-height: 320px;
+}
+.stability thead th {
+  position: sticky;
+  top: 0;
+  background: var(--bg);
+  z-index: 2;
+}
+@media (max-width: 960px) {
+  .complex .report-tools {
+    min-height: 0;
+  }
+}
+@media (max-width: 720px) {
+  .complex-tabs {
+    justify-content: space-between;
+    gap: 8px;
+    padding: 0 15px;
+  }
+  .complex-tabs button {
+    font-size: 13px;
+    height: 49px;
+  }
+  .complex .report-tools p {
+    font-size: 13px;
+  }
+  .complex .report th,
+  .complex .report td {
+    padding-inline: 10px;
+  }
+  .complex .gain-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .complex .gain-grid code {
+    overflow-wrap: anywhere;
+  }
+  .complex .reproduce {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+  .stability .report-tools {
+    flex-direction: row;
+    align-items: center;
+    flex-wrap: wrap;
+  }
+  .stability .report-tools select {
+    width: auto;
+  }
+  .stability .report-tools h3 {
+    font-size: 14px;
+  }
+  .stability-plot {
+    margin-inline: 78px 24px;
+    height: 140px;
+    font-size: 10px;
+  }
+  .stability-guide span {
+    right: calc(100% + 7px);
+  }
+  .stability-caption {
+    padding-inline: 78px 24px;
+  }
+  .stability-key {
+    margin-inline: 15px;
+  }
+  .stability thead th:first-child {
+    z-index: 3;
+  }
+}
+@media (max-width: 360px) {
+  .benchmark .intro .tabs button svg {
+    display: none;
+  }
+  .complex-tabs {
+    padding: 0 10px;
+    gap: 6px;
+  }
+  .complex-tabs button {
+    font-size: 12px;
+  }
+}
+
+@media (max-width: 460px) {
+  .complex-tabs button {
+    flex: 1;
+    min-width: 0;
+    line-height: 1.25;
+    white-space: normal;
+  }
+  .complex-tabs {
+    padding-inline: 8px;
+    gap: 4px;
+  }
+  .complex .report-tools .report-tabs button {
+    height: auto;
+    min-height: 32px;
+    line-height: 1.25;
+    white-space: normal;
+  }
+}

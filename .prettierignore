@@ -1,0 +1,9 @@
+**/dist/
+pnpm-lock.yaml
+node_modules/
+
+benchmarks/compare/before.js
+benchmarks/results/
+
+benchmarks/complex/before-*.js
+benchmarks/browsers/baseline-*.js

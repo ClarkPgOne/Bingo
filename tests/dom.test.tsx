@@ -1,0 +1,302 @@
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { mount, derived, For, nextTick, onCleanup, signal, type Child } from '@bingo/core'
+import { createRouter } from '@bingo/router'
+
+let host: HTMLDivElement
+let dispose: (() => void) | undefined
+const find = <T extends HTMLElement = HTMLElement>(q: string) => host.querySelector<T>(q)!
+const render = (view: () => Child) => {
+  dispose = mount(view, host)
+}
+beforeEach(() => {
+  host = document.createElement('div')
+  document.body.append(host)
+})
+afterEach(() => {
+  dispose?.()
+  dispose = undefined
+  host.remove()
+  history.replaceState(null, '', '/')
+})
+
+it('executes setup once, patches only the existing text and batches writes', async () => {
+  const setup = vi.fn(),
+    updates = vi.fn()
+  function Counter() {
+    let count = 0
+    setup()
+    return (
+      <div>
+        <button
+          onClick={() => {
+            count++
+            count += 2
+          }}
+        >
+          +
+        </button>
+        <p>{(updates(), count)}</p>
+        <span>fixed</span>
+      </div>
+    )
+  }
+  render(Counter)
+  const button = find('button'),
+    fixed = find('span'),
+    text = find('p').firstChild!
+  button.click()
+  expect(host.textContent).toBe('+0fixed')
+  await nextTick()
+  expect(setup).toHaveBeenCalledOnce()
+  expect(updates).toHaveBeenCalledTimes(2)
+  expect(find('button')).toBe(button)
+  expect(find('span')).toBe(fixed)
+  expect(find('p').firstChild!).toBe(text)
+  expect(text.textContent).toBe('3')
+  dispose?.()
+  button.click()
+  await nextTick()
+  expect(host.childNodes).toHaveLength(0)
+  expect(updates).toHaveBeenCalledTimes(2)
+})
+
+it('handles two-way numeric, text, select and checkbox bindings', async () => {
+  function Form() {
+    let name = 'Ada',
+      n = 1,
+      enabled = false,
+      mode = 'b'
+    const total = derived(() => n + 2)
+    return (
+      <>
+        <input id="name" bind:value={name} />
+        <input id="qty" type="number" bind:value={n} />
+        <input id="check" type="checkbox" bind:checked={enabled} />
+        <select bind:value={mode}>
+          <option value="a">A</option>
+          <option value="b">B</option>
+        </select>
+        <p
+          aria-hidden={!enabled}
+          class={enabled ? 'on' : null}
+          style={{ color: enabled ? 'red' : 'blue' }}
+        >
+          {name}-{total}-{mode}
+        </p>
+        <button
+          onClick={() => {
+            n = 0
+            name = ''
+            enabled = false
+          }}
+        >
+          reset
+        </button>
+      </>
+    )
+  }
+  render(Form)
+  const n = find<HTMLInputElement>('#qty'),
+    name = find<HTMLInputElement>('#name'),
+    check = find<HTMLInputElement>('#check')
+  const select = find<HTMLSelectElement>('select')
+  expect(n.value).toBe('1')
+  expect(select.value).toBe('b')
+  name.value = 'Bingo'
+  name.dispatchEvent(new Event('input'))
+  n.value = '10'
+  n.dispatchEvent(new Event('input'))
+  check.click()
+  select.value = 'a'
+  select.dispatchEvent(new Event('change'))
+  await nextTick()
+  expect(find('p').textContent).toBe('Bingo-12-a')
+  expect(find('p').getAttribute('aria-hidden')).toBe('false')
+  expect(find('p').style.color).toBe('red')
+  find('button').click()
+  await nextTick()
+  expect(find('p').hasAttribute('class')).toBe(false)
+  expect(n.value).toBe('0')
+  expect(name.value).toBe('')
+  expect(check.checked).toBe(false)
+})
+
+it('passes live props, honors shadowing, object shorthand and closure writes', async () => {
+  const ChildView = (props: { value: number; children: Child }) => (
+    <span>
+      {props.value} {props.children}
+    </span>
+  )
+  const Parent = () => {
+    const handler = () => {
+      value = ((value: number) => value + 1)(value)
+    }
+    let value = 5
+    const snapshot = () => ({ value })
+    return (
+      <button onClick={handler}>
+        <ChildView value={snapshot().value}>{value * 2}</ChildView>
+      </button>
+    )
+  }
+  render(Parent)
+  expect(find('span').textContent).toBe('5 10')
+  find('button').click()
+  await nextTick()
+  expect(find('span').textContent).toBe('6 12')
+})
+
+it('cleans conditional components and handles text/fragment/empty changes', async () => {
+  const released = vi.fn()
+  const source = signal('start')
+  function Panel() {
+    onCleanup(released)
+    return (
+      <>
+        <b>{source.value}</b>
+        <i>!</i>
+      </>
+    )
+  }
+  function View() {
+    let stage = 0
+    return (
+      <section>
+        <button onClick={() => stage++}>next</button>
+        {stage === 0 ? 'zero' : stage === 1 ? <Panel /> : null}
+      </section>
+    )
+  }
+  render(View)
+  find('button').click()
+  await nextTick()
+  expect(find('section').textContent).toBe('nextstart!')
+  source.value = 'changed'
+  await nextTick()
+  expect(find('b').textContent).toBe('changed')
+  find('button').click()
+  await nextTick()
+  expect(released).toHaveBeenCalledOnce()
+  expect(find('section').textContent).toBe('next')
+})
+
+it('keeps keyed row identity across reorders, replacement and removal', async () => {
+  const rows = signal([
+    { id: 1, name: 'A' },
+    { id: 2, name: 'B' },
+    { id: 3, name: 'C' },
+  ])
+  const disposed = vi.fn()
+  function Table() {
+    return (
+      <ul>
+        <For each={rows.value} by={(item) => item.id}>
+          {(row, index) => {
+            const id = row().id
+            onCleanup(() => disposed(id))
+            return (
+              <>
+                <li>
+                  {index()}:{row().name}
+                </li>
+                <hr />
+              </>
+            )
+          }}
+        </For>
+      </ul>
+    )
+  }
+  render(Table)
+  const [one, two, three] = host.querySelectorAll('li')
+  rows.value = [
+    { id: 3, name: 'c' },
+    { id: 1, name: 'A' },
+    { id: 4, name: 'D' },
+  ]
+  await nextTick()
+  const nodes = host.querySelectorAll('li')
+  expect(nodes[0]).toBe(three)
+  expect(nodes[1]).toBe(one)
+  expect(two.isConnected).toBe(false)
+  expect(host.textContent).toBe('0:c1:A2:D')
+  expect(host.querySelectorAll('hr')).toHaveLength(3)
+  expect(disposed.mock.calls).toEqual([[2]])
+  dispose?.()
+  expect(disposed).toHaveBeenCalledTimes(4)
+})
+
+it('rejects duplicate list keys', () => {
+  expect(() =>
+    render(() => (
+      <For each={[0, 0]} by={(n) => n}>
+        {(item) => <span>{item()}</span>}
+      </For>
+    )),
+  ).toThrow(/duplicate/)
+})
+
+it('handles SVG, static whitespace, ref callbacks, event replacement and unmount', async () => {
+  const first = vi.fn(),
+    second = vi.fn(),
+    ref = vi.fn()
+  const handler = signal(first)
+  render(() => (
+    <button ref={ref} onClick={handler.value}>
+      <svg>
+        <path d="M 1 1" />
+      </svg>
+      Go &amp; play
+    </button>
+  ))
+  expect(find('path').namespaceURI).toBe('http://www.w3.org/2000/svg')
+  expect(ref).toHaveBeenCalledWith(find('button'))
+  expect(find('button').textContent).toBe('Go & play')
+  find('button').click()
+  handler.value = second
+  find('button').click()
+  expect(first).toHaveBeenCalledOnce()
+  expect(second).toHaveBeenCalledOnce()
+})
+
+it('remount disposes the old root; stale disposer cannot unmount the new root', () => {
+  const cleanup = vi.fn()
+  const old = mount(() => {
+    onCleanup(cleanup)
+    return <p>A</p>
+  }, host)
+  render(() => <p>B</p>)
+  old()
+  expect(cleanup).toHaveBeenCalledOnce()
+  expect(host.textContent).toBe('B')
+  expect(() => mount(() => <i />, '#not-present')).toThrow(/target/)
+})
+
+it('hash router resolves params, query, static precedence and fallback', async () => {
+  let router!: ReturnType<typeof createRouter>
+  function App() {
+    const routes = createRouter({
+      '/': () => <div>home</div>,
+      '/user/:id': ({ params, query }) => (
+        <span>
+          {params.id}/{query.get('lang')}
+        </span>
+      ),
+      '/user/add': () => <div>add</div>,
+      '*': () => <p>missing</p>,
+    })
+    router = routes
+    return <routes.View />
+  }
+  render(App)
+  expect(host.textContent).toBe('home')
+  router.navigate('/user/a%20b?lang=en', true)
+  await nextTick()
+  expect(host.textContent).toBe('a b/en')
+  router.navigate('/user/add', true)
+  await nextTick()
+  expect(host.textContent).toBe('add')
+  router.navigate('/no-such-page', true)
+  await nextTick()
+  expect(host.textContent).toBe('missing')
+})

@@ -1,0 +1,202 @@
+.browser-switches {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-right: 22px;
+  border-bottom: 1px solid var(--line);
+}
+.browser-switches .complex-tabs {
+  border: 0;
+}
+.browsers .report-tools p {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--muted);
+  font-size: 14px;
+}
+.browsers .report-tools svg {
+  color: var(--violet);
+}
+.browsers select {
+  min-width: 182px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: var(--panel);
+}
+.browsers .report table {
+  min-width: 0;
+  table-layout: fixed;
+}
+.browsers .report td,
+.browsers .report th {
+  padding-block: 12px;
+}
+.browsers .report th:first-child {
+  width: 22%;
+}
+.browser-reading {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 8ch;
+  gap: 12px;
+  align-items: center;
+}
+.browser-reading span {
+  border-radius: 8px;
+  background: var(--line);
+  height: 6px;
+}
+.browser-reading i {
+  display: block;
+  background: var(--subtle);
+  border-radius: inherit;
+  height: 100%;
+}
+.impl-bingo .browser-reading i {
+  background: var(--violet);
+}
+.browser-reading:not(:has(span)) {
+  display: block;
+}
+.browsers .unavailable,
+.browsers .gain-grid strong.unchanged {
+  color: var(--muted);
+}
+.browsers .gain-grid {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.browsers .gain-grid > div {
+  align-content: start;
+}
+@media (max-width: 960px) {
+  .browsers .report-tools {
+    flex-direction: row;
+    align-items: center;
+  }
+  .browsers .report thead small {
+    display: block;
+    margin: 0;
+  }
+  .browsers .report td,
+  .browsers .report th {
+    padding-inline: 12px;
+  }
+  .browser-reading {
+    gap: 6px;
+  }
+  .browsers .gain-grid strong {
+    font-size: 21px;
+  }
+}
+@media (max-width: 720px) {
+  .browser-switches {
+    display: block;
+    padding: 0;
+    border-bottom: 0;
+  }
+  .browser-switches .complex-tabs {
+    border-bottom: 1px solid var(--line);
+    justify-content: space-around;
+  }
+  .browser-switches .report-tabs {
+    margin: 15px 15px 0;
+    width: auto;
+  }
+  .browsers .report-tools {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .browsers .report-tools p {
+    font-size: 13px;
+  }
+  .browsers .report table {
+    min-width: 306px;
+  }
+  .browsers .report td,
+  .browsers .report th {
+    padding: 9px 6px;
+    font-size: 12px;
+  }
+  .browsers .report th:first-child {
+    width: 25%;
+    padding-left: 10px;
+  }
+  .browsers .report th i {
+    display: none;
+  }
+  .browsers .report th small {
+    display: block;
+    margin: 0;
+    font-size: 10px;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .browsers .report td:last-child,
+  .browsers .report th:last-child {
+    padding-right: 10px;
+  }
+  .browser-reading {
+    display: flex;
+    flex-direction: column-reverse;
+    align-items: stretch;
+    gap: 3px;
+  }
+  .browser-reading span {
+    height: 3px;
+  }
+  .browsers .gain-grid {
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: 0;
+  }
+  .browsers .gain-grid > div {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    align-items: center;
+    padding: 10px 0;
+    gap: 3px;
+  }
+  .browsers .gain-grid > div + div {
+    border-left: 0;
+    border-top: 1px solid var(--line);
+  }
+  .browsers .gain-grid strong {
+    text-align: right;
+    font-size: 18px;
+  }
+  .browsers .gain-grid code {
+    grid-column: 1 / -1;
+    text-align: right;
+  }
+  .browsers .gain h3 {
+    margin-bottom: 4px;
+  }
+  .browsers .reproduce {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+}
+@media (max-width: 520px) {
+  .benchmark .intro .tabs button svg {
+    display: none;
+  }
+}
+
+.proxy-report {
+  margin-top: 20px;
+}
+.proxy-report td span {
+  color: var(--muted);
+}
+@media (max-width: 720px) {
+  .browsers .proxy-report th {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .proxy-report td span {
+    display: block;
+    font-size: 11px;
+  }
+  .proxy-report .report-tools {
+    gap: 6px;
+  }
+}

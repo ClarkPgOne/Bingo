@@ -1,0 +1,267 @@
+.report-tools,
+.report-meta,
+.report-tabs,
+.reproduce,
+.quick-tools {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.report-tools,
+.report-meta,
+.quick-tools {
+  justify-content: space-between;
+}
+.report-tools {
+  padding: 17px 22px;
+}
+.report-tools h3 {
+  white-space: nowrap;
+}
+.report-tabs {
+  background: var(--bg);
+  border-radius: 9px;
+  padding: 3px;
+  gap: 2px;
+}
+.report-tabs button {
+  height: 30px;
+  padding: 0 13px;
+  font-size: 13px;
+  white-space: nowrap;
+  color: var(--muted);
+  border-radius: 7px;
+}
+.report-tabs button[aria-pressed='true'] {
+  background: var(--panel);
+  box-shadow: 0 1px 4px #20276a18;
+  color: var(--violet);
+  font-weight: 650;
+}
+.report-tools select {
+  height: 36px;
+  padding: 0 10px;
+  font-size: 13px;
+}
+.report-scroll {
+  overflow: auto;
+}
+.report-scroll:focus-visible {
+  outline-offset: -3px;
+}
+.report table {
+  border-collapse: collapse;
+  width: 100%;
+  text-align: right;
+  min-width: 820px;
+  font-size: 14px;
+}
+.report th,
+.report td {
+  padding: 13px 22px;
+  border-block: 1px solid var(--line);
+  white-space: nowrap;
+}
+.report th:first-child {
+  text-align: left;
+}
+.report thead {
+  background: var(--bg);
+  color: var(--muted);
+  font-size: 13px;
+}
+.report thead th {
+  font-weight: 500;
+}
+.report th small,
+.gain h3 small {
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--subtle);
+  margin-left: 6px;
+}
+.report thead small {
+  font-size: 11px;
+  margin-left: 2px;
+}
+.report tbody th {
+  font-weight: 560;
+}
+.report td {
+  font: 14px/1.5 var(--mono);
+  font-variant-numeric: tabular-nums;
+}
+.report tr.impl-bingo {
+  background: var(--tint);
+  color: var(--violet);
+}
+.report .impl-bingo td,
+.report .impl-bingo th {
+  font-weight: 680;
+}
+.report th i {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  background: var(--subtle);
+  border-radius: 50%;
+  margin-right: 10px;
+}
+.report .impl-bingo i {
+  background: var(--violet);
+}
+.report .impl-before i {
+  background: #bbaee6;
+}
+.report .impl-react i {
+  background: #2baacc;
+}
+.report .impl-vue i {
+  background: #35b788;
+}
+.report .impl-solid i {
+  background: #5377cb;
+}
+.report-meta {
+  padding: 13px 22px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.gain {
+  padding: 20px 22px 23px;
+  margin-top: 20px;
+}
+.gain h3 {
+  margin-bottom: 16px;
+}
+.gain-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.gain-grid > div {
+  display: grid;
+  gap: 4px;
+  padding: 0 24px;
+}
+.gain-grid > div + div {
+  border-left: 1px solid var(--line);
+}
+.gain-grid > div:first-child {
+  padding-left: 0;
+}
+.gain-grid span,
+.quick-tools p,
+.reproduce {
+  font-size: 13px;
+  color: var(--muted);
+}
+.gain-grid strong {
+  font-size: 27px;
+  line-height: 1.3;
+  letter-spacing: -0.7px;
+  color: #178767;
+}
+[data-theme='dark'] .gain-grid strong {
+  color: #6cd5b0;
+}
+.gain-grid strong.regression {
+  color: #cb6842;
+}
+.gain-grid code {
+  font-size: 12px;
+  color: var(--muted);
+}
+.quick-tools {
+  margin-bottom: 20px;
+}
+.reproduce {
+  margin-top: 16px;
+}
+@media (max-width: 960px) {
+  .report-tools {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+  .report table {
+    min-width: 735px;
+  }
+  .report th,
+  .report td {
+    padding-inline: 12px;
+  }
+  .gain-grid > div {
+    padding-inline: 12px;
+  }
+  .gain-grid code {
+    font-size: 11px;
+  }
+}
+@media (max-width: 720px) {
+  .report .bench-tools,
+  .quick-tools,
+  .report-meta {
+    flex-wrap: wrap;
+  }
+  .report-tools,
+  .report-meta,
+  .gain {
+    padding: 15px;
+  }
+  .report-tools .bench-tools,
+  .report-tabs,
+  .report-tools select {
+    width: 100%;
+  }
+  .report-tabs button {
+    flex: 1;
+    padding: 0 6px;
+    font-size: 12px;
+  }
+  .report-meta {
+    gap: 3px;
+  }
+  .report th:first-child {
+    position: sticky;
+    left: 0;
+    background: var(--panel);
+    border-right: 1px solid var(--line);
+  }
+  .report thead th:first-child {
+    background: var(--bg);
+  }
+  .report .impl-bingo th:first-child {
+    background: var(--tint);
+  }
+  .report th:first-child small {
+    display: block;
+    margin: 0 0 0 18px;
+    font-size: 10px;
+  }
+  .report table {
+    min-width: 670px;
+  }
+  .gain h3 {
+    flex-wrap: wrap;
+    gap: 3px;
+  }
+  .gain h3 small {
+    margin: 0;
+  }
+  .gain-grid {
+    grid-template-columns: 1fr 1fr;
+    row-gap: 22px;
+  }
+  .gain-grid > div:nth-child(3) {
+    border-left: 0;
+    padding-left: 0;
+  }
+  .gain-grid > div {
+    padding-right: 0;
+  }
+  .gain-grid strong {
+    font-size: 24px;
+  }
+  .reproduce {
+    flex-wrap: wrap;
+  }
+}

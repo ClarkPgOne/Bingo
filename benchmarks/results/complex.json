@@ -1,0 +1,1171 @@
+{
+  "meta": {
+    "date": "2026-12-14T03:36:26.885Z",
+    "browser": "158.0.8127.108",
+    "platform": "darwin",
+    "arch": "arm64",
+    "cpu": "Apple M2 Pro",
+    "versions": {
+      "react": "19.3.1",
+      "reactDOM": "19.3.1",
+      "vue": "3.5.47",
+      "solid": "1.9.21",
+      "solidCompiler": "1.9.19"
+    },
+    "warmups": 4,
+    "rounds": 11,
+    "steps": 24,
+    "memoryRounds": 5,
+    "cycles": 300,
+    "interval": 25,
+    "warmupCycles": 25,
+    "liveUpdates": 10000,
+    "liveInterval": 1000,
+    "liveWarmup": 1000
+  },
+  "summary": {
+    "tree": {
+      "native": {
+        "mount": 0.51,
+        "update": 0.00125,
+        "p95": 0.005,
+        "layout": 0.01125,
+        "unmount": 0.235,
+        "heap": 46824,
+        "retained": 276,
+        "nodes": 0,
+        "listeners": 0
+      },
+      "before": {
+        "mount": 1.43,
+        "update": 0.002083,
+        "p95": 0.01,
+        "layout": 0.0125,
+        "unmount": 0.325,
+        "heap": 315976,
+        "retained": 680,
+        "nodes": 0,
+        "listeners": 0
+      },
+      "bingo": {
+        "mount": 0.89,
+        "update": 0.001875,
+        "p95": 0.005,
+        "layout": 0.011875,
+        "unmount": 0.295,
+        "heap": 285800,
+        "retained": 2256,
+        "nodes": 0,
+        "listeners": 0
+      },
+      "react": {
+        "mount": 0.905,
+        "update": 0.011667,
+        "p95": 0.025,
+        "layout": 0.022708,
+        "unmount": 0.515,
+        "heap": 517732,
+        "retained": 804,
+        "nodes": 0,
+        "listeners": 0
+      },
+      "vue": {
+        "mount": 1.88,
+        "update": 0.005,
+        "p95": 0.01,
+        "layout": 0.01625,
+        "unmount": 0.535,
+        "heap": 2065740,
+        "retained": 2792,
+        "nodes": 0,
+        "listeners": 0
+      },
+      "solid": {
+        "mount": 0.77,
+        "update": 0.002708,
+        "p95": 0.01,
+        "layout": 0.013542,
+        "unmount": 0.305,
+        "heap": 577216,
+        "retained": 188,
+        "nodes": 0,
+        "listeners": 0
+      }
+    },
+    "deep": {
+      "native": {
+        "mount": 0.4,
+        "update": 0.014375,
+        "p95": 0.025,
+        "layout": 0.627083,
+        "unmount": 0.18,
+        "heap": 168172,
+        "retained": 44,
+        "nodes": 0,
+        "listeners": 0
+      },
+      "before": {
+        "mount": 0.69,
+        "update": 0.042708,
+        "p95": 0.065,
+        "layout": 0.635208,
+        "unmount": 0.215,
+        "heap": 329412,
+        "retained": 816,
+        "nodes": 0,
+        "listeners": 0
+      },
+      "bingo": {
+        "mount": 3.2,
+        "update": 0.05875,
+        "p95": 0.08,
+        "layout": 0.662292,
+        "unmount": 0.26,
+        "heap": 984828,
+        "retained": 692,
+        "nodes": 0,
+        "listeners": 0
+      },
+      "record": {
+        "mount": 0.665,
+        "update": 0.021042,
+        "p95": 0.035,
+        "layout": 0.62625,
+        "unmount": 0.235,
+        "heap": 345468,
+        "retained": 476,
+        "nodes": 0,
+        "listeners": 0
+      },
+      "react": {
+        "mount": 0.77,
+        "update": 0.153542,
+        "p95": 0.25,
+        "layout": 0.742917,
+        "unmount": 0.425,
+        "heap": 494864,
+        "retained": 480,
+        "nodes": 0,
+        "listeners": 0
+      },
+      "vue": {
+        "mount": 4.62,
+        "update": 0.163958,
+        "p95": 0.215,
+        "layout": 0.789167,
+        "unmount": 0.65,
+        "heap": 3313840,
+        "retained": 564,
+        "nodes": 0,
+        "listeners": 0
+      },
+      "solid": {
+        "mount": 6.29,
+        "update": 0.140833,
+        "p95": 0.19,
+        "layout": 0.734792,
+        "unmount": 0.765,
+        "heap": 3372632,
+        "retained": 7632,
+        "nodes": 0,
+        "listeners": 0
+      }
+    },
+    "form": {
+      "native": {
+        "mount": 0.875,
+        "update": 0.007708,
+        "p95": 0.04,
+        "layout": 0.910833,
+        "unmount": 0.73,
+        "heap": 48152,
+        "retained": 72,
+        "nodes": 0,
+        "listeners": 0
+      },
+      "before": {
+        "mount": 1.87,
+        "update": 0.007708,
+        "p95": 0.03,
+        "layout": 0.903958,
+        "unmount": 0.855,
+        "heap": 645136,
+        "retained": 384,
+        "nodes": 0,
+        "listeners": 0
+      },
+      "bingo": {
+        "mount": 1.565,
+        "update": 0.009375,
+        "p95": 0.035,
+        "layout": 0.92,
+        "unmount": 0.83,
+        "heap": 333848,
+        "retained": 576,
+        "nodes": 0,
+        "listeners": 0
+      },
+      "react": {
+        "mount": 13.18,
+        "update": 0.092708,
+        "p95": 0.235,
+        "layout": 0.978958,
+        "unmount": 1.13,
+        "heap": 1380000,
+        "retained": -2276,
+        "nodes": 0,
+        "listeners": 0
+      },
+      "vue": {
+        "mount": 14.24,
+        "update": 0.012917,
+        "p95": 0.03,
+        "layout": 0.911458,
+        "unmount": 1.075,
+        "heap": 2030888,
+        "retained": 120,
+        "nodes": 0,
+        "listeners": 0
+      },
+      "solid": {
+        "mount": 12.04,
+        "update": 0.014375,
+        "p95": 0.055,
+        "layout": 0.909375,
+        "unmount": 0.8,
+        "heap": 808584,
+        "retained": 1748,
+        "nodes": 0,
+        "listeners": 0
+      }
+    },
+    "stability": {
+      "native": {
+        "points": [
+          {
+            "cycle": 0,
+            "heap": 0,
+            "nodes": 0,
+            "listeners": 0
+          },
+          {
+            "cycle": 25,
+            "heap": 960,
+            "nodes": 0,
+            "listeners": 0
+          },
+          {
+            "cycle": 50,
+            "heap": 1176,
+            "nodes": 0,
+            "listeners": 0
+          },
+          {
+            "cycle": 75,
+            "heap": 1176,
+            "nodes": 0,
+            "listeners": 0
+          },
+          {
+            "cycle": 100,
+            "heap": 1300,
+            "nodes": 0,
+            "listeners": 0
+          },
+          {
+            "cycle": 125,
+            "heap": 1848,
+            "nodes": 0,
+            "listeners": 0
+          },
+          {
+            "cycle": 150,
+            "heap": 4224,
+            "nodes": 0,
+            "listeners": 0
+          },
+          {
+            "cycle": 175,
+            "heap": 18144,
+            "nodes": 0,
+            "listeners": 0
+          },
+          {
+            "cycle": 200,
+            "heap": 19056,
+            "nodes": 0,
+            "listeners": 0
+          },
+          {
+            "cycle": 225,
+            "heap": 19056,
+            "nodes": 0,
+            "listeners": 0
+          },
+          {
+            "cycle": 250,
+            "heap": 20104,
+            "nodes": 0,
+            "listeners": 0
+          },
+          {
+            "cycle": 275,
+            "heap": 20140,
+            "nodes": 0,
+            "listeners": 0
+          },
+          {
+            "cycle": 300,
+            "heap": 20140,
+            "nodes": 0,
+            "listeners": 0
+          }
+        ],
+        "slope": 87.450549
+      },
+      "before": {
+        "points": [
+          {
+            "cycle": 0,
+            "heap": 0,
+            "nodes": 0,
+            "listeners": 0
+          },
+          {
+            "cycle": 25,
+            "heap": 18096,
+            "nodes": 0,
+            "listeners": 0
+          },
+          {
+            "cycle": 50,
+            "heap": 9304,
+            "nodes": 0,
+            "listeners": 0
+          },
+          {
+            "cycle": 75,
+            "heap": 11456,
+            "nodes": 0,
+            "listeners": 0
+          },
+          {
+            "cycle": 100,
+            "heap": 13920,
+            "nodes": 0,
+            "listeners": 0
+          },
+          {
+            "cycle": 125,
+            "heap": 19368,
+            "nodes": 0,
+            "listeners": 0
+          },
+          {
+            "cycle": 150,
+            "heap": 24236,
+            "nodes": 0,
+            "listeners": 0
+          },
+          {
+            "cycle": 175,
+            "heap": 38328,
+            "nodes": 0,
+            "listeners": 0
+          },
+          {
+            "cycle": 200,
+            "heap": 39360,
+            "nodes": 0,
+            "listeners": 0
+          },
+          {
+            "cycle": 225,
+            "heap": 39200,
+            "nodes": 0,
+            "listeners": 0
+          },
+          {
+            "cycle": 250,
+            "heap": 40168,
+            "nodes": 0,
+            "listeners": 0
+          },
+          {
+            "cycle": 275,
+            "heap": 40240,
+            "nodes": 0,
+            "listeners": 0
+          },
+          {
+            "cycle": 300,
+            "heap": 40240,
+            "nodes": 0,
+            "listeners": 0
+          }
+        ],
+        "slope": 138.173187
+      },
+      "bingo": {
+        "points": [
+          {
+            "cycle": 0,
+            "heap": 0,
+            "nodes": 0,
+            "listeners": 0
+          },
+          {
+            "cycle": 25,
+            "heap": 2204,
+            "nodes": 0,
+            "listeners": 0
+          },
+          {
+            "cycle": 50,
+            "heap": 6140,
+            "nodes": 0,
+            "listeners": 0
+          },
+          {
+            "cycle": 75,
+            "heap": 8436,
+            "nodes": 0,
+            "listeners": 0
+          },
+          {
+            "cycle": 100,
+            "heap": 12124,
+            "nodes": 0,
+            "listeners": 0
+          },
+          {
+            "cycle": 125,
+            "heap": 18860,
+            "nodes": 0,
+            "listeners": 0
+          },
+          {
+            "cycle": 150,
+            "heap": 21596,
+            "nodes": 0,
+            "listeners": 0
+          },
+          {
+            "cycle": 175,
+            "heap": 36612,
+            "nodes": 0,
+            "listeners": 0
+          },
+          {
+            "cycle": 200,
+            "heap": 37524,
+            "nodes": 0,
+            "listeners": 0
+          },
+          {
+            "cycle": 225,
+            "heap": 39468,
+            "nodes": 0,
+            "listeners": 0
+          },
+          {
+            "cycle": 250,
+            "heap": 40988,
+            "nodes": 0,
+            "listeners": 0
+          },
+          {
+            "cycle": 275,
+            "heap": 40988,
+            "nodes": 0,
+            "listeners": 0
+          },
+          {
+            "cycle": 300,
+            "heap": 40988,
+            "nodes": 0,
+            "listeners": 0
+          }
+        ],
+        "slope": 162.832527
+      },
+      "react": {
+        "points": [
+          {
+            "cycle": 0,
+            "heap": 0,
+            "nodes": 0,
+            "listeners": 0
+          },
+          {
+            "cycle": 25,
+            "heap": 38208,
+            "nodes": 0,
+            "listeners": 0
+          },
+          {
+            "cycle": 50,
+            "heap": 56876,
+            "nodes": 0,
+            "listeners": 0
+          },
+          {
+            "cycle": 75,
+            "heap": 78664,
+            "nodes": 0,
+            "listeners": 0
+          },
+          {
+            "cycle": 100,
+            "heap": 70828,
+            "nodes": 0,
+            "listeners": 0
+          },
+          {
+            "cycle": 125,
+            "heap": 84576,
+            "nodes": 0,
+            "listeners": 0
+          },
+          {
+            "cycle": 150,
+            "heap": 104608,
+            "nodes": 0,
+            "listeners": 0
+          },
+          {
+            "cycle": 175,
+            "heap": 133684,
+            "nodes": 0,
+            "listeners": 0
+          },
+          {
+            "cycle": 200,
+            "heap": 136624,
+            "nodes": 0,
+            "listeners": 0
+          },
+          {
+            "cycle": 225,
+            "heap": 148660,
+            "nodes": 0,
+            "listeners": 0
+          },
+          {
+            "cycle": 250,
+            "heap": 164684,
+            "nodes": 0,
+            "listeners": 0
+          },
+          {
+            "cycle": 275,
+            "heap": 164816,
+            "nodes": 0,
+            "listeners": 0
+          },
+          {
+            "cycle": 300,
+            "heap": 164816,
+            "nodes": 0,
+            "listeners": 0
+          }
+        ],
+        "slope": 537.111209
+      },
+      "vue": {
+        "points": [
+          {
+            "cycle": 0,
+            "heap": 0,
+            "nodes": 0,
+            "listeners": 0
+          },
+          {
+            "cycle": 25,
+            "heap": 18024,
+            "nodes": 0,
+            "listeners": 0
+          },
+          {
+            "cycle": 50,
+            "heap": 34304,
+            "nodes": 0,
+            "listeners": 0
+          },
+          {
+            "cycle": 75,
+            "heap": 37076,
+            "nodes": 0,
+            "listeners": 0
+          },
+          {
+            "cycle": 100,
+            "heap": 34980,
+            "nodes": 0,
+            "listeners": 0
+          },
+          {
+            "cycle": 125,
+            "heap": 44880,
+            "nodes": 0,
+            "listeners": 0
+          },
+          {
+            "cycle": 150,
+            "heap": 70548,
+            "nodes": 0,
+            "listeners": 0
+          },
+          {
+            "cycle": 175,
+            "heap": 73856,
+            "nodes": 0,
+            "listeners": 0
+          },
+          {
+            "cycle": 200,
+            "heap": 82096,
+            "nodes": 0,
+            "listeners": 0
+          },
+          {
+            "cycle": 225,
+            "heap": 76816,
+            "nodes": 0,
+            "listeners": 0
+          },
+          {
+            "cycle": 250,
+            "heap": 86704,
+            "nodes": 0,
+            "listeners": 0
+          },
+          {
+            "cycle": 275,
+            "heap": 96268,
+            "nodes": 0,
+            "listeners": 0
+          },
+          {
+            "cycle": 300,
+            "heap": 97240,
+            "nodes": 0,
+            "listeners": 0
+          }
+        ],
+        "slope": 313.557802
+      },
+      "solid": {
+        "points": [
+          {
+            "cycle": 0,
+            "heap": 0,
+            "nodes": 0,
+            "listeners": 0
+          },
+          {
+            "cycle": 25,
+            "heap": 6412,
+            "nodes": 0,
+            "listeners": 0
+          },
+          {
+            "cycle": 50,
+            "heap": 11008,
+            "nodes": 0,
+            "listeners": 0
+          },
+          {
+            "cycle": 75,
+            "heap": 14056,
+            "nodes": 0,
+            "listeners": 0
+          },
+          {
+            "cycle": 100,
+            "heap": 23868,
+            "nodes": 0,
+            "listeners": 0
+          },
+          {
+            "cycle": 125,
+            "heap": 25460,
+            "nodes": 0,
+            "listeners": 0
+          },
+          {
+            "cycle": 150,
+            "heap": 37152,
+            "nodes": 0,
+            "listeners": 0
+          },
+          {
+            "cycle": 175,
+            "heap": 49460,
+            "nodes": 0,
+            "listeners": 0
+          },
+          {
+            "cycle": 200,
+            "heap": 51352,
+            "nodes": 0,
+            "listeners": 0
+          },
+          {
+            "cycle": 225,
+            "heap": 51160,
+            "nodes": 0,
+            "listeners": 0
+          },
+          {
+            "cycle": 250,
+            "heap": 58884,
+            "nodes": 0,
+            "listeners": 0
+          },
+          {
+            "cycle": 275,
+            "heap": 58776,
+            "nodes": 0,
+            "listeners": 0
+          },
+          {
+            "cycle": 300,
+            "heap": 58968,
+            "nodes": 0,
+            "listeners": 0
+          }
+        ],
+        "slope": 219.211429
+      }
+    },
+    "live": {
+      "native": {
+        "points": [
+          {
+            "cycle": 0,
+            "heap": 0,
+            "nodes": 0,
+            "listeners": 0
+          },
+          {
+            "cycle": 1000,
+            "heap": 0,
+            "nodes": 0,
+            "listeners": 0
+          },
+          {
+            "cycle": 2000,
+            "heap": 0,
+            "nodes": 0,
+            "listeners": 0
+          },
+          {
+            "cycle": 3000,
+            "heap": 36,
+            "nodes": 0,
+            "listeners": 0
+          },
+          {
+            "cycle": 4000,
+            "heap": 108,
+            "nodes": 0,
+            "listeners": 0
+          },
+          {
+            "cycle": 5000,
+            "heap": 108,
+            "nodes": 0,
+            "listeners": 0
+          },
+          {
+            "cycle": 6000,
+            "heap": 108,
+            "nodes": 0,
+            "listeners": 0
+          },
+          {
+            "cycle": 7000,
+            "heap": 108,
+            "nodes": 0,
+            "listeners": 0
+          },
+          {
+            "cycle": 8000,
+            "heap": 208,
+            "nodes": 0,
+            "listeners": 0
+          },
+          {
+            "cycle": 9000,
+            "heap": 212,
+            "nodes": 0,
+            "listeners": 0
+          },
+          {
+            "cycle": 10000,
+            "heap": 288,
+            "nodes": 0,
+            "listeners": 0
+          }
+        ],
+        "slope": 0.027782
+      },
+      "before": {
+        "points": [
+          {
+            "cycle": 0,
+            "heap": 0,
+            "nodes": 0,
+            "listeners": 0
+          },
+          {
+            "cycle": 1000,
+            "heap": 0,
+            "nodes": 0,
+            "listeners": 0
+          },
+          {
+            "cycle": 2000,
+            "heap": 0,
+            "nodes": 0,
+            "listeners": 0
+          },
+          {
+            "cycle": 3000,
+            "heap": 4060,
+            "nodes": 0,
+            "listeners": 0
+          },
+          {
+            "cycle": 4000,
+            "heap": 4152,
+            "nodes": 0,
+            "listeners": 0
+          },
+          {
+            "cycle": 5000,
+            "heap": 4152,
+            "nodes": 0,
+            "listeners": 0
+          },
+          {
+            "cycle": 6000,
+            "heap": 4152,
+            "nodes": 0,
+            "listeners": 0
+          },
+          {
+            "cycle": 7000,
+            "heap": 4152,
+            "nodes": 0,
+            "listeners": 0
+          },
+          {
+            "cycle": 8000,
+            "heap": 4252,
+            "nodes": 0,
+            "listeners": 0
+          },
+          {
+            "cycle": 9000,
+            "heap": 4256,
+            "nodes": 0,
+            "listeners": 0
+          },
+          {
+            "cycle": 10000,
+            "heap": 4332,
+            "nodes": 0,
+            "listeners": 0
+          }
+        ],
+        "slope": 0.469309
+      },
+      "bingo": {
+        "points": [
+          {
+            "cycle": 0,
+            "heap": 0,
+            "nodes": 0,
+            "listeners": 0
+          },
+          {
+            "cycle": 1000,
+            "heap": 0,
+            "nodes": 0,
+            "listeners": 0
+          },
+          {
+            "cycle": 2000,
+            "heap": 0,
+            "nodes": 0,
+            "listeners": 0
+          },
+          {
+            "cycle": 3000,
+            "heap": 4060,
+            "nodes": 0,
+            "listeners": 0
+          },
+          {
+            "cycle": 4000,
+            "heap": 4152,
+            "nodes": 0,
+            "listeners": 0
+          },
+          {
+            "cycle": 5000,
+            "heap": 4152,
+            "nodes": 0,
+            "listeners": 0
+          },
+          {
+            "cycle": 6000,
+            "heap": 4152,
+            "nodes": 0,
+            "listeners": 0
+          },
+          {
+            "cycle": 7000,
+            "heap": 4152,
+            "nodes": 0,
+            "listeners": 0
+          },
+          {
+            "cycle": 8000,
+            "heap": 4252,
+            "nodes": 0,
+            "listeners": 0
+          },
+          {
+            "cycle": 9000,
+            "heap": 4256,
+            "nodes": 0,
+            "listeners": 0
+          },
+          {
+            "cycle": 10000,
+            "heap": 4332,
+            "nodes": 0,
+            "listeners": 0
+          }
+        ],
+        "slope": 0.469309
+      },
+      "react": {
+        "points": [
+          {
+            "cycle": 0,
+            "heap": 0,
+            "nodes": 0,
+            "listeners": 0
+          },
+          {
+            "cycle": 1000,
+            "heap": 29824,
+            "nodes": 0,
+            "listeners": 0
+          },
+          {
+            "cycle": 2000,
+            "heap": 30304,
+            "nodes": 0,
+            "listeners": 0
+          },
+          {
+            "cycle": 3000,
+            "heap": 31860,
+            "nodes": 0,
+            "listeners": 0
+          },
+          {
+            "cycle": 4000,
+            "heap": 35692,
+            "nodes": 0,
+            "listeners": 0
+          },
+          {
+            "cycle": 5000,
+            "heap": 35692,
+            "nodes": 0,
+            "listeners": 0
+          },
+          {
+            "cycle": 6000,
+            "heap": 34516,
+            "nodes": 0,
+            "listeners": 0
+          },
+          {
+            "cycle": 7000,
+            "heap": 34708,
+            "nodes": 0,
+            "listeners": 0
+          },
+          {
+            "cycle": 8000,
+            "heap": 34824,
+            "nodes": 0,
+            "listeners": 0
+          },
+          {
+            "cycle": 9000,
+            "heap": 35028,
+            "nodes": 0,
+            "listeners": 0
+          },
+          {
+            "cycle": 10000,
+            "heap": 35860,
+            "nodes": 0,
+            "listeners": 0
+          }
+        ],
+        "slope": 1.9836
+      },
+      "vue": {
+        "points": [
+          {
+            "cycle": 0,
+            "heap": 0,
+            "nodes": 0,
+            "listeners": 0
+          },
+          {
+            "cycle": 1000,
+            "heap": 0,
+            "nodes": 0,
+            "listeners": 0
+          },
+          {
+            "cycle": 2000,
+            "heap": 0,
+            "nodes": 0,
+            "listeners": 0
+          },
+          {
+            "cycle": 3000,
+            "heap": 36,
+            "nodes": 0,
+            "listeners": 0
+          },
+          {
+            "cycle": 4000,
+            "heap": 108,
+            "nodes": 0,
+            "listeners": 0
+          },
+          {
+            "cycle": 5000,
+            "heap": 108,
+            "nodes": 0,
+            "listeners": 0
+          },
+          {
+            "cycle": 6000,
+            "heap": 108,
+            "nodes": 0,
+            "listeners": 0
+          },
+          {
+            "cycle": 7000,
+            "heap": 108,
+            "nodes": 0,
+            "listeners": 0
+          },
+          {
+            "cycle": 8000,
+            "heap": 208,
+            "nodes": 0,
+            "listeners": 0
+          },
+          {
+            "cycle": 9000,
+            "heap": 212,
+            "nodes": 0,
+            "listeners": 0
+          },
+          {
+            "cycle": 10000,
+            "heap": 288,
+            "nodes": 0,
+            "listeners": 0
+          }
+        ],
+        "slope": 0.027782
+      },
+      "solid": {
+        "points": [
+          {
+            "cycle": 0,
+            "heap": 0,
+            "nodes": 0,
+            "listeners": 0
+          },
+          {
+            "cycle": 1000,
+            "heap": 12892,
+            "nodes": 0,
+            "listeners": 0
+          },
+          {
+            "cycle": 2000,
+            "heap": 12892,
+            "nodes": 0,
+            "listeners": 0
+          },
+          {
+            "cycle": 3000,
+            "heap": 12928,
+            "nodes": 0,
+            "listeners": 0
+          },
+          {
+            "cycle": 4000,
+            "heap": 12700,
+            "nodes": 0,
+            "listeners": 0
+          },
+          {
+            "cycle": 5000,
+            "heap": 12700,
+            "nodes": 0,
+            "listeners": 0
+          },
+          {
+            "cycle": 6000,
+            "heap": 12700,
+            "nodes": 0,
+            "listeners": 0
+          },
+          {
+            "cycle": 7000,
+            "heap": 12700,
+            "nodes": 0,
+            "listeners": 0
+          },
+          {
+            "cycle": 8000,
+            "heap": 14268,
+            "nodes": 0,
+            "listeners": 0
+          },
+          {
+            "cycle": 9000,
+            "heap": 18200,
+            "nodes": 0,
+            "listeners": 0
+          },
+          {
+            "cycle": 10000,
+            "heap": 18276,
+            "nodes": 0,
+            "listeners": 0
+          }
+        ],
+        "slope": 1.057127
+      }
+    }
+  }
+}

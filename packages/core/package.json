@@ -1,0 +1,21 @@
+{
+  "name": "@bingo/core",
+  "version": "0.1.0-alpha.1",
+  "type": "module",
+  "private": true,
+  "sideEffects": false,
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "dependencies": {
+    "@bingo/scheduler": "workspace:*",
+    "@bingo/reactivity": "workspace:*",
+    "@bingo/runtime-dom": "workspace:*"
+  }
+}

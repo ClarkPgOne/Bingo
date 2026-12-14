@@ -1,0 +1,19 @@
+{
+  "name": "bingo-playground",
+  "version": "0.1.0-alpha.1",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build"
+  },
+  "dependencies": {
+    "@bingo/core": "workspace:*",
+    "@bingo/router": "workspace:*",
+    "@bingo/store": "workspace:*"
+  },
+  "devDependencies": {
+    "@bingo/vite-plugin": "workspace:*",
+    "vite": "7.3.7"
+  }
+}

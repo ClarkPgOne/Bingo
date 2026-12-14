@@ -1,0 +1,110 @@
+# Bingo
+
+**Write state with `let`. Update the DOM where the value changes.**
+
+Bingo is an experimental TypeScript UI framework. Its JSX compiler generates DOM operations and reactive reads. Each binding tracks the values it uses, so a change can update one text node, property or region. The browser runtime has no third-party dependencies.
+
+```tsx
+import { mount, derived } from '@bingo/core'
+
+function Counter() {
+  let count = 0
+  const double = derived(() => count * 2)
+
+  return (
+    <button onClick={() => count++}>
+      {count} × 2 = {double}
+    </button>
+  )
+}
+
+mount(Counter, '#app')
+```
+
+## Run the playground
+
+Use Node.js 22.18 or newer. The workspace uses pnpm for installation, and the scripts run with npm.
+
+```sh
+git clone https://github.com/ClarkPgOne/Bingo.git
+cd Bingo
+npx pnpm@11.25.0 install --frozen-lockfile
+npm run dev
+```
+
+Open the local URL printed by Vite. Try the counter, form binding and todo list. Switch between the JSX and the generated code to see which DOM nodes change. Edit [Counter.tsx](examples/playground/src/demos/Counter.tsx) to try live reload.
+
+The playground includes [cross-browser measurements](docs/browser-performance.md), [component trees, deep state, large forms and retention tests](docs/complex-performance.md), and [keyed list benchmarks](docs/performance.md). You can also run a quick detached-DOM comparison in your browser.
+
+## Create a standalone application
+
+From the workspace root, choose a new directory with a valid lowercase npm package name.
+
+```sh
+npm run create:app -- ../my-bingo-app
+cd ../my-bingo-app
+npm install
+npm run dev
+```
+
+Start in `src/main.tsx`. Run `npm run build` to check types and bundle the app into `dist/`. The starter includes a portable copy of the runtime, store, type declarations and Vite plugin in `vendor/`. Later changes to this workspace do not automatically update that copy.
+
+The `@bingo/*` packages are private to this workspace. Use the local starter. The public npm package called `bingo` belongs to a different project.
+
+## Working with Bingo
+
+| Task | Example |
+| --- | --- |
+| Local state | Declare `let count = 0` at the top level of a capitalized component function, then write `count++`. |
+| Deep state | Track individual fields with [`reactive`](docs/deep.md) or use `mutable` to subscribe to a whole record. |
+| Derived values | Import `derived` from `@bingo/core` and write `const total = derived(() => price * quantity)`. |
+| Plain TypeScript | Use `signal(0)`, `computed(() => count.value * 2)` and explicit `.value` reads. |
+| Form controls | Use `<input bind:value={name} />` or `<input type="checkbox" bind:checked={done} />`. |
+| Lists | Reassign the array and supply a unique key with `<For each={items} by={item => item.id}>`. |
+| DOM reads | Call `await nextTick()` after writing state. |
+| Cleanup | Register `onCleanup(fn)` inside components or effects. Call the disposer returned by `mount` to unmount a root. |
+
+Read the [component and API guide](docs/guide.md) and [architecture notes](docs/architecture.md).
+
+## Repository layout
+
+| Path | Contents |
+| --- | --- |
+| [core](packages/core/src/index.ts) | Public API and lazy components |
+| [reactivity](packages/reactivity/src/index.ts) | Signals, computed values, scopes and effects |
+| [scheduler](packages/scheduler/src/index.ts) | Batched jobs, deduplication and cycle detection |
+| [runtime-dom](packages/runtime-dom/src/index.ts) | DOM bindings, component mounting, template cloning and keyed lists |
+| [compiler](packages/compiler/src/index.ts) | Babel transforms for state, scope analysis and JSX |
+| [vite-plugin](packages/vite-plugin/src/index.ts) | Vite integration and compiled source inspection |
+| [store](packages/store/src/index.ts) | Field and record subscriptions |
+| [router](packages/router/src/index.ts) | Hash routes, parameters, query strings and fallbacks |
+| [create-bingo](packages/create-bingo/index.mjs) | Standalone TypeScript and Vite starter |
+| [playground](examples/playground/src/main.tsx) | Interactive examples built with Bingo |
+| [benchmarks](benchmarks) | Browser comparisons, adapters and sample data |
+| [tests](tests) | Unit and integration tests |
+
+## Development and verification
+
+| Command | Purpose |
+| --- | --- |
+| `npm run dev` | Build the workspace packages and start the playground. |
+| `npm run dev:lib` | Watch package sources in a second terminal. Restart Vite after compiler or plugin changes. |
+| `npm run build:lib` | Generate ESM packages, declarations and source maps. |
+| `npm run build` / `npm run preview` | Build or preview the production playground. |
+| `npm run typecheck` / `npm test` | Check TypeScript or run Vitest. |
+| `npm run size` | Check the core bundle for external dependencies and enforce its 5 KiB gzip budget. |
+| `npm run test:browser` | Exercise the production UI at desktop and mobile widths. Screenshots go in `test-results/`. |
+| `npm run bench` | Refresh the production list benchmark. |
+| `npm run bench:browsers` | Run all three engines. Append `-- --quick` for a smoke test or `-- --resume` to continue a matching run. |
+| `npm run bench:firefox-form` | Repeat every Firefox form case after the main run and save the second set separately. |
+| `npm run verify:browsers` | Recalculate browser summaries from the raw samples. |
+| `npm run bench:complex` | Refresh the complex workload and long-running memory report. |
+| `npm run test:retention` | Check disposed callbacks and replaced branches under forced garbage collection. |
+| `npm run bench:quick` | Exercise the list adapters without overwriting the published data. |
+| `npm run check` | Run type, unit, retention, size, browser data, build and UI checks. |
+
+Install the test browsers with `pnpm exec playwright install chromium firefox webkit`. UI tests default to Chromium and can use a local Google Chrome installation on macOS. Run `BINGO_TEST_ENGINE=firefox npm run test:browser` or `BINGO_TEST_ENGINE=webkit npm run test:browser` for the other engines. Cross-browser measurements prefer Google Chrome on macOS and fall back to Chromium. Renderer RSS sampling currently requires macOS. Each report has its own baseline and data files.
+
+## Scope
+
+Bingo is an alpha release for experiments and small client-side applications. Signals are shallow by default. Component setup runs once, destructured variables capture snapshots, and JSX requires explicit attributes. Vite reloads reset local component state. Server rendering, hydration and state-preserving hot updates are outside the current release.

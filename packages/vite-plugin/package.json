@@ -1,0 +1,22 @@
+{
+  "name": "@bingo/vite-plugin",
+  "version": "0.1.0-alpha.1",
+  "type": "module",
+  "private": true,
+  "sideEffects": false,
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "dependencies": {
+    "@bingo/compiler": "workspace:*"
+  },
+  "peerDependencies": {
+    "vite": "^7.0.0"
+  }
+}

@@ -1,0 +1,460 @@
+import { transformSync, type NodePath, type PluginObj } from '@babel/core'
+import * as t from '@babel/types'
+
+export interface CompileOptions {
+  filename?: string
+  runtime?: string
+}
+type Helper =
+  'signal' | 'computed' | 'component' | 'element' | 'fragment' | 'template' | 'listBlock'
+
+function isComponent(path: NodePath) {
+  const fn = path.parentPath?.parentPath?.parentPath
+  if (!fn || !fn.isFunction() || !t.isBlockStatement(fn.node.body)) return false
+  const id =
+    (fn.isFunctionDeclaration() || fn.isFunctionExpression()) && fn.node.id
+      ? fn.node.id
+      : fn.parentPath.isVariableDeclarator()
+        ? fn.parentPath.node.id
+        : undefined
+  return (
+    fn.parentPath.isExportDefaultDeclaration() || (t.isIdentifier(id) && /^[A-Z]/.test(id.name))
+  )
+}
+
+function transformState(program: NodePath<t.Program>, helper: (key: Helper) => t.Identifier) {
+  const tracked = new Map<t.Identifier, 'signal' | 'computed'>()
+  // Discover declarations first. A closure may reference a variable declared later.
+  program.traverse({
+    VariableDeclarator(path) {
+      if (!isComponent(path) || !path.parentPath.isVariableDeclaration()) return
+      const { id, init } = path.node
+      const kind = path.parentPath.node.kind
+      if (!t.isIdentifier(id)) return
+      let mode: 'signal' | 'computed'
+      if (kind === 'let') {
+        mode = 'signal'
+        path.node.init = t.callExpression(helper('signal'), [init ?? t.identifier('undefined')])
+      } else if (kind === 'const' && t.isCallExpression(init) && t.isIdentifier(init.callee)) {
+        const imported = path.scope.getBinding(init.callee.name)?.path
+        const macro =
+          imported?.isImportSpecifier() &&
+          t.isIdentifier(imported.node.imported, { name: 'derived' }) &&
+          imported.parentPath.isImportDeclaration() &&
+          imported.parentPath.node.source.value === '@bingo/core'
+        if (!macro) return
+        mode = 'computed'
+        init.callee = helper('computed')
+      } else return
+      id.typeAnnotation = null
+      tracked.set(id, mode)
+    },
+  })
+  program.traverse({
+    Identifier(path) {
+      const binding = path.scope.getBinding(path.node.name)
+      if (!binding || !tracked.has(binding.identifier)) return
+      const parent = path.parentPath
+      if (path.node === binding.identifier || parent.isTSType()) return
+      const write =
+        (parent.isAssignmentExpression() && path.key === 'left') || parent.isUpdateExpression()
+      if (!write && !path.isReferencedIdentifier()) return
+      if (write && tracked.get(binding.identifier) === 'computed') {
+        throw path.buildCodeFrameError('Bingo: derived values are read-only')
+      }
+      if (parent.isObjectProperty() && parent.node.shorthand) parent.node.shorthand = false
+      path.replaceWith(t.memberExpression(t.identifier(path.node.name), t.identifier('value')))
+      path.skip()
+    },
+    AssignmentExpression(path) {
+      const left = path.node.left
+      if (!t.isPattern(left)) return
+      for (const name of Object.keys(t.getBindingIdentifiers(left))) {
+        const binding = path.scope.getBinding(name)
+        if (binding && tracked.has(binding.identifier)) {
+          throw path.buildCodeFrameError('Bingo: assign reactive variables individually')
+        }
+      }
+    },
+  })
+  return tracked
+}
+
+function jsxName(name: t.JSXIdentifier | t.JSXNamespacedName) {
+  return t.isJSXIdentifier(name) ? name.name : name.namespace.name + ':' + name.name.name
+}
+
+function componentName(name: t.JSXIdentifier | t.JSXMemberExpression): t.Expression {
+  return t.isJSXIdentifier(name)
+    ? t.identifier(name.name)
+    : t.memberExpression(componentName(name.object), t.identifier(name.property.name))
+}
+
+function isSvg(path: NodePath<t.JSXElement>) {
+  let parent: NodePath | null = path
+  while (parent) {
+    if (parent.isJSXElement()) {
+      const name = parent.node.openingElement.name
+      if (t.isJSXIdentifier(name, { name: 'svg' })) return true
+      if (parent !== path && t.isJSXIdentifier(name, { name: 'foreignObject' })) return false
+    }
+    parent = parent.parentPath
+  }
+  return false
+}
+
+function getter(key: string, expr: t.Expression) {
+  return t.objectMethod(
+    'get',
+    t.stringLiteral(key),
+    [],
+    t.blockStatement([t.returnStatement(expr)]),
+  )
+}
+
+// Whitespace between expressions on a single line is visible; indentation on empty lines is not.
+function jsxText(value: string) {
+  const lines = value.replace(/\t/g, ' ').split(/\r\n|\n|\r/)
+  return lines
+    .map((s, i) => {
+      if (i) s = s.trimStart()
+      if (i !== lines.length - 1) s = s.trimEnd()
+      return s
+    })
+    .filter(Boolean)
+    .join(' ')
+}
+
+// Projection is safe only when parameter reads are immediate zero-argument accessor calls.
+// Escaped accessors, nested functions, JSX subtrees and dynamic attributes keep ordinary row scopes.
+function planLists(program: NodePath<t.Program>) {
+  const planned = new WeakMap<t.JSXElement, t.Expression[]>()
+  program.traverse({
+    JSXElement(path) {
+      const tag = path.node.openingElement.name
+      const parent = path.parentPath
+      if (!t.isJSXIdentifier(tag) || !parent.isJSXElement() || isSvg(path)) return
+      const host = parent.node.openingElement.name
+      if (!t.isJSXIdentifier(host) || !/^[a-z]/.test(host.name)) return
+      const binding = path.scope.getBinding(tag.name)?.path
+      if (
+        !binding?.isImportSpecifier() ||
+        !t.isIdentifier(binding.node.imported, { name: 'For' }) ||
+        !binding.parentPath.isImportDeclaration() ||
+        binding.parentPath.node.source.value !== '@bingo/core'
+      )
+        return
+      const slots = path
+        .get('children')
+        .filter((child) => !child.isJSXText() || jsxText(child.node.value))
+      if (slots.length !== 1 || !slots[0].isJSXExpressionContainer()) return
+      const fn = slots[0].get('expression')
+      if (!fn.isArrowFunctionExpression() || fn.node.async) return
+      planned.set(path.node, [])
+      const body = fn.node.body
+      if (!t.isJSXElement(body) || !t.isJSXIdentifier(body.openingElement.name)) return
+      const name = body.openingElement.name.name
+      if (!/^[a-z][a-z0-9]*$/.test(name) || name === 'svg') return
+      const attrs: t.ObjectProperty[] = []
+      for (const attr of body.openingElement.attributes) {
+        if (
+          !t.isJSXAttribute(attr) ||
+          !t.isJSXIdentifier(attr.name) ||
+          /^(on|ref$|value$|selected$|checked$)/i.test(attr.name.name)
+        )
+          return
+        if (attr.value && !t.isStringLiteral(attr.value)) return
+        attrs.push(
+          t.objectProperty(t.stringLiteral(attr.name.name), attr.value ?? t.booleanLiteral(true)),
+        )
+      }
+      const content = body.children.filter((c) => !t.isJSXText(c) || jsxText(c.value))
+      if (content.length !== 1 || !t.isJSXExpressionContainer(content[0])) return
+      const slot = content[0]
+      if (!t.isExpression(slot.expression)) return
+      let unsafe = false
+      t.traverseFast(slot.expression, (n) => {
+        if (t.isFunction(n) || t.isJSXElement(n) || t.isJSXFragment(n) || t.isClass(n))
+          unsafe = true
+      })
+      if (unsafe || fn.node.params.length > 2) return
+      const reads: NodePath[] = []
+      for (const param of fn.node.params) {
+        if (!t.isIdentifier(param)) return
+        const parameter = fn.scope.getBinding(param.name)
+        if (!parameter || !parameter.constant) return
+        for (const ref of parameter.referencePaths) {
+          if (
+            ref.key !== 'callee' ||
+            !ref.parentPath?.isCallExpression() ||
+            ref.parentPath.node.arguments.length
+          )
+            return
+          reads.push(ref.parentPath)
+        }
+      }
+      for (const call of reads)
+        call.replaceWith(t.cloneNode((call.node as t.CallExpression).callee))
+      fn.node.body = slot.expression
+      planned.set(path.node, [
+        t.stringLiteral(name),
+        attrs.length ? t.objectExpression(attrs) : t.nullLiteral(),
+        t.booleanLiteral(fn.node.params.length === 2),
+      ])
+    },
+  })
+  return planned
+}
+
+function plugin(runtime: string): PluginObj {
+  return {
+    name: 'bingo',
+    visitor: {
+      Program(program) {
+        const helpers = new Map<Helper, t.Identifier>()
+        const helper = (key: Helper) => {
+          let id = helpers.get(key)
+          if (!id) {
+            id = program.scope.generateUidIdentifier('bg_' + key)
+            helpers.set(key, id)
+          }
+          return t.cloneNode(id)
+        }
+        const tracked = transformState(program, helper)
+        const lists = planLists(program)
+        const lazy = (expr: t.Expression) => t.arrowFunctionExpression([], expr)
+        const built = new WeakSet<t.Expression>()
+        const hoisted: t.VariableDeclaration[] = []
+        const statics = new WeakSet<t.JSXElement>()
+        // Discover static trees before replacing their children. Only hoist the outermost tree.
+        program.traverse({
+          JSXElement: {
+            exit({ node }) {
+              const opening = node.openingElement
+              if (
+                !t.isJSXIdentifier(opening.name) ||
+                !/^[a-z]/.test(opening.name.name) ||
+                opening.name.name.includes('-')
+              )
+                return
+              if (
+                !opening.attributes.every(
+                  (a) =>
+                    t.isJSXAttribute(a) &&
+                    !/^(ref$|on[A-Z]|bind:)/.test(jsxName(a.name)) &&
+                    (!a.value || t.isStringLiteral(a.value)),
+                )
+              )
+                return
+              if (
+                node.children.every(
+                  (child) => t.isJSXText(child) || (t.isJSXElement(child) && statics.has(child)),
+                )
+              )
+                statics.add(node)
+            },
+          },
+        })
+
+        function lower(path: NodePath<t.JSXElement | t.JSXFragment>) {
+          const node = path.node
+          const opening = t.isJSXElement(node) ? node.openingElement : null
+          const name = opening?.name
+          if (t.isJSXNamespacedName(name)) throw path.buildCodeFrameError('Bingo: invalid tag name')
+          const native = t.isJSXIdentifier(name) && /^[a-z]/.test(name.name)
+          const props: (t.ObjectMethod | t.ObjectProperty)[] = []
+          for (const attr of opening?.attributes ?? []) {
+            if (t.isJSXSpreadAttribute(attr))
+              throw path.buildCodeFrameError(
+                'Bingo: use explicit JSX attributes instead of spreads',
+              )
+            const key = jsxName(attr.name)
+            const expr = t.isJSXExpressionContainer(attr.value)
+              ? attr.value.expression
+              : (attr.value ?? t.booleanLiteral(true))
+            if (!t.isExpression(expr))
+              throw path.buildCodeFrameError('Bingo: missing attribute expression')
+            if (!native) {
+              // Static literals and stable function parameters do not need a getter per instance.
+              // Leave live bindings, mutable variables and late-initialized declarations lazy.
+              const source = t.isIdentifier(expr) ? path.scope.getBinding(expr.name) : undefined
+              const fixed =
+                t.isStringLiteral(expr) ||
+                t.isBooleanLiteral(expr) ||
+                t.isNumericLiteral(expr) ||
+                t.isNullLiteral(expr) ||
+                (source?.kind === 'param' &&
+                  source.constant &&
+                  source.scope.path.isFunction() &&
+                  !!path.find((p) => p.key === 'body' && p.parentPath === source.scope.path))
+              props.push(
+                fixed && key !== '__proto__'
+                  ? t.objectProperty(t.stringLiteral(key), expr)
+                  : getter(key, expr),
+              )
+              continue
+            }
+            if (
+              /^on/i.test(key) &&
+              (!/^on[A-Z]/.test(key) || !t.isJSXExpressionContainer(attr.value))
+            ) {
+              throw path.buildCodeFrameError(
+                'Bingo: pass a function using onClick={handler} or another camelCase event',
+              )
+            }
+            if (key === 'ref' && !t.isJSXExpressionContainer(attr.value)) {
+              throw path.buildCodeFrameError('Bingo: ref expects a callback')
+            }
+            let value: t.Expression
+            if (key.startsWith('bind:')) {
+              if (!['bind:value', 'bind:checked'].includes(key) || !t.isMemberExpression(expr)) {
+                throw path.buildCodeFrameError(
+                  'Bingo: bind:value / bind:checked requires a component let or a writable signal.value',
+                )
+              }
+              const binding = t.isIdentifier(expr.object) && path.scope.getBinding(expr.object.name)
+              if (binding && tracked.get(binding.identifier) === 'computed') {
+                throw path.buildCodeFrameError('Bingo: cannot bind to a derived value')
+              }
+              if (
+                binding &&
+                tracked.get(binding.identifier) === 'signal' &&
+                !expr.computed &&
+                t.isIdentifier(expr.property, { name: 'value' })
+              ) {
+                props.push(t.objectProperty(t.stringLiteral(key), expr.object))
+                continue
+              }
+              const input = path.scope.generateUidIdentifier('input')
+              value = t.arrayExpression([
+                lazy(expr),
+                t.arrowFunctionExpression(
+                  [input],
+                  t.assignmentExpression('=', t.cloneNode(expr), input),
+                ),
+              ])
+            } else {
+              value = !attr.value || t.isStringLiteral(attr.value) ? expr : lazy(expr)
+            }
+            props.push(t.objectProperty(t.stringLiteral(key), value))
+          }
+          const children: t.Expression[] = []
+          for (const child of node.children) {
+            if (t.isJSXText(child)) {
+              const text = jsxText(child.value)
+              if (text) children.push(t.stringLiteral(text))
+            } else if (t.isJSXExpressionContainer(child)) {
+              const expr = child.expression
+              if (t.isJSXEmptyExpression(expr)) continue
+              children.push((!name || native) && !built.has(expr) ? lazy(expr) : expr)
+            } else {
+              throw path.buildCodeFrameError('Bingo: unsupported JSX child')
+            }
+          }
+          let out: t.CallExpression
+          if (!name) out = t.callExpression(helper('fragment'), [t.arrayExpression(children)])
+          else if (native && t.isJSXIdentifier(name)) {
+            const svg = path.isJSXElement() && isSvg(path)
+            const single =
+              !svg &&
+              name.name !== 'script' &&
+              !name.name.includes('-') &&
+              !props.length &&
+              children.length === 1 &&
+              t.isArrowFunctionExpression(children[0])
+                ? children[0]
+                : undefined
+            // A stable local can be passed by reference. Read .value inside the binding,
+            // including on the first run, so getters and computed values remain tracked.
+            const member = single?.body
+            let source: t.Identifier | undefined
+            if (
+              t.isMemberExpression(member) &&
+              !member.computed &&
+              t.isIdentifier(member.property, { name: 'value' }) &&
+              t.isIdentifier(member.object)
+            ) {
+              const binding = path.scope.getBinding(member.object.name)
+              if (
+                binding?.constant &&
+                binding.kind === 'const' &&
+                binding.path.isVariableDeclarator() &&
+                binding.path.node.end != null &&
+                node.start != null &&
+                binding.path.node.end < node.start
+              )
+                source = member.object
+            }
+            const args: t.Expression[] = [
+              t.stringLiteral(name.name),
+              source ?? (props.length ? t.objectExpression(props) : t.nullLiteral()),
+              source ? t.nullLiteral() : (single ?? t.arrayExpression(children)),
+            ]
+            if (svg) args.push(t.booleanLiteral(true))
+            out = t.callExpression(helper('element'), args)
+          } else {
+            if (children.length)
+              props.push(
+                getter(
+                  'children',
+                  children.length === 1 ? children[0] : t.arrayExpression(children),
+                ),
+              )
+            const plan = t.isJSXElement(node) ? lists.get(node) : undefined
+            out = plan
+              ? t.callExpression(helper('listBlock'), [t.objectExpression(props), ...plan])
+              : t.callExpression(helper('component'), [
+                  componentName(name),
+                  t.objectExpression(props),
+                ])
+          }
+          if (
+            t.isJSXElement(node) &&
+            statics.has(node) &&
+            !(path.parentPath.isJSXElement() && statics.has(path.parentPath.node)) &&
+            node.children.length
+          ) {
+            const id = program.scope.generateUidIdentifier('view')
+            const create = t.callExpression(helper('template'), [lazy(out)])
+            t.addComment(create, 'leading', '#__PURE__')
+            hoisted.push(t.variableDeclaration('const', [t.variableDeclarator(id, create)]))
+            out = t.callExpression(t.cloneNode(id), [])
+          }
+          built.add(out)
+          t.inherits(out, node)
+          path.replaceWith(
+            path.parentPath.isJSXElement() || path.parentPath.isJSXFragment()
+              ? t.jsxExpressionContainer(out)
+              : out,
+          )
+        }
+        program.traverse({ JSXElement: { exit: lower }, JSXFragment: { exit: lower } })
+        if (hoisted.length) program.unshiftContainer('body', hoisted)
+        if (helpers.size)
+          program.unshiftContainer(
+            'body',
+            t.importDeclaration(
+              [...helpers].map(([key, id]) => t.importSpecifier(id, t.identifier(key))),
+              t.stringLiteral(runtime),
+            ),
+          )
+      },
+    },
+  }
+}
+
+/** Transforms JSX and reactive bindings. Any remaining TS syntax is handled by Vite. */
+export function compile(source: string, options: CompileOptions = {}) {
+  const filename = options.filename ?? 'Component.tsx'
+  const result = transformSync(source, {
+    filename,
+    sourceFileName: filename,
+    sourceMaps: true,
+    configFile: false,
+    babelrc: false,
+    parserOpts: { plugins: ['jsx', 'typescript'] },
+    plugins: [plugin(options.runtime ?? '@bingo/core')],
+  })
+  if (result?.code == null) throw new Error('Bingo: failed to compile ' + filename)
+  return { code: result.code, map: result.map ?? null }
+}
