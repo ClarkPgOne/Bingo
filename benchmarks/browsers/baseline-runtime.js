@@ -1,4 +1,4 @@
-// Frozen from Bingo b854df2 for the same-workload comparison.
+// Frozen from Bingo c1d7eca for the same-workload comparison.
 // packages/scheduler/dist/index.js
 var queue = [];
 var callbacks = /* @__PURE__ */ new Map();
@@ -112,7 +112,6 @@ function invoke(task) {
     task.stop();
 }
 var Scope = class {
-  tasks;
   get hasTasks() {
     return !!this.tasks;
   }
@@ -228,10 +227,12 @@ var Dependency = class {
   second;
   track(observer = active) {
     const current = this.subscribers;
-    if (!observer || current === observer || this.second === observer)
+    if (!observer)
       return;
     if (!current)
       this.subscribers = observer;
+    else if (current === observer || this.second === observer)
+      return;
     else if (current instanceof Set) {
       if (current.has(observer))
         return;
@@ -292,11 +293,6 @@ function signal(initial) {
   return new Cell(initial);
 }
 var Observer = class extends Scope {
-  firstDep;
-  secondDep;
-  rest;
-  stopped = false;
-  parent;
   constructor(attached = true) {
     super();
     if (attached) {
@@ -309,17 +305,25 @@ var Observer = class extends Scope {
       this.firstDep = dep;
     else if (!this.secondDep)
       this.secondDep = dep;
-    else
-      (this.rest ??= []).push(dep);
+    else {
+      const i = this.used ?? 0;
+      (this.rest ??= [])[i] = dep;
+      this.used = i + 1;
+    }
   }
   reset() {
     this.firstDep?.remove(this);
     this.secondDep?.remove(this);
     this.firstDep = this.secondDep = void 0;
-    if (this.rest) {
-      for (const dep of this.rest)
-        dep.remove(this);
-      this.rest.length = 0;
+    const deps = this.rest;
+    if (deps) {
+      for (let i = 0; i < this.used; i++) {
+        deps[i].remove(this);
+        deps[i] = void 0;
+      }
+      if (deps.length > 128 && this.used < deps.length / 4)
+        this.rest = void 0;
+      this.used = 0;
     }
     this.clear();
   }
@@ -352,7 +356,6 @@ var Observer = class extends Scope {
   }
 };
 var Reaction = class extends Observer {
-  slot;
   start() {
     try {
       this.track();
@@ -438,10 +441,6 @@ var Block = class {
   }
 };
 var Binding = class extends Reaction {
-  text;
-  startNode;
-  endNode;
-  initial;
   insert(parent, before = null, sole = false) {
     this.start();
     if (typeof this.initial === "string") {
@@ -454,12 +453,19 @@ var Binding = class extends Reaction {
       }
       this.initial = this.text = document.createTextNode(this.initial);
     }
-    if (Array.isArray(this.initial) && this.initial.length >= 32)
-      this.initial = fragment(this.initial);
-    if (this.initial instanceof Node && !before)
-      parent.appendChild(this.initial);
-    else
-      append(parent, this.initial, before);
+    const content = this.initial;
+    if (Array.isArray(content)) {
+      if (content.length >= 32)
+        append(parent, fragment(content), before);
+      else
+        for (const child of content) {
+          if (!before && child instanceof Node)
+            parent.appendChild(child);
+          else
+            append(parent, child, before);
+        }
+    } else
+      append(parent, content, before);
     this.initial = void 0;
   }
   execute() {
@@ -494,17 +500,14 @@ var Binding = class extends Reaction {
   }
 };
 var Expression = class extends Binding {
-  getter;
-  source;
-  constructor(getter, source) {
+  constructor(getter) {
     super();
-    this.getter = getter;
-    this.source = source;
+    if (getter)
+      this.getter = getter;
   }
-  // An ordinary signal read has a single, known dependency. Bypass temporary tracker
-  // installation for the first text node. Later changes still use the full binding.
-  insertSource(parent) {
-    const source = this.source;
+  // Keep the first signal text read off the general tracking path.
+  insertSource(parent, source) {
+    this.source = source;
     if (source instanceof Cell) {
       const value = source.peek();
       if (typeof value === "string" || typeof value === "number") {
@@ -903,9 +906,9 @@ var FieldBinding = class extends Reaction {
   }
 };
 function element(tag, data, children, svg = false) {
-  const node = svg ? document.createElementNS(svgNS, tag) : document.createElement(tag);
+  const node = typeof tag !== "string" ? tag : svg ? document.createElementNS(svgNS, tag) : document.createElement(tag);
   if (children === null) {
-    new Expression(void 0, data).insertSource(node);
+    new Expression().insertSource(node, data);
     return node;
   }
   if (typeof children === "function")
@@ -1012,8 +1015,10 @@ function indexFrom(key, min, max) {
   return Number.isInteger(n) && n >= min && n < max && String(n) === key;
 }
 var Fields = class {
-  values = /* @__PURE__ */ new Map();
-  present = /* @__PURE__ */ new Map();
+  // An enumeration-only subscription needs neither map. A second value read
+  // or an "in" check only allocates the map for that operation.
+  values;
+  present;
   shape;
   budget = 32;
   deleted;
@@ -1023,26 +1028,31 @@ var Fields = class {
     if (!dep) {
       if (--this.budget === 0) {
         for (const fields of [this.values, this.present]) {
+          if (!fields)
+            continue;
           for (const [name, slot] of fields)
             if (slot.empty)
               fields.delete(name);
         }
-        this.budget = Math.max(32, this.values.size + this.present.size);
+        this.budget = Math.max(32, this.size);
       }
       map.set(key, dep = createDependency());
     }
     dep.track();
   }
+  get size() {
+    return (this.values?.size ?? 0) + (this.present?.size ?? 0);
+  }
   forget(key) {
-    if (!this.values.has(key) && !this.present.has(key))
+    if (!this.values?.has(key) && !this.present?.has(key))
       return;
     if (!this.deleted) {
       this.deleted = [];
       queueMicrotask(() => {
         for (const deleted of this.deleted) {
-          if (this.values.get(deleted)?.empty)
+          if (this.values?.get(deleted)?.empty)
             this.values.delete(deleted);
-          if (this.present.get(deleted)?.empty)
+          if (this.present?.get(deleted)?.empty)
             this.present.delete(deleted);
         }
         this.deleted = void 0;
@@ -1051,53 +1061,59 @@ var Fields = class {
     this.deleted.push(key);
   }
 };
-var Handler = class extends Dependency {
+var Handler = class {
   field;
-  fields;
-  // Dirty computed values can outlive a detached branch through its subscription slot.
-  // Remember only the property kind here. The WeakMap owns all raw-to-proxy links.
-  dataField = false;
+  dep;
+  child;
+  wrapped;
   watch(key) {
     if (this.field === key) {
-      super.track();
-    } else if (this.field === void 0 || this.empty && !this.fields?.values.has(key)) {
-      this.dataField = false;
+      this.dep.track();
+    } else if (!this.dep || this.dep.empty && !this.fields?.values?.has(key)) {
+      this.child = this.wrapped = void 0;
       this.field = key;
-      super.track();
+      (this.dep ??= createDependency()).track();
     } else {
       const fields = this.fields ??= new Fields();
-      fields.track(fields.values, key);
+      fields.track(fields.values ??= /* @__PURE__ */ new Map(), key);
     }
   }
   trigger(key) {
     if (this.field === key) {
-      this.dataField = false;
-      super.notify();
+      if (this.child)
+        this.child = this.wrapped = void 0;
+      this.dep.notify();
     } else
-      this.fields?.values.get(key)?.notify();
+      this.fields?.values?.get(key)?.notify();
   }
   get(target, key, receiver) {
     if (key === RAW)
       return receiver === proxies.get(target) ? target : void 0;
     const value = Reflect.get(target, key, receiver);
+    if (this.child === value && value !== void 0 && this.field === key && Object.isExtensible(target)) {
+      if (isTracking())
+        this.dep.track();
+      return this.wrapped;
+    }
     if (typeof value === "function" && Array.isArray(target) && mutators.has(value) && !Object.hasOwn(target, key))
       return mutators.get(value);
     if (isTracking())
       this.watch(key);
     if (value === null || typeof value !== "object")
       return value;
-    if (this.field === key && this.dataField && Object.isExtensible(target))
-      return reactive(value);
     const desc = Reflect.getOwnPropertyDescriptor(target, key);
     if (desc && !desc.configurable && "value" in desc && !desc.writable)
       return value;
-    if (this.field === key && desc?.configurable && "value" in desc)
-      this.dataField = true;
-    return reactive(value);
+    const wrapped = reactive(value);
+    if (this.field === key && desc?.configurable && "value" in desc) {
+      this.child = value;
+      this.wrapped = wrapped;
+    }
+    return wrapped;
   }
   defineProperty(target, key, desc) {
     if (this.field === key)
-      this.dataField = false;
+      this.child = this.wrapped = void 0;
     return Reflect.defineProperty(target, key, desc);
   }
   has(target, key) {
@@ -1105,7 +1121,7 @@ var Handler = class extends Dependency {
       return true;
     if (isTracking()) {
       const fields = this.fields ??= new Fields();
-      fields.track(fields.present, key);
+      fields.track(fields.present ??= /* @__PURE__ */ new Map(), key);
     }
     return Reflect.has(target, key);
   }
@@ -1147,7 +1163,7 @@ var Handler = class extends Dependency {
     if (added || desc?.set || !Object.is(raw(desc?.value), value))
       this.trigger(key);
     if (added) {
-      this.fields?.present.get(key)?.notify();
+      this.fields?.present?.get(key)?.notify();
       this.fields?.shape?.notify();
     }
     return true;
@@ -1159,7 +1175,7 @@ var Handler = class extends Dependency {
     if (had) {
       this.trigger(key);
       const fields = this.fields;
-      fields?.present.get(key)?.notify();
+      fields?.present?.get(key)?.notify();
       fields?.shape?.notify();
       fields?.forget(key);
     }
@@ -1172,16 +1188,18 @@ var Handler = class extends Dependency {
     if (!fields)
       return;
     fields.shape?.notify();
-    if (oldLength - length < fields.values.size + fields.present.size) {
+    if (oldLength - length < fields.size) {
       for (let i = length; i < oldLength; i++) {
         const key = String(i);
-        fields.values.get(key)?.notify();
-        fields.present.get(key)?.notify();
+        fields.values?.get(key)?.notify();
+        fields.present?.get(key)?.notify();
         fields.forget(key);
       }
       return;
     }
     for (const map of [fields.values, fields.present]) {
+      if (!map)
+        continue;
       for (const [key, dep] of map) {
         if (indexFrom(key, length, oldLength)) {
           dep.notify();

@@ -96,6 +96,11 @@ try {
     const targets = page.locator('.browsers .mount-target')
     assert.match(await get('.browsers .gain h3'), /Target ≤ 1\.5× Vanilla JS time/)
     assert.equal(await targets.count(), 3)
+    assert.equal(await page.locator('.browsers .mount-retest').count(), 3)
+    assert.match(
+      await page.locator('.browsers .mount-retest').first().textContent(),
+      /30 alternating rounds .*× native/,
+    )
     assert.equal(
       await page.getByRole('table', { name: 'Template cloning' }).locator('tbody td').count(),
       6,
@@ -149,8 +154,11 @@ try {
     await picker.selectOption('cold')
     await checkTable(/Deep reactivity · First mount/, 'proxy')
     assert.equal(await targets.count(), 0)
-    assert.equal(await page.locator('.proxy-report tbody tr').count(), 3)
-    assert.equal(await page.locator('.proxy-report tbody td').count(), 9)
+    for (const name of ['Reactive proxy setup time', 'Proxy setup retest']) {
+      const table = page.getByRole('table', { name, exact: true })
+      assert.equal(await table.locator('tbody tr').count(), 3)
+      assert.equal(await table.locator('tbody td').count(), 9)
+    }
     await click('Frames')
     assert.equal(await picker.inputValue(), 'fps')
     await checkTable(/Deep reactivity · Measured FPS/, 'frames')
@@ -178,8 +186,54 @@ try {
     await checkTable(/Large form · RSS change/, 'rss')
     await picker.selectOption('heap')
     await checkTable(/Large form · JS heap change/, 'heap')
+    await click('Deep reactivity')
+    await checkTable(/Deep reactivity · JS heap change/, 'subscription-memory')
+    const subscriptions = page.getByRole('table', { name: 'Retained subscriptions' })
+    assert.equal(await subscriptions.locator('tbody tr').count(), 4)
+    assert.equal(await subscriptions.locator('tbody td').count(), 12)
+    await click('Large form')
+    assert.equal(await subscriptions.count(), 0)
     await click('Rendering')
     assert.equal(await picker.inputValue(), 'cold')
+    await picker.selectOption('update')
+    await checkTable(/Large form · Partial update \(µs\)/, 'input')
+    if (!url) {
+      const { browsers } = JSON.parse(
+        readFileSync(new URL('../benchmarks/results/browsers.json', import.meta.url), 'utf8'),
+      )
+      assert.deepEqual(
+        await report.locator('.impl-bingo td').allTextContents(),
+        ['chrome', 'firefox', 'webkit'].map((key) =>
+          (browsers[key].scenes.form.bingo.update * 1000).toFixed(2),
+        ),
+      )
+    }
+    const inputs = page.getByRole('table', { name: 'Single input retest' })
+    assert.equal(await inputs.locator('tbody td').count(), 9)
+    if (!url) {
+      const { browsers } = JSON.parse(
+        readFileSync(new URL('../benchmarks/results/inputs.json', import.meta.url), 'utf8'),
+      )
+      for (const key of ['chrome', 'firefox', 'webkit']) {
+        const {
+          name,
+          summary: { inputUs: row },
+        } = browsers[key]
+        assert.deepEqual(
+          await inputs
+            .getByRole('row', { name: new RegExp(name) })
+            .locator('td')
+            .allTextContents(),
+          [
+            row.before.toFixed(2),
+            row.bingo.toFixed(2),
+            row.improvementPct == null
+              ? '—'
+              : (Math.abs(row.improvementPct) < 0.05 ? 0 : row.improvementPct).toFixed(1) + '%',
+          ],
+        )
+      }
+    }
     await click('Workloads')
   }
   async function checkComplex(mobile = false) {

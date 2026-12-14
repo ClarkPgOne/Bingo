@@ -68,6 +68,12 @@
 .browsers .gain-grid > div {
   align-content: start;
 }
+.mount-retest {
+  color: var(--muted);
+  font-size: 12px;
+  grid-column: 1 / -1;
+  font-variant-numeric: tabular-nums;
+}
 .mount-target {
   display: flex;
   align-items: baseline;
@@ -255,4 +261,9 @@
   .suite-context {
     padding-inline: 15px;
   }
+}
+
+.browsers .subscription-study th:first-child {
+  width: 34%;
+  white-space: normal;
 }

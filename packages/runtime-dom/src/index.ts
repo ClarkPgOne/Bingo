@@ -1,4 +1,5 @@
 import {
+  Cell,
   createRoot,
   effect,
   isTracking,
@@ -116,6 +117,7 @@ class FieldBinding extends Reaction implements EventListenerObject {
           : node.value
     const src = this.source
     if (Array.isArray(src)) src[1](next)
+    else if (typeof next === 'string' && src instanceof Cell) src.write(next, this)
     else src.value = next
   }
   override stop() {

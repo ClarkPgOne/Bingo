@@ -106,6 +106,46 @@ for (const { bytes, other } of shared) {
   assert.equal(other.value, 2)
 }
 
+// A cached object result can keep the old payload alive independently of its
+// dependency slots. Warm the child caches and then leave the computed dirty.
+function staleResult() {
+  const source = reactive({ branch: { payload: new Uint8Array(1024) } })
+  const value = current.computed(() => {
+    void source.branch.payload
+    return source.branch.payload
+  })
+  const discarded = new WeakRef(value.value)
+  source.branch = { payload: new Uint8Array(1) }
+  return { value, discarded }
+}
+const stale = Array.from({ length: count }, staleResult)
+const staleCount = await retained(stale.map((s) => s.discarded))
+console.log('stale computed results', staleCount + '/' + stale.length, 'still reachable')
+assert.equal(staleCount, 0)
+for (const { value } of stale) assert.equal(value.value.length, 1)
+
+// Holding a computed beyond root disposal must not keep the last result alive.
+// Also dispose from within the read, before the result has been assigned.
+function stoppedResult(_, index) {
+  const source = current.signal(new Uint8Array(1024))
+  const { value, dispose } = current.createRoot((dispose) => ({
+    value: current.computed(() => {
+      if (index % 2) dispose()
+      return source.value
+    }),
+    dispose,
+  }))
+  const discarded = new WeakRef(value.value)
+  dispose()
+  source.value = new Uint8Array(1)
+  return { value, discarded }
+}
+const stopped = Array.from({ length: count }, stoppedResult)
+const stoppedCount = await retained(stopped.map((s) => s.discarded))
+console.log('stopped computed results', stoppedCount + '/' + count, 'still reachable')
+assert.equal(stoppedCount, 0)
+for (const { value } of stopped) assert.equal(value.value.length, 1)
+
 // While the effect remains mounted, all the signals dropped from its read path
 // must be collectible, even when its dependency buffer is reused.
 function shrinkingRead() {

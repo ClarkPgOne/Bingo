@@ -321,6 +321,58 @@ describe('lazy deep reactive state', () => {
     expect(pair).toHaveLastReturnedWith([1, 7])
     stop()
   })
+  it('keeps the first entry subscribed when value and membership tables grow', async () => {
+    const rows = reactive([0, 1, 2, 3])
+    const primary = vi.fn(() => rows[0])
+    const second = vi.fn(() => rows[1])
+    const has = vi.fn(() => 1 in rows)
+    const third = vi.fn(() => rows[2])
+    const hasThird = vi.fn(() => 2 in rows)
+    const stop = createRoot((dispose) => {
+      effect(primary)
+      effect(second)
+      effect(has)
+      effect(third)
+      effect(hasThird)
+      return dispose
+    })
+    rows[1] = 11
+    await nextTick()
+    expect(second).toHaveLastReturnedWith(11)
+    expect(has).toHaveBeenCalledOnce()
+    expect(third).toHaveBeenCalledOnce()
+    rows.length = 1
+    await nextTick()
+    expect(has).toHaveLastReturnedWith(false)
+    expect(hasThird).toHaveLastReturnedWith(false)
+    expect(second).toHaveLastReturnedWith(undefined)
+    expect(third).toHaveLastReturnedWith(undefined)
+    rows[1] = 21
+    rows[2] = 22
+    await nextTick()
+    expect(second).toHaveLastReturnedWith(21)
+    expect(third).toHaveLastReturnedWith(22)
+    expect(has).toHaveLastReturnedWith(true)
+    expect(hasThird).toHaveLastReturnedWith(true)
+    expect(primary).toHaveBeenCalledOnce()
+    stop()
+  })
+  it('reuses a single membership subscription when the query changes', async () => {
+    const state = reactive<Record<string, number>>({ a: 1 })
+    const key = signal('a')
+    const has = vi.fn(() => key.value in state)
+    const stop = effect(has)
+    key.value = 'b'
+    await nextTick()
+    delete state.a
+    await nextTick()
+    expect(has).toHaveBeenCalledTimes(2)
+    expect(has).toHaveLastReturnedWith(false)
+    state.b = 1
+    await nextTick()
+    expect(has).toHaveLastReturnedWith(true)
+    stop()
+  })
   it('supports splice, reverse, push and immediate computed reads inside one batch', async () => {
     const state = reactive({ rows: [{ price: 2 }, { price: 3 }] })
     const sum = computed(() => state.rows.reduce((acc, row) => acc + row.price, 0))

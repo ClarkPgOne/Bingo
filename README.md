@@ -96,7 +96,13 @@ Read the [component and API guide](docs/guide.md) and [architecture notes](docs/
 | `npm run size` | Check the core bundle for external dependencies and enforce its 5 KiB gzip budget. |
 | `npm run test:browser` | Exercise the production UI at desktop and mobile widths. Screenshots go in `test-results/`. |
 | `npm run bench` | Refresh the production list benchmark. |
-| `npm run bench:templates` | Compare first and warm mounts of 1,000 inventory cards with two live fields each. |
+| `npm run bench:subscriptions` | Measure retained JS heap for 10,000 live proxy subscriptions under Node with forced collection. |
+| `npm run verify:subscriptions` | Check retained heap medians for each subscription pattern. |
+| `npm run bench:tree` | Repeat cold mounts in 270 new documents, balancing all six orders of the two builds and native JS. |
+| `npm run verify:tree` | Verify the rotation, measurements, medians and ratios. |
+| `npm run bench:inputs` | Compare settled form input and first proxy subscriptions over 12 paired rounds. |
+| `npm run verify:inputs` | Recompute paired input and initialization medians from the recorded samples. |
+| `npm run bench:templates` | Compare first and warm mounts of 1,000 inventory cards with three local components and two live fields each. |
 | `npm run bench:deep-updates` | Rotate three Bingo builds through a longer 50-record update test. |
 | `npm run bench:browsers` | Run all three engines. Append `-- --quick` for a smoke test or `-- --resume` to continue a matching run. |
 | `npm run bench:firefox-form` | Repeat every Firefox form case after the main run and save the second set separately. |

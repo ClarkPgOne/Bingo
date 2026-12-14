@@ -18,12 +18,21 @@ const source = `
   import { mount, signal, flushSync } from '@bingo/core'
   export { flushSync }
 
+  function Category() {
+    return <span class="category">Office supplies</span>
+  }
+  function Location() {
+    return <small>Warehouse A</small>
+  }
+  function Warehouse() {
+    return <footer><Location /></footer>
+  }
   function InventoryCard(props) {
     const { title, stock } = props.item
     return (
       <article class="product">
         <header>
-          <span class="category">Office supplies</span>
+          <Category />
           <h3>{title.value}</h3>
         </header>
         <div class="availability">
@@ -31,7 +40,7 @@ const source = `
           <strong>{stock.value}</strong>
           <span>units</span>
         </div>
-        <footer><small>Warehouse A</small></footer>
+        <Warehouse />
       </article>
     )
   }
@@ -171,7 +180,7 @@ const results = {
     cpu: cpus()[0].model,
     platform: process.platform,
     arch: process.arch,
-    baseline: 'b854df2',
+    baseline: 'c1d7eca',
     count,
     slotsPerCard: 2,
     rounds,

@@ -1,5 +1,7 @@
 import { transformSync, type NodePath, type PluginObj } from '@babel/core'
 import * as t from '@babel/types'
+import { inlineComponents } from './inline.js'
+import { projectProps } from './props.js'
 
 export interface CompileOptions {
   filename?: string
@@ -220,8 +222,12 @@ function plugin(runtime: string): PluginObj {
           }
           return t.cloneNode(id)
         }
+        // Direct eval can call or reassign a component without leaving a binding reference.
+        const dynamicScope = program.scope.hasGlobal('eval')
+        if (!dynamicScope) inlineComponents(program)
         const tracked = transformState(program, helper)
         const lists = planLists(program)
+        const projected = dynamicScope ? undefined : projectProps(program)
         const lazy = (expr: t.Expression) => t.arrowFunctionExpression([], expr)
         const built = new WeakSet<t.Expression>()
         const hoisted: t.VariableDeclaration[] = []
@@ -458,7 +464,8 @@ function plugin(runtime: string): PluginObj {
               ? t.callExpression(helper('listBlock'), [t.objectExpression(props), ...plan])
               : t.callExpression(helper('component'), [
                   componentName(name),
-                  t.objectExpression(props),
+                  (t.isJSXElement(node) ? projected?.get(node) : undefined) ??
+                    t.objectExpression(props),
                 ])
           }
           if (t.isJSXElement(node) && candidates.has(node) && t.isJSXIdentifier(name)) {

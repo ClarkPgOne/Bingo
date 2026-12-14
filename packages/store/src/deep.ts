@@ -1,4 +1,4 @@
-import { createDependency, isTracking, untrack } from '@bingo/core'
+import { Dependency, createDependency, isTracking, untrack } from '@bingo/core'
 
 type Key = string | symbol
 type Dep = ReturnType<typeof createDependency>
@@ -36,23 +36,50 @@ function indexFrom(key: Key, min: number, max: number) {
   return Number.isInteger(n) && n >= min && n < max && String(n) === key
 }
 
+// The first entry can act as its own lookup table. Promote it to a map only
+// when two different keys need concurrent subscriptions of the same kind.
+class Entry extends Dependency {
+  constructor(public key: Key) {
+    super()
+  }
+  get(key: Key) {
+    return this.key === key ? this : undefined
+  }
+}
+
+type Table = Map<Key, Dep> | Entry
+
 // Allocate only for objects with several read keys, enumeration or membership subscriptions.
 class Fields {
-  // An enumeration-only subscription needs neither map. A second value read
-  // or an "in" check only allocates the map for that operation.
-  values?: Map<Key, Dep>
-  present?: Map<Key, Dep>
+  values?: Table
+  present?: Table
   shape?: Dep
   private budget = 32
   private deleted?: Key[]
 
   // Unbounded, changing queries (even for missing properties) must not grow the maps forever.
-  track(map: Map<Key, Dep>, key: Key) {
+  track(kind: 'values' | 'present', key: Key) {
+    let map = this[kind]
+    if (!map) {
+      this[kind] = map = new Entry(key)
+      map.track()
+      return
+    }
+    if (map instanceof Entry) {
+      if (map.key === key || map.empty) {
+        map.key = key
+        map.track()
+        return
+      }
+      const first = map
+      this[kind] = map = new Map<Key, Dep>()
+      map.set(first.key, first)
+    }
     let dep = map.get(key)
     if (!dep) {
       if (--this.budget === 0) {
         for (const fields of [this.values, this.present]) {
-          if (!fields) continue
+          if (!(fields instanceof Map)) continue
           for (const [name, slot] of fields) if (slot.empty) fields.delete(name)
         }
         this.budget = Math.max(32, this.size)
@@ -63,18 +90,27 @@ class Fields {
   }
 
   get size() {
-    return (this.values?.size ?? 0) + (this.present?.size ?? 0)
+    return (
+      (this.values instanceof Entry ? 1 : (this.values?.size ?? 0)) +
+      (this.present instanceof Entry ? 1 : (this.present?.size ?? 0))
+    )
   }
 
   forget(key: Key) {
-    if (!this.values?.has(key) && !this.present?.has(key)) return
+    if (
+      !(this.values instanceof Map && this.values.has(key)) &&
+      !(this.present instanceof Map && this.present.has(key))
+    )
+      return
     if (!this.deleted) {
       this.deleted = []
       // Subscribers may still read a missing field, so wait for reconciliation.
       queueMicrotask(() => {
         for (const deleted of this.deleted!) {
-          if (this.values?.get(deleted)?.empty) this.values.delete(deleted)
-          if (this.present?.get(deleted)?.empty) this.present.delete(deleted)
+          if (this.values instanceof Map && this.values.get(deleted)?.empty)
+            this.values.delete(deleted)
+          if (this.present instanceof Map && this.present.get(deleted)?.empty)
+            this.present.delete(deleted)
         }
         this.deleted = undefined
       })
@@ -83,33 +119,31 @@ class Fields {
   }
 }
 
-// An invalidated computed can hold a subscription until its next read. Keep the
-// subscription independent of the proxy so it cannot retain a detached subtree.
-class Handler implements ProxyHandler<object> {
+// The handler itself is the first subscription. Dirty computed values unlink
+// immediately, so their old paths cannot pin a cached child through this slot.
+class Handler extends Dependency implements ProxyHandler<object> {
   private field?: Key
-  private dep?: Dep
-  // Omit the extra own property entirely on single-field paths.
   declare private fields?: Fields
-  private child?: object
-  private wrapped?: object
+  declare private child?: object
+  declare private wrapped?: object
 
   private watch(key: Key) {
     if (this.field === key) {
-      this.dep!.track()
-    } else if (!this.dep || (this.dep.empty && !this.fields?.values?.has(key))) {
+      this.track()
+    } else if (this.empty && !this.fields?.values?.get(key)) {
       this.child = this.wrapped = undefined
       this.field = key
-      ;(this.dep ??= createDependency()).track()
+      this.track()
     } else {
       const fields = (this.fields ??= new Fields())
-      fields.track((fields.values ??= new Map()), key)
+      fields.track('values', key)
     }
   }
 
   private trigger(key: Key) {
     if (this.field === key) {
       if (this.child) this.child = this.wrapped = undefined
-      this.dep!.notify()
+      this.notify()
     } else this.fields?.values?.get(key)?.notify()
   }
 
@@ -124,7 +158,7 @@ class Handler implements ProxyHandler<object> {
       this.field === key &&
       Object.isExtensible(target)
     ) {
-      if (isTracking()) this.dep!.track()
+      if (isTracking()) this.track()
       return this.wrapped
     }
     if (
@@ -134,13 +168,20 @@ class Handler implements ProxyHandler<object> {
       !Object.hasOwn(target, key)
     )
       return mutators.get(value)
-    if (isTracking()) this.watch(key)
+    const repeat = this.field !== undefined
+    if (isTracking()) {
+      if (!repeat) {
+        this.field = key
+        this.track()
+      } else this.watch(key)
+    }
     if (value === null || typeof value !== 'object') return value
     // A proxy must return the exact value of a non-configurable, read-only own property.
     const desc = Reflect.getOwnPropertyDescriptor(target, key)
-    if (desc && !desc.configurable && 'value' in desc && !desc.writable) return value
+    if (desc && !desc.configurable && desc.writable === false) return value
     const wrapped = reactive(value)
-    if (this.field === key && desc?.configurable && 'value' in desc) {
+    // Skip allocating the child cache until a second access.
+    if (repeat && this.field === key && desc?.configurable && desc.writable !== undefined) {
       this.child = value
       this.wrapped = wrapped
     }
@@ -156,7 +197,7 @@ class Handler implements ProxyHandler<object> {
     if (key === RAW) return true
     if (isTracking()) {
       const fields = (this.fields ??= new Fields())
-      fields.track((fields.present ??= new Map()), key)
+      fields.track('present', key)
     }
     return Reflect.has(target, key)
   }
@@ -232,6 +273,10 @@ class Handler implements ProxyHandler<object> {
     }
     for (const map of [fields.values, fields.present]) {
       if (!map) continue
+      if (map instanceof Entry) {
+        if (indexFrom(map.key, length, oldLength)) map.notify()
+        continue
+      }
       for (const [key, dep] of map) {
         if (indexFrom(key, length, oldLength)) {
           dep.notify()

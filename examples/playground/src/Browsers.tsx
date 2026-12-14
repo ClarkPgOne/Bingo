@@ -1,4 +1,7 @@
 import { Copy, Icon } from './ui'
+import subscriptions from '../../../benchmarks/results/subscriptions.json'
+import rotated from '../../../benchmarks/results/tree.json'
+import inputs from '../../../benchmarks/results/inputs.json'
 import templates from '../../../benchmarks/results/templates.json'
 import updates from '../../../benchmarks/results/deep-updates.json'
 import './browsers.css'
@@ -22,7 +25,7 @@ const metrics = {
   cold: ['First mount', 'ms', 'Rendering'],
   coldLayout: ['First mount with layout', 'ms', 'Rendering'],
   mount: ['Warm mount', 'ms', 'Rendering'],
-  update: ['Partial update', 'ms', 'Rendering'],
+  update: ['Partial update', 'µs', 'Rendering'],
   layout: ['Update with layout', 'ms', 'Rendering'],
   unmount: ['Unmount', 'ms', 'Rendering'],
   fps: ['Measured FPS', 'FPS', 'Frames'],
@@ -89,6 +92,7 @@ function version(id: Id) {
 
 function format(value: number, metric: Metric) {
   const unit = metrics[metric][1]
+  if (unit === 'µs') return (value * 1000).toFixed(2)
   if (unit === 'MiB') return (value / 1048576).toFixed(2)
   if (unit === 'ms') return value.toFixed(value > 0 && value < 0.01 ? 4 : 3)
   return value.toFixed(2)
@@ -255,6 +259,12 @@ function comparison(scene: Scene, metric: Metric) {
                 {format(prev, metric)} → {format(next, metric)} {unit}
               </code>
               {showTarget && mountComparison(rows)}
+              {showTarget && (
+                <small class="mount-retest">
+                  {rotated.meta.rounds} alternating rounds ·{' '}
+                  {rotated.browsers[key].ratio.toFixed(2)}× native
+                </small>
+              )}
               {deepUpdate && <span class="update-delta">{updateChange(diff)}</span>}
             </div>
           )
@@ -332,8 +342,127 @@ function Supplemental(props: { cards: boolean }) {
       </div>
       <p class="suite-context">
         {cards
-          ? 'This separate test uses a repeated layout with two live fields per card. It measures a different workload from the recursive tree above.'
-          : 'This longer test rotates three builds through the same eight-level writes. Pre-regression is the older build from before deep updates slowed down. Before is the first English release. Each value is the median time per batch across rounds.'}
+          ? 'Each card contains three local components and two live fields. It measures a different workload from the recursive tree above.'
+          : 'This longer test rotates three builds through the same eight-level writes. Pre-regression is the older build from before deep updates slowed down. Before is the build at c1d7eca. Each value is the median time per batch across rounds.'}
+      </p>
+    </section>
+  )
+}
+
+function PairedStudy(props: { form: boolean }) {
+  const form = props.form
+  const { meta, browsers } = inputs
+  const { steps, rounds, baseline } = meta
+  const title = form ? 'Single input retest' : 'Proxy setup retest'
+  const unit = form ? 'µs per input' : 'ms per 1,000 records'
+  const metric = form ? 'inputUs' : 'totalMs'
+  const digits = form ? 2 : 3
+  const date = new Date(meta.date).toLocaleDateString('en-US', { timeZone: 'Asia/Shanghai' })
+  return (
+    <section class="panel report proxy-report supplementary">
+      <div class="report-tools">
+        <h3>{title}</h3>
+        <p>Paired medians · {unit}</p>
+      </div>
+      <div class="report-scroll" tabIndex={0}>
+        <table aria-label={title}>
+          <thead>
+            <tr>
+              <th scope="col">Browser</th>
+              <th scope="col">Before</th>
+              <th scope="col">After</th>
+              <th scope="col">Time saved</th>
+            </tr>
+          </thead>
+          <tbody>
+            {engines.map((engine) => {
+              const build = browsers[engine]
+              const { before, bingo, improvementPct } = build.summary[metric]
+              return (
+                <tr>
+                  <th scope="row">{build.name}</th>
+                  <td>{before.toFixed(digits)}</td>
+                  <td>{bingo.toFixed(digits)}</td>
+                  <td>
+                    {improvementPct == null
+                      ? '—'
+                      : (Math.abs(improvementPct) < 0.05 ? 0 : improvementPct).toFixed(1) + '%'}
+                  </td>
+                </tr>
+              )
+            })}
+          </tbody>
+        </table>
+      </div>
+      <div class="report-meta">
+        <span>
+          {date} · {rounds} paired rounds · baseline {baseline}
+        </span>
+        <code>npm run bench:inputs</code>
+      </div>
+      <p class="suite-context">
+        {form
+          ? 'Each round measures ' +
+            steps.toLocaleString('en-US') +
+            ' input events including validation. All 1,000 field values, messages and identities are checked after each round.'
+          : 'Every round uses fresh records and includes the first read and subscription at depth eight. Data creation and DOM work are excluded.'}{' '}
+        The builds alternate order. Negative savings indicate a slowdown. This separate run keeps
+        the original measurements above.
+      </p>
+    </section>
+  )
+}
+
+function SubscriptionStudy() {
+  const { workloads, meta } = subscriptions
+  const labels = {
+    pair: 'Two fields',
+    membership: 'Two fields + in',
+    three: 'Three fields',
+    deep: 'Depth eight',
+  }
+  const mib = (bytes: number) => (bytes / 1048576).toFixed(2)
+  return (
+    <section class="panel report proxy-report supplementary subscription-study">
+      <div class="report-tools">
+        <h3>Retained subscriptions</h3>
+        <p>Node.js · JS heap after collection · MiB</p>
+      </div>
+      <div class="report-scroll" tabIndex={0}>
+        <table aria-label="Retained subscriptions">
+          <thead>
+            <tr>
+              <th scope="col">Reads per row</th>
+              <th scope="col">Before</th>
+              <th scope="col">After</th>
+              <th scope="col">Saved</th>
+            </tr>
+          </thead>
+          <tbody>
+            {(Object.keys(labels) as (keyof typeof labels)[]).map((key) => {
+              const { before, bingo } = workloads[key].medianBytes
+              return (
+                <tr>
+                  <th scope="row">{labels[key]}</th>
+                  <td>{mib(before)}</td>
+                  <td>{mib(bingo)}</td>
+                  <td>{before > 0 ? ((100 * (before - bingo)) / before).toFixed(1) + '%' : '—'}</td>
+                </tr>
+              )
+            })}
+          </tbody>
+        </table>
+      </div>
+      <div class="report-meta">
+        <span>
+          Node {meta.node} · Median of {meta.rounds} rounds
+        </span>
+        <code>npm run bench:subscriptions</code>
+      </div>
+      <p class="suite-context">
+        This separate test measures live proxies, subscriptions and one effect per row for{' '}
+        {meta.rows.toLocaleString('en-US')} records. It excludes the raw records and DOM. The second
+        row also checks whether a key exists with the <code>in</code> operator.
       </p>
     </section>
   )
@@ -388,7 +517,7 @@ function ProxyDetails() {
   )
 }
 
-function frameRepeat(scene: Scene, metric: Metric) {
+function firefoxRepeat(scene: Scene, metric: Metric) {
   const repeat = repeats.find((sample) => sample.browsers.firefox.scenes[scene])
   const heading = 'Firefox ' + scene + ' retest'
   if (repeat?.referenceDate !== snapshot.meta.date) return null
@@ -427,9 +556,14 @@ function frameRepeat(scene: Scene, metric: Metric) {
         </table>
       </div>
       <div class="report-meta">
-        The longest callback interval in the first run occurred with {names[repeat.longest.id]} at
-        about {repeat.longest.ms.toFixed(0)} ms. We retested all implementations under the same
-        load. The main table keeps the original results. One slow frame cannot establish the cause.
+        {metrics[metric][2] === 'Frames'
+          ? 'The longest callback interval in the first run was ' +
+            repeat.longest.ms.toFixed(1) +
+            ' ms for ' +
+            names[repeat.longest.id] +
+            '. One slow frame cannot establish the cause.'
+          : 'The isolated retest repeats the full run’s workload for all six implementations in Firefox. The paired test uses longer sweeps across the entire form.'}{' '}
+        The main table keeps the original measurements.
       </div>
     </section>
   )
@@ -517,9 +651,20 @@ export function Browsers() {
       {scene === 'tree' && metric === 'cold' && <Supplemental cards={true} />}
       {scene === 'deep' && metric === 'update' && <Supplemental cards={false} />}
       {scene === 'deep' && metrics[metric][2] === 'Rendering' && <ProxyDetails />}
-      {metrics[metric][2] === 'Frames' && frameRepeat(scene, metric)}
+      {scene === 'deep' && metric === 'cold' && <PairedStudy form={false} />}
+      {scene === 'form' && metric === 'update' && <PairedStudy form={true} />}
+      {scene === 'deep' && metrics[metric][2] === 'Memory' && <SubscriptionStudy />}
+      {(metrics[metric][2] === 'Frames' || (scene === 'form' && metric === 'update')) &&
+        firefoxRepeat(scene, metric)}
       <div class="bench-note">
         <h3>Reading the results</h3>
+        {scene === 'tree' && metric === 'cold' && (
+          <p>
+            The separate mount retest rotates all six orders of Vanilla JS and the two Bingo builds.
+            It compares median times in fresh documents. Run <code>npm run bench:tree</code> to
+            reproduce it.
+          </p>
+        )}
         <p>{explanation(metric)}</p>
         {scene === 'deep' && (
           <p>Both versions of Bingo use the reactive API to track nested changes.</p>

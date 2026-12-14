@@ -228,3 +228,71 @@ it('drops unused dependency slots as a large dynamic read shrinks and grows', as
   await nextTick()
   expect(read).toHaveBeenCalledTimes(4)
 })
+
+it('unlinks dirty computed inputs without dropping a sibling or running cleanup early', () => {
+  const input = signal(1)
+  const clean = vi.fn()
+  const stop = createRoot((dispose) => {
+    const one = computed(() => {
+      onCleanup(clean)
+      return input.value * 2
+    })
+    const two = computed(() => input.value * 3)
+    expect([one.value, two.value]).toEqual([2, 3])
+    input.value++
+    input.value++
+    expect(clean).not.toHaveBeenCalled()
+    expect([two.value, one.value]).toEqual([9, 6])
+    expect(clean).toHaveBeenCalledOnce()
+    const three = computed(() => input.value * 4)
+    expect(three.value).toBe(12)
+    input.value++
+    expect([one.value, two.value, three.value]).toEqual([8, 12, 16])
+    return dispose
+  })
+  stop()
+  expect(clean).toHaveBeenCalledTimes(3)
+})
+
+it('invalidates chains of shared computed dependencies once and can resubscribe', async () => {
+  const state = signal(1)
+  const log: number[] = []
+  const stop = createRoot((dispose) => {
+    const a = computed(() => state.value + 2)
+    const b = computed(() => state.value + a.value)
+    const c = computed(() => a.value + b.value + state.value)
+    effect(() => {
+      log.push(c.value)
+    })
+    return dispose
+  })
+  state.value++
+  state.value++
+  await nextTick()
+  state.value++
+  await nextTick()
+  expect(log).toEqual([8, 16, 20])
+  stop()
+})
+
+it('returns the in-flight computed result when the read disposes its owner', () => {
+  const source = signal('first')
+  const cleanup = vi.fn()
+  let first = true
+  const result = createRoot((dispose) =>
+    computed(() => {
+      const item = source.value
+      if (first) {
+        first = false
+        onCleanup(cleanup)
+        dispose()
+      }
+      return item
+    }),
+  )
+  expect(result.value).toBe('first')
+  expect(cleanup).toHaveBeenCalledOnce()
+  source.value = 'second'
+  expect(result.value).toBe('second')
+  expect(cleanup).toHaveBeenCalledOnce()
+})

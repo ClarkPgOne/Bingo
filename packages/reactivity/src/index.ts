@@ -48,11 +48,11 @@ export class Scope {
         (tasks instanceof Set ? tasks.has(fn) : Array.isArray(tasks) && tasks.includes(fn)))
         ? () => fn()
         : fn
-    if (tasks instanceof Set) tasks.add(task)
-    else if (Array.isArray(tasks)) {
+    if (Array.isArray(tasks)) {
       tasks.push(task)
       if (tasks.length > 8) this.tasks = new Set(tasks)
-    } else this.tasks = [tasks, task]
+    } else if (tasks instanceof Set) tasks.add(task)
+    else this.tasks = [tasks, task]
   }
   delete(fn: Task) {
     const tasks = this.tasks
@@ -148,7 +148,7 @@ export class Dependency {
   }
   // Text + input bindings often share a source. Keep that pair inline even across re-runs.
   private subscribers?: Observer | Set<Observer>
-  private second?: Observer
+  declare private second?: Observer
   track(observer = active) {
     const current = this.subscribers
     if (!observer) return
@@ -167,20 +167,25 @@ export class Dependency {
   remove(sub: Observer) {
     const current = this.subscribers
     if (current === sub) {
-      this.subscribers = this.second
-      this.second = undefined
+      if (this.second) {
+        this.subscribers = this.second
+        this.second = undefined
+      } else this.subscribers = undefined
     } else if (this.second === sub) this.second = undefined
     else if (current instanceof Set) {
       current.delete(sub)
       if (current.size === 1) this.subscribers = current.values().next().value
     }
   }
-  notify() {
+  notify(except?: Observer) {
     const current = this.subscribers
-    if (current instanceof Set) for (const sub of current) sub.invalidate()
-    else {
-      current?.invalidate()
-      this.second?.invalidate()
+    if (current instanceof Set) {
+      for (const sub of current) if (sub !== except) sub.invalidate()
+    } else {
+      // The first computed may unsubscribe while invalidating.
+      const second = this.second
+      if (current !== except) current?.invalidate()
+      if (second !== except) second?.invalidate()
     }
   }
 }
@@ -197,9 +202,13 @@ export class Cell<T> extends Dependency implements Signal<T> {
     return this.current
   }
   set value(next: T) {
+    this.write(next)
+  }
+  // A control already showing the new value can skip its own notification.
+  write(next: T, except?: Observer) {
     if (Object.is(this.current, next)) return
     this.current = next
-    this.notify()
+    this.notify(except)
   }
 }
 
@@ -232,7 +241,7 @@ abstract class Observer extends Scope {
       this.used = i + 1
     }
   }
-  private reset() {
+  protected unlink() {
     this.firstDep?.remove(this)
     this.secondDep?.remove(this)
     this.firstDep = this.secondDep = undefined
@@ -248,6 +257,9 @@ abstract class Observer extends Scope {
       if (deps.length > 128 && this.used! < deps.length / 4) this.rest = undefined
       this.used = 0
     }
+  }
+  private reset() {
+    this.unlink()
     this.clear()
   }
   stop() {
@@ -326,9 +338,16 @@ class Computed<T> extends Observer implements ReadonlySignal<T> {
   constructor(private readonly read: () => T) {
     super()
   }
+  override stop() {
+    this.cached = undefined as T
+    super.stop()
+  }
   invalidate() {
     if (this.dirty) return
     this.dirty = true
+    this.cached = undefined as T
+    // Retain cleanup callbacks until reevaluation, but release obsolete inputs now.
+    this.unlink()
     this.dep.notify()
   }
   protected execute() {
@@ -339,6 +358,7 @@ class Computed<T> extends Observer implements ReadonlySignal<T> {
       this.dirty = false
     } finally {
       this.evaluating = false
+      if (this.dirty) this.unlink()
     }
   }
   get value() {
@@ -346,7 +366,10 @@ class Computed<T> extends Observer implements ReadonlySignal<T> {
     if (this.evaluating) throw new Error('Bingo: circular computed value')
     this.dep.track()
     if (this.dirty) this.run()
-    return this.cached
+    // The read itself may dispose its owner. Return that result without retaining it.
+    const result = this.cached
+    if (this.stopped) this.cached = undefined as T
+    return result
   }
 }
 export function computed<T>(read: () => T): ReadonlySignal<T> {

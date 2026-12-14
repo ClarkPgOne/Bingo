@@ -29,6 +29,21 @@ for (const id of ids) {
   if (ms > longest.ms) longest = { id, ms }
   const { times, idle } = repeats[id].frames
   const row = browsers.firefox.scenes[scene][id]
+  // The form report also shows the repeat's mount and per-event timings.
+  for (const [samples, fields, count] of [
+    [repeats[id].cold, ['cold', 'coldLayout'], meta.coldRounds],
+    [repeats[id].warm, ['mount', 'update', 'layout', 'unmount'], meta.rounds],
+  ]) {
+    assert.equal(samples.length, count)
+    const trim = Math.floor(count / 5)
+    const mean = (xs) => xs.reduce((a, b) => a + b, 0) / xs.length
+    for (const field of fields) {
+      const values = samples.map((r) => r[field]).sort((a, b) => a - b)
+      assert.ok(values.every((n) => Number.isFinite(n) && n >= 0))
+      const middle = mean(values.slice(trim, count - trim))
+      close(row[field], samples === repeats[id].warm && !middle ? mean(values) : middle)
+    }
+  }
   assert.equal(times.length, meta.frameCount)
   assert.equal(idle.length, meta.idleCount)
   close(row.fps, rate(times))
@@ -48,7 +63,7 @@ writeFileSync(
   JSON.stringify({ referenceDate, longest, meta, browsers }, null, 2) + '\n',
 )
 console.log(
-  'Verified and saved Firefox ' + scene + ' frame measurements for',
+  'Verified and saved Firefox ' + scene + ' timings and frame measurements for',
   ids.length,
   'adapters',
 )

@@ -121,6 +121,103 @@ it('handles two-way numeric, text, select and checkbox bindings', async () => {
   expect(check.checked).toBe(false)
 })
 
+it('skips the typing control’s own echo while composition, validation and peers stay live', async () => {
+  const validate = vi.fn((value: string) => (value.length >= 4 ? 'valid' : 'short'))
+  let set!: (value: string) => void
+  let read!: () => string
+  function Editor() {
+    let text = ''
+    set = (value) => {
+      text = value
+    }
+    read = () => text
+    return (
+      <section>
+        <input id="entry" bind:value={text} />
+        <input id="mirror" bind:value={text} />
+        <span>{validate(text)}</span>
+      </section>
+    )
+  }
+  render(Editor)
+  const input = find<HTMLInputElement>('#entry')
+  const mirror = find<HTMLInputElement>('#mirror')
+  const reads = vi.spyOn(input, 'value', 'get')
+  input.focus()
+  input.dispatchEvent(new CompositionEvent('compositionstart'))
+  input.value = 'caf'
+  input.setSelectionRange(1, 2)
+  input.dispatchEvent(new InputEvent('input', { bubbles: true, isComposing: true }))
+  await nextTick()
+  // Reading the event value is sufficient. There is no second DOM read during the flush.
+  expect(reads).toHaveBeenCalledOnce()
+  expect([input.selectionStart, input.selectionEnd]).toEqual([1, 2])
+  expect(mirror.value).toBe('caf')
+  expect(find('span').textContent).toBe('short')
+  input.value = 'café'
+  input.dispatchEvent(new CompositionEvent('compositionend', { data: 'é' }))
+  input.dispatchEvent(new InputEvent('input', { bubbles: true, data: 'é' }))
+  await nextTick()
+  expect(reads).toHaveBeenCalledTimes(2)
+  reads.mockRestore()
+  expect(mirror.value).toBe('café')
+  expect(find('span').textContent).toBe('valid')
+  expect(validate.mock.calls).toEqual([[''], ['caf'], ['café']])
+
+  set('pending')
+  input.value = 'local'
+  input.dispatchEvent(new Event('input'))
+  set('external')
+  await nextTick()
+  expect([input.value, mirror.value]).toEqual(['external', 'external'])
+  mirror.value = 'other'
+  mirror.dispatchEvent(new Event('input'))
+  await nextTick()
+  expect(input.value).toBe('other')
+  dispose?.()
+  input.value = 'stale'
+  input.dispatchEvent(new Event('input'))
+  expect(read()).toBe('other')
+  set('detached')
+  await nextTick()
+  expect(mirror.value).toBe('other')
+})
+
+it('still reflects normalized numbers and custom setters into the editing control', async () => {
+  const name = signal('')
+  const normalized = {
+    get value() {
+      return name.value
+    },
+    set value(text: string) {
+      name.value = text.trim().toUpperCase()
+    },
+  }
+  function Editor() {
+    let amount = 0
+    return (
+      <section>
+        <input id="qty" type="number" bind:value={amount} />
+        <input id="name" bind:value={normalized.value} />
+        <span>
+          {amount + 1} {name.value}
+        </span>
+      </section>
+    )
+  }
+  render(Editor)
+  const qty = find<HTMLInputElement>('#qty')
+  const text = find<HTMLInputElement>('#name')
+  qty.value = '004'
+  qty.dispatchEvent(new Event('input'))
+  text.value = '  ada '
+  text.dispatchEvent(new Event('input'))
+  await nextTick()
+  expect(qty.value).toBe('4')
+  expect(text.value).toBe('ADA')
+  expect(find('span').textContent).toBe('5 ADA')
+})
+
 it('passes live props, honors shadowing, object shorthand and closure writes', async () => {
   const ChildView = (props: { value: number; children: Child }) => (
     <span>
