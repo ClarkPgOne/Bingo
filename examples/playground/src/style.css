@@ -1136,11 +1136,16 @@ h1 {
   }
 }
 @media (max-width: 380px) {
-  .navbar nav {
-    gap: 7px;
+  .navbar {
+    height: auto;
+    padding-top: 6px;
+    flex-wrap: wrap;
   }
-  .navbar nav a {
-    font-size: 11px;
+  .navbar nav {
+    order: 1;
+    width: 100%;
+    height: 40px;
+    justify-content: space-between;
   }
   .tabs[aria-label='Choose an example'] {
     display: grid;
