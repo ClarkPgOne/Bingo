@@ -25,6 +25,12 @@ it('builds a portable app and refuses to overwrite an existing directory', () =>
   expect(manifest.dependencies['@bingo/router']).toBe('file:vendor/router')
   const router = JSON.parse(readFileSync(join(target, 'vendor/router/package.json'), 'utf8'))
   const core = JSON.parse(readFileSync(join(target, 'vendor/core/package.json'), 'utf8'))
+  expect(core.exports['./dense.css']).toBe('./dense.css')
+  expect(core.sideEffects).toContain('./dense.css')
+  expect(readFileSync(join(target, 'vendor/core/dense.css'), 'utf8')).toBe(
+    readFileSync('packages/core/dense.css', 'utf8'),
+  )
+  expect(readFileSync(join(target, 'src/main.tsx'), 'utf8')).toContain('@bingo/core/dense.css')
   expect(core.exports['./form.css']).toBe('./form.css')
   expect(core.sideEffects).toContain('./form.css')
   expect(readFileSync(join(target, 'vendor/core/form.css'), 'utf8')).toBe(

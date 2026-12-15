@@ -21,12 +21,36 @@ type Rows<T, Item = () => T, Index = () => number> = {
 type Selection = { value: string; matched: boolean } | Set<string>
 // An option is compiled before its select. Defer only the selected attribute,
 // carrying it through fragments and lists without replaying user expressions.
-type Body = string | ((selection?: Selection) => string)
+type Snapshot = string | ((selection?: Selection) => string)
+type Body = Snapshot | PendingBody
+type Request = { keyed: boolean; signal?: AbortSignal }
+
+// Delay only the affected subtree. The synchronous renderer never starts a loader.
+class PendingBody {
+  constructor(readonly resolve: (request: Request) => Promise<Snapshot>) {}
+}
 function output(body: Body, selection?: Selection) {
+  if (body instanceof PendingBody)
+    throw new TypeError(
+      'Bingo: renderToString is synchronous. Use renderToStringAsync or renderToStream',
+    )
   return typeof body === 'string' ? body : body(selection)
 }
 
 function join(parts: Body[]): Body {
+  if (parts.some((part) => part instanceof PendingBody))
+    return new PendingBody(async (request) => {
+      const result: Snapshot[] = []
+      for (const part of parts) {
+        request.signal?.throwIfAborted()
+        result.push(part instanceof PendingBody ? await part.resolve(request) : part)
+      }
+      return concatenate(result)
+    })
+  return concatenate(parts as Snapshot[])
+}
+
+function concatenate(parts: Snapshot[]): Snapshot {
   if (parts.every((part) => typeof part === 'string')) return parts.join('')
   return (selection) => {
     let result = ''
@@ -83,22 +107,76 @@ function render(child: unknown): Body {
     }
     return deferred ? join([...deferred, result]) : result
   }
+  if (child instanceof DeferredSection) {
+    return new PendingBody(async (request) => {
+      const view = await waitFor(request.signal, () => child.resolve(request.signal))
+      return renderSection(view, request)
+    })
+  }
   if (typeof child === 'object' && markup.has(child)) return markup.get(child)!
   return escape(scalar(child))
+}
+
+// Never keep request-local settings or a reactive owner installed across an await.
+function snapshot(view: View, includeKeys: boolean) {
+  const previous = keyed
+  keyed = includeKeys
+  try {
+    return render(view())
+  } finally {
+    keyed = previous
+  }
 }
 
 /** Render one synchronous snapshot. Dispose computations and cleanup handlers even on failure. */
 export function renderToString(view: () => unknown, options?: RenderOptions): string {
   return createRoot((dispose) => {
-    const previous = keyed
-    keyed = options?.keyed === true
     try {
-      return output(render(view()))
+      return output(snapshot(view, options?.keyed === true))
     } finally {
-      keyed = previous
       dispose()
     }
   }, true)
+}
+
+async function renderSection(view: View, request: Request): Promise<Snapshot> {
+  request.signal?.throwIfAborted()
+  const task = createRoot((release) => {
+    try {
+      return { release, body: snapshot(view, request.keyed) }
+    } catch (error) {
+      // Defer cleanup even for a synchronous failure so the original error wins.
+      return { release, error }
+    }
+  }, true)
+  // Keep the parent scope alive through all nested loads and views. Cleanup can
+  // reject an otherwise successful render, never a previously failed one.
+  let completed = false
+  try {
+    if ('error' in task) throw task.error
+    request.signal?.throwIfAborted()
+    const result = task.body instanceof PendingBody ? await task.body.resolve(request) : task.body
+    request.signal?.throwIfAborted()
+    completed = true
+    return result
+  } finally {
+    try {
+      task.release()
+    } catch (error) {
+      if (completed) throw error
+    }
+  }
+}
+
+/** Render a single ordered snapshot that can include nested asynchronous components. */
+export async function renderToStringAsync(
+  view: View,
+  options?: RenderOptions & { signal?: AbortSignal },
+): Promise<string> {
+  const request = { keyed: options?.keyed === true, signal: options?.signal }
+  const body = await renderSection(view, request)
+  request.signal?.throwIfAborted()
+  return output(body)
 }
 
 type View = () => unknown
@@ -108,6 +186,19 @@ class DeferredSection {
 }
 
 export type StreamSection = View | PromiseLike<View> | DeferredSection
+
+/** Create a server JSX component. Data loading and reactive view setup run in separate phases. */
+export function asyncComponent<P extends object, T>(
+  load: (props: P, signal?: AbortSignal) => PromiseLike<T>,
+  view: (data: T, props: P) => unknown,
+): (props: P) => JSX.Element {
+  // Server JSX is an opaque rendering token, just like element and fragment.
+  return (props) =>
+    defer(
+      (signal) => load(props, signal),
+      (data) => view(data, props),
+    ) as unknown as JSX.Element
+}
 
 /** Start a data load only when the consumer requests this section. */
 export function defer<T>(
@@ -164,7 +255,7 @@ export async function* renderToStream(
       signal?.throwIfAborted()
       if (typeof view !== 'function')
         throw new TypeError('Bingo: a stream section must resolve to a synchronous view')
-      const chunk = renderToString(view, options)
+      const chunk = await renderToStringAsync(view, { keyed: options?.keyed, signal })
       signal?.throwIfAborted()
       yield chunk
     }
@@ -272,7 +363,7 @@ export function element(
   const props = children === null ? null : (data as Attributes | null)
   let content = render(children === null ? data?.value : children)
   let start = '<' + tag
-  let choice: Selection | undefined
+  let choice: string | Set<string> | undefined
   let optionValue: string | undefined
   let selected = false
   let multiple = false
@@ -303,7 +394,7 @@ export function element(
     if (key === 'style' && typeof value === 'object' && value) value = styleText(value)
     const text = scalar(value)
     if (key === 'value' && name === 'select') {
-      choice = { value: escape(text), matched: false }
+      choice = escape(text)
       continue
     }
     if (name === 'select' && key === 'multiple') multiple = value !== false
@@ -330,38 +421,50 @@ export function element(
   }
   if (choice instanceof Set) {
     if (!multiple) throw new TypeError('Bingo: bind:values requires a multiple select')
-  } else if (choice && multiple)
+  } else if (choice !== undefined && multiple)
     throw new TypeError(
       'Bingo: use bind:values or selected on individual options for multiple selects',
     )
   const end = '</' + tag + '>'
-  if (name === 'optgroup')
-    return html((selection) => start + '>' + output(content, selection) + end)
-  let body = output(content, choice)
-  if (name === 'option') {
-    if (body.includes('<')) throw new TypeError('Bingo: option children must be text')
-    // A missing value uses the label with HTML spaces collapsed and trimmed.
-    const value = optionValue ?? body.replace(/[\t\n\f\r ]+/g, ' ').replace(/^ | $/g, '')
-    return html((selection) => {
-      const active =
-        selection instanceof Set
-          ? selection.has(value)
-          : selection
-            ? !selection.matched && selection.value === value
-            : selected
-      if (active && selection && !(selection instanceof Set)) selection.matched = true
-      return start + (active ? ' selected>' : '>') + body + end
-    })
+  // Selection must be resolved in document order, including asynchronous
+  // option labels. Only escaped, fully rendered children enter these wrappers.
+  const complete = (content: Snapshot): Snapshot => {
+    if (name === 'optgroup') return (selection) => start + '>' + output(content, selection) + end
+    // A deferred select can be reused across siblings and concurrent requests.
+    // Only the selected value is shared. Each completed select gets its own cursor.
+    const selection = typeof choice === 'string' ? { value: choice, matched: false } : choice
+    let body = output(content, selection)
+    if (name === 'option') {
+      if (body.includes('<')) throw new TypeError('Bingo: option children must be text')
+      // A missing value uses the label with HTML spaces collapsed and trimmed.
+      const value = optionValue ?? body.replace(/[\t\n\f\r ]+/g, ' ').replace(/^ | $/g, '')
+      return (selection) => {
+        const active =
+          selection instanceof Set
+            ? selection.has(value)
+            : selection
+              ? !selection.matched && selection.value === value
+              : selected
+        if (active && selection && !(selection instanceof Set)) selection.matched = true
+        return start + (active ? ' selected>' : '>') + body + end
+      }
+    }
+    if (name === 'textarea') {
+      if (body.includes('<')) throw new TypeError('Bingo: textarea children must be text')
+      body = body.replace(/\r\n?/g, '\n')
+    }
+    if (voidTag.test(tag)) {
+      if (body) throw new Error('Bingo: void elements cannot contain children')
+      return start + '>'
+    }
+    // The HTML parser consumes the first newline immediately after these opening tags.
+    if ((name === 'pre' || name === 'textarea') && body.startsWith('\n')) body = '\n' + body
+    return start + '>' + body + end
   }
-  if (name === 'textarea') {
-    if (body.includes('<')) throw new TypeError('Bingo: textarea children must be text')
-    body = body.replace(/\r\n?/g, '\n')
-  }
-  if (voidTag.test(tag)) {
-    if (body) throw new Error('Bingo: void elements cannot contain children')
-    return html(start + '>')
-  }
-  // The HTML parser consumes the first newline immediately after these opening tags.
-  if ((name === 'pre' || name === 'textarea') && body.startsWith('\n')) body = '\n' + body
-  return html(start + '>' + body + end)
+  const pending = content
+  return html(
+    pending instanceof PendingBody
+      ? new PendingBody(async (request) => complete(await pending.resolve(request)))
+      : complete(pending),
+  )
 }

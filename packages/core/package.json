@@ -5,10 +5,12 @@
   "private": true,
   "license": "MIT",
   "sideEffects": [
-    "./form.css"
+    "./form.css",
+    "./dense.css"
   ],
   "exports": {
     "./form.css": "./form.css",
+    "./dense.css": "./dense.css",
     ".": {
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
@@ -48,7 +50,8 @@
   },
   "files": [
     "dist",
-    "form.css"
+    "form.css",
+    "dense.css"
   ],
   "dependencies": {
     "@bingo/scheduler": "workspace:*",

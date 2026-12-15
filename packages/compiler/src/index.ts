@@ -1,8 +1,14 @@
 import { transformSync, type NodePath, type PluginObj } from '@babel/core'
 import * as t from '@babel/types'
 import { inlineComponents } from './inline.js'
-import { projectProps } from './props.js'
-import { automaticMode, collection, inferCalculation } from './automatic.js'
+import { projectProps, staticAttribute } from './props.js'
+import {
+  automaticMode,
+  collection,
+  inferCalculation,
+  signalHandle,
+  type AutomaticSource,
+} from './automatic.js'
 import { hotEntry } from './hot.js'
 import { lowerKeyedMaps } from './keyed.js'
 import { withDiagnostic, compilerError } from './diagnostics.js'
@@ -54,7 +60,7 @@ function transformState(
   debug: boolean,
   debugStore: boolean,
 ) {
-  const sources = new Map<t.Identifier, t.ArrayExpression | t.ObjectExpression | undefined>()
+  const sources = new Map<t.Identifier, AutomaticSource>()
   const tracked = new Map<t.Identifier, 'signal' | 'computed'>()
   // Discover declarations first. A closure may reference a variable declared later.
   program.traverse({
@@ -66,6 +72,7 @@ function transformState(
       const auto = enabled(path)
       const deep = auto && init ? collection(init) : undefined
       let mode: 'signal' | 'computed'
+      let inferred: ReturnType<typeof inferCalculation> = false
       if (kind === 'let') {
         mode = 'signal'
         path.node.init = t.callExpression(helper(deep ? 'deepSignal' : 'signal'), [
@@ -76,7 +83,12 @@ function transformState(
         if (debugStore) path.node.init.arguments.push(t.stringLiteral(id.name))
         sources.set(id, deep)
         return
-      } else if (kind === 'const' && init && auto && inferCalculation(path, init, sources)) {
+      } else if (
+        kind === 'const' &&
+        init &&
+        auto &&
+        (inferred = inferCalculation(path, init, sources))
+      ) {
         mode = 'computed'
         path.node.init = t.callExpression(helper('computed'), [t.arrowFunctionExpression([], init)])
       } else if (kind === 'const' && t.isCallExpression(init) && t.isIdentifier(init.callee)) {
@@ -86,7 +98,10 @@ function transformState(
           t.isIdentifier(imported.node.imported, { name: 'derived' }) &&
           imported.parentPath.isImportDeclaration() &&
           imported.parentPath.node.source.value === '@bingo/core'
-        if (!macro) return
+        if (!macro) {
+          if (auto && signalHandle(path, init.callee)) sources.set(id, 'handle')
+          return
+        }
         mode = 'computed'
         init.callee = helper('computed')
       } else return
@@ -94,7 +109,7 @@ function transformState(
         path.node.init.arguments.push(t.stringLiteral(id.name))
       }
       id.typeAnnotation = null
-      sources.set(id, deep)
+      sources.set(id, inferred === 'array' ? 'array' : deep)
       tracked.set(id, mode)
     },
   })
@@ -336,13 +351,17 @@ function plugin({
         type Slot = { path: (number | 'last')[]; args: t.Expression[] }
         type Shell = { create: t.CallExpression; slots: Slot[]; count: number }
         const shells = new WeakMap<t.Expression, Shell>()
-        const hoist = (shell: Shell) => {
+        const hoist = (shell: Shell, direct = false) => {
           const id = program.scope.generateUidIdentifier('view')
           const create = t.callExpression(helper('template'), [lazy(shell.create)])
           t.addComment(create, 'leading', '#__PURE__')
           hoisted.push(t.variableDeclaration('const', [t.variableDeclarator(id, create)]))
           const clone = t.callExpression(t.cloneNode(id), [])
           if (!shell.slots.length) return clone
+          // A recursive host has no static siblings. Bind the root clone
+          // directly to skip the slot traversal wrapper.
+          if (direct && shell.count === 1 && shell.slots.length === 1)
+            return t.callExpression(helper('element'), [clone, ...shell.slots[0].args])
           // Use a fresh name in the JSX scope. The arrow keeps lexical this and arguments.
           const root = program.scope.generateUidIdentifier('root')
           const bindings = shell.slots.map((slot) => {
@@ -390,16 +409,7 @@ function plugin({
                   isSvg(path)
                 )
                   return
-                if (
-                  !attributes.every(
-                    (a) =>
-                      t.isJSXAttribute(a) &&
-                      t.isJSXIdentifier(a.name) &&
-                      !/^(ref$|on|value$|selected$|checked$|is$|__proto__$)/i.test(a.name.name) &&
-                      (!a.value || t.isStringLiteral(a.value)),
-                  )
-                )
-                  return
+                if (!attributes.every(staticAttribute)) return
                 const kids = node.children.filter((child) =>
                   t.isJSXText(child)
                     ? !!jsxText(child.value)
@@ -555,7 +565,7 @@ function plugin({
               !svg &&
               name.name !== 'script' &&
               !name.name.includes('-') &&
-              !props.length &&
+              (!props.length || projected?.direct.has(node)) &&
               children.length === 1 &&
               t.isArrowFunctionExpression(children[0])
                 ? children[0]
@@ -572,7 +582,7 @@ function plugin({
             ) {
               const binding = path.scope.getBinding(member.object.name)
               if (
-                projected?.direct.has(member) ||
+                projected?.direct.has(node) ||
                 (binding?.constant &&
                   binding.kind === 'const' &&
                   binding.path.isVariableDeclarator() &&
@@ -653,7 +663,8 @@ function plugin({
             }
             if (path.parentPath.isJSXElement() && candidates.has(path.parentPath.node))
               shells.set(out, shell)
-            else if (!control && (count > 1 || props.length > 0)) out = hoist(shell)
+            else if (!control && (count > 1 || props.length > 0))
+              out = hoist(shell, projected?.direct.has(node))
           }
           built.add(out)
           t.inherits(out, node)

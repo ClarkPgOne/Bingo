@@ -23,6 +23,7 @@
     "test:devtools": "npm run build:devtools && node scripts/devtools-smoke.mjs",
     "test:extension": "npm run build:devtools && node scripts/extension-smoke.mjs",
     "test:debug": "npm run build:lib && node scripts/debug-smoke.mjs",
+    "test:router": "npm run build:lib && node scripts/router-smoke.mjs",
     "test:hot": "npm run build:lib && node scripts/hot-smoke.mjs",
     "test:grid": "npm run build && node scripts/grid-smoke.mjs",
     "bench:form-grid": "npm run build:lib && node scripts/form-grid.mjs",
@@ -61,6 +62,7 @@
     "verify:inputs": "node scripts/verify-inputs.mjs",
     "bench:templates": "npm run build:lib && node scripts/bench-templates.mjs",
     "bench:deep-updates": "npm run build:lib && node scripts/bench-deep-updates.mjs",
+    "bench:edits": "npm run build:lib && node scripts/bench-edits.mjs",
     "bench:runtime": "npm run bench:tree -- --local && node scripts/bench.mjs --only=native,bingo && node scripts/browsers.mjs --only=native,bingo && npm run report:runtime",
     "report:runtime": "node scripts/verify-tree.mjs --local && node scripts/verify-list-v1.mjs --runtime && node scripts/verify-browsers.mjs --runtime",
     "bench:current": "npm run bench:browsers -- --only=native,bingo,react,vue,solid && npm run report:current",
@@ -81,7 +83,7 @@
     "build:editor": "node scripts/editor.mjs",
     "test:editor": "npm run build:lib && npm run build:editor && node scripts/editor-test.mjs",
     "build:delivery": "npm run pack:release && npm run build:site && npm run build:static && npm run build:editor && npm run build:devtools && node scripts/delivery.mjs",
-    "test:delivery": "npm run build:delivery && node scripts/test-release.mjs --build-app && node scripts/site-smoke.mjs && node scripts/editor-test.mjs && node scripts/static-smoke.mjs --all && node scripts/forms-smoke.mjs && npm run test:hot && npm run test:server",
+    "test:delivery": "npm run build:delivery && node scripts/test-release.mjs --build-app && node scripts/site-smoke.mjs && node scripts/editor-test.mjs && node scripts/static-smoke.mjs --all && node scripts/forms-smoke.mjs && npm run test:router && npm run test:hot && npm run test:server",
     "verify:v1": "node scripts/verify-browsers.mjs --v1 && node scripts/verify-tree.mjs --v1 && node scripts/verify-list-v1.mjs"
   },
   "devDependencies": {

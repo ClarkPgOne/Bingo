@@ -215,6 +215,46 @@ function Addresses() {
 
 A hot update keeps the visible draft. Switching addresses unmounts the previous draft and clears its saved fields. Returning to that address starts fresh. Use a parent field to keep a draft beyond the lifetime of its branch.
 
-Keep all calls to a repeated component in the same direct return tree, including HTML children and fragments. Missing, duplicate, dynamic or ambiguous keys disable restoration for the whole group. The same applies when a component has both conditional and unconditional instances. Recursive calls, ambiguous aliases, nested branch expressions, list callbacks, slots, namespace imports and package imports skip the handoff. The compiler never matches state by DOM position or array index.
+Hot updates also follow nested `&&` and `?:` branches under HTML elements and fragments. Give each possible arm a distinct literal key. When the condition turns false during normal use, Bingo discards the old fields immediately.
+
+For a changing list, put the component inside a `For` callback. The development transform reuses the key returned by `by` for each row. A row can contain several distinct components. A repeated component in the same row still needs a unique literal key per occurrence.
+
+```tsx
+import { For } from '@bingo/core'
+
+function RowEditor(props: { label: string }) {
+  let draft = ''
+  return <input aria-label={props.label} bind:value={draft} />
+}
+
+function Editors(props: { rows: { id: string; label: string }[] }) {
+  return (
+    <section>
+      <For each={props.rows} by={(item) => item.id}>
+        {(item) => <RowEditor label={item().label} />}
+      </For>
+    </section>
+  )
+}
+```
+
+For a dense array with a standard `map` method, return a component directly from an inline arrow function and use `key={item}` or an own data property such as `key={item.id}`. In a recursive component, each child key belongs to its parent. Two different parents can both have a child named `notes`. Moving a child to a new parent starts it with fresh state.
+
+```tsx
+type Folder = { id: string; children?: Folder[] }
+
+function Branch(props: { folder: Folder; key?: string }): JSX.Element {
+  let note = ''
+  return (
+    <section>
+      <input aria-label={props.folder.id} bind:value={note} />
+      {props.folder.children &&
+        props.folder.children.map((child) => <Branch key={child.id} folder={child} />)}
+    </section>
+  )
+}
+```
+
+Use stable strings or finite numbers. Duplicate keys, holes, accessor keys and custom `map` methods skip array draft restoration. Duplicate `For` keys remain an application error. Keep the renderer as a single expression or a single return. A component used by multiple independent lists, by both conditional and unconditional sites, in arbitrary callbacks or through ambiguous aliases skips the handoff. Namespace imports and package imports also skip it. Bingo never matches a draft by DOM position or array index.
 
 A unique directly bound control can restore focus and text selection, including selection direction. The field, tag, input type, ID and name must be compatible. Ambiguous bindings and controls that have lost their identity skip focus restoration. Vite stores the snapshot in memory. Register external resources with `onCleanup` during setup. A full page refresh starts over.

@@ -1,4 +1,5 @@
 import { mount } from '@bingo/core'
+import '@bingo/core/dense.css'
 import './style.css'
 
 function App() {

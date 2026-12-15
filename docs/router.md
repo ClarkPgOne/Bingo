@@ -43,15 +43,82 @@ Application URLs start with a single slash and omit the deployment base, origin 
 
 Read `router.path` for the application path and `router.url` to include the query. Both are reactive. When the browser is outside the history base or the initial route was rejected, the view is empty, `path` is an empty string and `url` is `null`.
 
+## Nested layouts
+
+Flat maps still use `Routes`. Use `RouteTree` to mix pages with layouts. Each layout has its own child table. Place `{props.children}` once where the selected child should appear.
+
+```tsx
+import { createRouter, type RouteTree } from '@bingo/router'
+
+const routes: RouteTree = {
+  '/': () => <h1>Home</h1>,
+  '/teams/:team': {
+    layout: (props) => (
+      <section>
+        <h1>{props.params.team}</h1>
+        <aside>{props.query.get('tab')}</aside>
+        {props.children}
+      </section>
+    ),
+    children: {
+      '': () => <p>Team overview</p>,
+      projects: {
+        layout: ({ children }) => <main>{children}</main>,
+        children: {
+          '': () => <h2>Projects</h2>,
+          ':id': ({ params }) => <h2>Project {params.id}</h2>,
+        },
+      },
+      '*': () => <p>Missing team page</p>,
+    },
+  },
+  '*': () => <p>Unknown page</p>,
+}
+
+function App() {
+  const router = createRouter(routes)
+  return <router.View />
+}
+```
+
+- A child path is relative to its layout. A leading slash on a child is optional. Use `''` for the layout's index page. Use `*` to catch unmatched descendants. The deepest matching fallback wins. Explicit pages beat fallbacks. At a nested level, literal child paths take precedence over sibling parameter patterns.
+- A layout keeps its DOM, subscriptions and local state while its matched path prefix remains active. Navigating from `/teams/ops/projects/3` to `/teams/ops/projects/7` replaces only the page. Navigating to `/teams/design/projects/7` replaces both layouts and the page. Cleanup follows the normal component lifecycle.
+- Layout props expose the current page's parameters and query using getters. Read `props.params` and `props.query` inside JSX or a reactive calculation to follow child and query changes. Destructuring those values at setup captures a snapshot. The child outlet itself can be destructured. Leave it as a child expression so it can react to navigation.
+- Each router compiles its table at creation. Avoid mutating the table afterwards. Give nested parameters distinct names and define each full page path only once. Duplicate paths and circular tables throw during setup.
+
 ## Guards and redirects
 
-The optional synchronous `beforeEach(to, from)` guard runs on the initial route, programmatic navigation and changes from the browser. `from` is `null` until the first accepted route. During a redirect chain the original source stays the same.
+The optional `beforeEach(to, from, signal)` guard runs on the initial route, programmatic navigation and changes from the browser. It may return a decision immediately or resolve one asynchronously. `from` is `null` until the first accepted route. During a redirect chain the original source stays the same.
 
 - Return `true` or nothing to allow a route.
 - Return `false` to cancel. A programmatic cancellation leaves history unchanged and `navigate` returns `false`. For a browser-initiated change with a previously active page the router replaces the destination entry with the previous URL. This can leave adjacent history entries with the same URL.
 - Return another application URL to redirect. Only the final destination is written. A repeated destination or more than 16 guard evaluations raises an error.
 
-Guards must finish synchronously. Return a redirect instead of invoking `navigate` inside the guard. Enforce permissions on the server as well.
+Synchronous decisions keep the boolean return value of `router.navigate`. Once a guard in the chain returns a promise, the call returns a promise of that boolean. Use `await router.navigate(url)` for either kind. Return a redirect instead of calling `navigate` from a guard.
+
+```tsx
+function GuardedApp() {
+  const router = createRouter(routes, {
+    async beforeEach(to, _from, signal) {
+      if (!to.path.startsWith('/teams/')) return true
+      const response = await fetch('/api/team-access', { signal })
+      if (!response.ok) return '/'
+      return true
+    },
+  })
+  return (
+    <main>
+      {router.pending && <p>Checking access...</p>}
+      {router.error !== null && <p role="alert">Unable to load this page.</p>}
+      <router.View />
+    </main>
+  )
+}
+```
+
+While an asynchronous guard runs, the last accepted page stays visible. The first view stays empty until the initial navigation succeeds. Programmatic navigation writes history only on acceptance. A new navigation or owner disposal aborts the pending guard's `AbortSignal` and settles the superseded navigation with `false`, even when the guard ignores cancellation. Its eventual decision or rejection cannot replace the newer page.
+
+`router.pending` and `router.error` are reactive. Read `router.ready` for the completion promise of the most recent navigation, including initial load and browser traversal. Guard exceptions, invalid decisions and redirect loops are errors. A synchronous programmatic failure throws. An asynchronous failure rejects the navigation promise. A browser failure restores the previous application URL when available. A new navigation clears the previous error. Enforce permissions on the server as well.
 
 ## Match a request
 
@@ -64,5 +131,7 @@ const match = matchRoute(routes, '/items/7?tab=stock')
 const { page, pattern, params, query } = match
 // pattern === '/items/:id', params.id === '7', query.get('tab') === 'stock'
 ```
+
+For nested routes, `match.page` is the leaf and `match.layouts` lists the enclosing layouts from the outside in. Each entry has the layout function, its prefix pattern and the concrete matched path. A guard can inspect these records without invoking a component.
 
 An exact path wins over a parameter pattern. Patterns match a whole path in declaration order. Each colon parameter captures one nonempty segment and decodes it after splitting. Invalid percent escapes in a parameter skip that match. Use `*` for a fallback. With no match and no fallback, `pattern` is `null` and `page` is `undefined`. Each call gets fresh parameters and a `URLSearchParams` instance. Matching alone invokes neither the page nor a guard.

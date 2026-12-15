@@ -3,8 +3,12 @@ import { getEventListeners } from 'node:events'
 import { describe, expect, it, vi } from 'vitest'
 import { effect, flushSync, onCleanup } from '@bingo/core'
 import {
+  asyncComponent,
+  component,
   defer,
   element,
+  fragment,
+  renderToStringAsync,
   listBlock,
   renderToStream,
   renderToString,
@@ -370,5 +374,228 @@ describe('asynchronous stream sections', () => {
     ])
     await expect(stream.next()).rejects.toThrow(/synchronous/)
     expect(release).toHaveBeenCalledOnce()
+  })
+})
+
+describe('async components inside server views', () => {
+  it('renders nested JSX tokens in order and escapes untrusted data exactly once', async () => {
+    const events: string[] = []
+    const signal = new AbortController().signal
+    const Child = asyncComponent(
+      async (p: { name: string }, request) => {
+        expect(request).toBe(signal)
+        events.push('load ' + p.name)
+        return '<' + p.name + '&>'
+      },
+      (label, props) => {
+        onCleanup(() => events.push('release ' + props.name))
+        return element('strong', { title: label }, [label])
+      },
+    )
+    const Parent = asyncComponent(
+      async () => ['one', 'two'],
+      (names) => {
+        onCleanup(() => events.push('release parent'))
+        return element('main', null, fragment(names.map((name) => component(Child, { name }))))
+      },
+    )
+    const view = () => {
+      onCleanup(() => events.push('release root'))
+      return ['start', component(Parent, {}), 'end']
+    }
+    expect(await renderToStringAsync(view, { signal })).toBe(
+      'start<main><strong title="&lt;one&amp;&gt;">&lt;one&amp;&gt;</strong>' +
+        '<strong title="&lt;two&amp;&gt;">&lt;two&amp;&gt;</strong></main>end',
+    )
+    expect(events).toEqual([
+      'load one',
+      'release one',
+      'load two',
+      'release two',
+      'release parent',
+      'release root',
+    ])
+    expect(getEventListeners(signal, 'abort')).toHaveLength(0)
+  })
+
+  it('retains request-local options across overlapping async loads and ordered stream sections', async () => {
+    const load = vi.fn(async () => ['B', 'A', 'A'])
+    const render = () =>
+      element('select', { value: 'A' }, [
+        defer(load, (names) =>
+          element('optgroup', null, [
+            listBlock({
+              each: names.map((label, i) => ({ label, i })),
+              by: (item) => item.i,
+              children: (item) =>
+                element('option', null, [
+                  defer(
+                    async () => item().label,
+                    (label) => label,
+                  ),
+                ]),
+            }),
+          ]),
+        ),
+      ])
+    expect(() => renderToString(render)).toThrow(/synchronous/)
+    expect(load).not.toHaveBeenCalled()
+    const stream = renderToStream([() => 'heading', render], undefined, { keyed: true })
+    expect((await stream.next()).value).toBe('heading')
+    expect(load).not.toHaveBeenCalled()
+    const [a, b] = await Promise.all([stream.next(), renderToStringAsync(render)])
+    expect(b).toBe(
+      '<select><optgroup><option>B</option><option selected>A</option><option>A</option></optgroup></select>',
+    )
+    expect(a.value).toContain('<!--')
+    expect(String(a.value).replace(/<!--[^>]*-->/g, '')).toBe(b)
+    expect((await stream.next()).done).toBe(true)
+  })
+
+  it('resets selection for every use of the same deferred select, including concurrent renders', async () => {
+    for (const value of ['', 'A&B']) {
+      const select = element('select', { value }, [
+        defer(
+          async () => value,
+          (label) => element('option', { value: label }, ['First']),
+        ),
+        element('option', { value }, ['Second']),
+      ])
+      const attr = value.replace('&', '&amp;')
+      const html =
+        '<select><option value="' +
+        attr +
+        '" selected>First</option><option value="' +
+        attr +
+        '">Second</option></select>'
+      const results = await Promise.all([
+        renderToStringAsync(() => [select, select]),
+        renderToStringAsync(() => select),
+      ])
+      expect(results).toEqual([html + html, html])
+    }
+  })
+
+  it.each(['abort', 'load', 'view', 'success'])(
+    'reports the primary outcome when cleanup fails after %s',
+    async (phase) => {
+      const controller = new AbortController()
+      const primary = new Error('primary')
+      const cleanup = new Error('cleanup')
+      const release = vi.fn(() => {
+        throw cleanup
+      })
+      const view = () => {
+        onCleanup(release)
+        return defer(
+          async () => {
+            if (phase === 'abort') controller.abort(primary)
+            if (phase === 'load') throw primary
+            return 1
+          },
+          () => {
+            if (phase === 'view') {
+              onCleanup(() => {
+                throw new Error('inner cleanup')
+              })
+              throw primary
+            }
+            return 'ready'
+          },
+        )
+      }
+      await expect(renderToStringAsync(view, { signal: controller.signal })).rejects.toBe(
+        phase === 'success' ? cleanup : primary,
+      )
+      expect(release).toHaveBeenCalledOnce()
+      expect(getEventListeners(controller.signal, 'abort')).toHaveLength(0)
+    },
+  )
+
+  it('preserves text-only contexts, void checks and leading newlines after a load', async () => {
+    const content = (value: unknown) =>
+      defer(
+        async () => value,
+        (v) => v,
+      )
+    expect(await renderToStringAsync(() => element('pre', null, [content('\n<&')]))).toBe(
+      '<pre>\n\n&lt;&amp;</pre>',
+    )
+    await expect(
+      renderToStringAsync(() => element('textarea', null, [content(element('b', null, ['bad']))])),
+    ).rejects.toThrow(/text/)
+    await expect(renderToStringAsync(() => element('br', null, [content('bad')]))).rejects.toThrow(
+      /void/,
+    )
+    await expect(renderToStringAsync(() => content({ html: '<img>' }))).rejects.toThrow(TypeError)
+  })
+
+  it('cancels nested work, releases its parent and skips late and subsequent children', async () => {
+    const controller = new AbortController()
+    const release = vi.fn(),
+      child = vi.fn(),
+      after = vi.fn(async () => 3)
+    let started!: () => void, resume!: (value: number) => void
+    const loading = new Promise<number>((resolve) => {
+      resume = resolve
+    })
+    const loadingStarted = new Promise<void>((resolve) => {
+      started = resolve
+    })
+    const stream = renderToStream(
+      [
+        () => {
+          onCleanup(release)
+          return element('div', null, [
+            defer(() => {
+              started()
+              return loading
+            }, child),
+            defer(after, String),
+          ])
+        },
+      ],
+      controller.signal,
+    )
+    const result = stream.next()
+    await loadingStarted
+    expect(release).not.toHaveBeenCalled()
+    controller.abort(new Error('request cancelled'))
+    await expect(result).rejects.toBe(controller.signal.reason)
+    expect(getEventListeners(controller.signal, 'abort')).toHaveLength(0)
+    expect(release).toHaveBeenCalledOnce()
+    resume(2)
+    await loading
+    expect(child).not.toHaveBeenCalled()
+    expect(after).not.toHaveBeenCalled()
+    expect((await stream.next()).done).toBe(true)
+  })
+
+  it('propagates a failed nested loader and a failed view while disposing every live root', async () => {
+    for (const phase of ['load', 'view']) {
+      const releases: string[] = []
+      const reason = new Error(phase)
+      const inner = defer(
+        async () => {
+          if (phase === 'load') throw reason
+          return 'ready'
+        },
+        () => {
+          onCleanup(() => releases.push('inner'))
+          throw reason
+        },
+      )
+      const stream = renderToStream([
+        () => 'first',
+        () => {
+          onCleanup(() => releases.push('outer'))
+          return element('div', null, [inner])
+        },
+      ])
+      expect((await stream.next()).value).toBe('first')
+      await expect(stream.next()).rejects.toBe(reason)
+      expect(releases).toEqual(phase === 'load' ? ['outer'] : ['inner', 'outer'])
+      expect((await stream.next()).done).toBe(true)
+    }
   })
 })

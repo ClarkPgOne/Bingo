@@ -2,7 +2,7 @@ export const hotId = 'virtual:bingo/hot'
 
 // Pass ownership across a synchronous component call without touching props or globals.
 // The callee consumes the handoff once. A keyed branch gets its own explicit enter.
-// Calls from unkeyed branches, list callbacks or user code see no pending context.
+// Calls from unkeyed branches, ambiguous rows or user code see no pending context.
 export const hotSource = `
   let pending
   const inactive = {
@@ -11,7 +11,7 @@ export const hotSource = `
   }
   export function enter(parent, key, view, render) {
     const prior = pending
-    pending = parent === inactive ? undefined : { parent, key, view }
+    pending = parent === inactive || key === null ? undefined : { parent, key, view }
     try {
       return render()
     } finally {

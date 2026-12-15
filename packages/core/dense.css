@@ -1,0 +1,23 @@
+/* Auto-layout for plain, dense forms. Classed forms keep their own layout.
+   No wrappers, hidden inputs or focus proxies are introduced. */
+@supports (content-visibility: auto) and (contain-intrinsic-size: auto 14rem auto 1.5rem) {
+  :where(
+    form:not([class], [data-bingo-layout]):has(> label:nth-of-type(128))
+      > label:not([class], [hidden]):has(> input + span:last-child)
+  ) {
+    display: inline-block;
+    max-inline-size: 100%;
+    overflow-wrap: anywhere;
+    content-visibility: auto;
+    contain-intrinsic-size: auto var(--bingo-label-width, 14rem) auto
+      var(--bingo-label-height, 1.5rem);
+  }
+  :where(
+    form:not([class], [data-bingo-layout]):has(> label:nth-of-type(128))
+      > label:not([class], [hidden]):has(> input + span:last-child)
+      > input
+  ) {
+    box-sizing: border-box;
+    max-inline-size: 100%;
+  }
+}

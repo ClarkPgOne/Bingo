@@ -2,6 +2,18 @@
 
 Open [the 1,000-field example](../examples/playground/grid.html) at `/grid.html` on the playground dev server. Start it with `npm run dev`. In the main playground, choose **Two-way binding** and then **Try 1,000 fields**. Changes to the sample inventory last until you reset or reload the page. The example uses the optional offscreen rendering rules and keeps every field mounted, so keyboard navigation and browser search can reach the entire form. At widths up to 360px it uses an ordinary grid because WebKit can keep stale scroll widths for skipped controls after resizing.
 
+## Automatic layout for large forms
+
+New projects generated from this workspace import `@bingo/core/dense.css` before the app's styles. In an existing app, add this import to the client entry. It is a separate CSS file. The JavaScript entry does not inject styles.
+
+```tsx
+import '@bingo/core/dense.css'
+```
+
+In supporting browsers the rule activates when a plain form has at least 128 direct label children. Classless labels with an input immediately followed by a final status span become inline blocks. The browser can skip laying out offscreen controls until they approach the viewport. It keeps every control in the DOM and in keyboard order. The default estimates for unseen labels are 14rem wide and 1.5rem high. Set `--bingo-label-width` and `--bingo-label-height` for your design. Estimates can change as the user scrolls.
+
+Use `data-bingo-layout="manual"` or a class on the form to opt out. Hidden and classed labels are left alone. Small forms, other label structures and browsers without the relevant CSS support keep their usual layout. Components with a fixed visual design can instead use the following explicit styles.
+
 ## Use the stylesheet
 
 Import the optional CSS once and apply the class to the form. The core JavaScript entry has no automatic style import. The portable starter includes the same file.

@@ -25,7 +25,37 @@ export function render(name: string) {
 
 Create request-specific state inside the render callback. Each call disposes its reactive scope on success and failure. The renderer escapes text and attribute values, omits event handlers and refs, and supports fragments, keyed lists, simple bindings and ordinary HTML elements. Place the result in an HTML body context. Use trusted application styles and validate context-sensitive data such as URLs.
 
-The renderer rejects promise children, SVG, MathML, script and style elements, embedded documents and several other special HTML contexts. Keep browser APIs and browser-only side effects out of server setup.
+The synchronous renderer rejects deferred children. Both renderers reject raw promise children, SVG, MathML, script and style elements, embedded documents and several other special HTML contexts. Keep browser APIs and browser-only side effects out of server setup.
+
+## Nest asynchronous server components
+
+Use `asyncComponent(load, view)` in a server JSX module. The loader receives props and the request signal. Once its promise resolves, the synchronous view receives the data and props in a new reactive scope. Use `renderToStringAsync` to await the finished HTML.
+
+```tsx
+import { asyncComponent, renderToStringAsync } from '@bingo/core/server'
+
+const Stock = asyncComponent(
+  async (props: { sku: string }, signal) => {
+    const path = 'https://example.com/stock/' + encodeURIComponent(props.sku)
+    const response = await fetch(path, { signal })
+    if (!response.ok) throw new Error('Stock unavailable')
+    return response.text()
+  },
+  (count, props) => <strong>{props.sku} has {count} units</strong>,
+)
+
+export function productPage(sku: string, signal: AbortSignal) {
+  return renderToStringAsync(
+    () => <main><h1>Inventory</h1><Stock sku={sku} /></main>,
+    { signal, keyed: true },
+  )
+}
+```
+
+- Components can nest inside other components, fragments and list rows. Loads start in document order. A stream waits for the current section's children before yielding that section. This keeps the output ordered and requires no patch scripts in the browser.
+- The parent scope stays alive until its children finish. Register effects or cleanups in the synchronous view. Use `try` and `finally` for resources in loaders. Request options such as `keyed` carry across loads without sharing a reactive owner between concurrent requests.
+- A failed load or view rejects that render. Aborting skips late data and remaining sibling loads. Pass the signal through to the underlying I/O. Already delivered stream sections remain valid.
+- Keep loaders and server-only imports out of client components. Hydrate a matching synchronous view with the same resolved data. For a noninteractive region, leave the server HTML in place. Avoid exposing private request data to the browser. Raw promises and bare async JSX functions are unsupported. Use the loader and view pair for asynchronous components.
 
 ## Render form controls
 
@@ -78,7 +108,7 @@ The heading is ready on the first pull. The second pull starts the loader. Each 
 
 `renderToStream` also accepts synchronous and asynchronous iterables of views. An asynchronous producer can await data before yielding a view. A synchronous producer can yield a promise that resolves to a view. Prefer `defer` for fallible I/O. A promise created ahead of time can reject before the stream reads that section, so its creator must handle early rejections.
 
-An early break closes the producer. To interrupt a pending pull or data load, abort the stream signal. The stream stops waiting, skips late results and requests producer cleanup. Pass the signal through to I/O so the underlying operation can stop as well. A failed section rejects the current pull and leaves earlier chunks intact. Sections arrive in source order. Promise children inside JSX and asynchronous views passed directly to `renderToString` remain unsupported.
+An early break closes the producer. To interrupt a pending pull or data load, abort the stream signal. The stream stops waiting, skips late results and requests producer cleanup. Pass the signal through to I/O so the underlying operation can stop as well. A failed section rejects the current pull and leaves earlier chunks intact. Sections arrive in source order. A section may contain nested `asyncComponent` views or values produced by `defer`. Use `renderToString` only for fully synchronous views.
 
 The example sends the product and estimate as two sections. Its [HTTP adapter](../examples/server/respond.mjs) waits for socket capacity, aborts when the client disconnects and keeps the trusted document shell separate. After the response starts, a rendering failure closes the response.
 
@@ -102,9 +132,30 @@ export default function activate(host: Element) {
 - Matching HTML elements are reused in document order. The runtime can split a merged text node, attach dynamic bindings, update attributes, insert missing elements and remove unexpected content. The optional callback reports structural and text repairs with `kind`, `parent`, `actual` and an optional `expected`. Normal attribute updates do not trigger it.
 - An edited two-way text field, textarea or checkbox seeds its binding from the live control. A matching field keeps its focus and selection. A replaced control starts fresh. Use stable IDs, names and ordinary input types. Changes to these fields between server output and activation prevent draft reuse, including when they come from reactive expressions. File inputs cannot use `bind:value`.
 - By default, the renderer omits row keys. Send the same initial data in the same order on both sides, especially for editable lists. After activation, inserted rows and reorders use the normal key identity contract. Duplicate keys throw.
-- Keep action buttons disabled until activation. Clicks before the code loads are not replayed. Views compiled for ordinary DOM creation can create fresh nodes. Enable the hydration transform throughout the subtree you want to reuse.
+- By default, keep action buttons disabled until activation. Opt into [interaction replay](#replay-interactions-while-loading) to enable earlier interaction. Views compiled for ordinary DOM creation can create fresh nodes. Enable the hydration transform throughout the subtree you want to reuse.
 
 `island.activate()` starts loading immediately. Repeated calls share the same attempt. `island.ready` resolves to `'active'` or `'disposed'` and rejects on load or mount errors. `island.dispose()` stops observation, prevents late activation and releases a mounted view. Browsers without `IntersectionObserver` start loading immediately.
+
+## Replay interactions while loading
+
+Pass `{ replay: true }` to activate an island on the first eligible interaction or when it enters the viewport, whichever happens first. Start this small observer as soon as the host exists. Nothing can capture events before it runs.
+
+```ts
+import { activateWhenVisible } from '@bingo/core/island'
+
+const host = document.querySelector('#cart')!
+const cart = activateWhenVisible(host, () => import('./activate-cart'), { replay: true })
+cart.ready.catch(() => {
+  host.setAttribute('data-load-failed', 'true')
+})
+```
+
+The loaded module should export a default function that hydrates the host and returns a disposer. The observer buffers up to the most recent 64 eligible interactions in arrival order, then removes its capture listeners before mounting. After hydration each queued event is dispatched once on its original surviving element. The ready promise settles after dispatch. Disposing, failing to load, or replacing a target during repair discards pending events for that target.
+
+- Use enabled `<button type="button">` controls for replayable actions. Normal links, labels, controls with native activation, form submission and composing input keep their browser behavior. Replay never grants trusted user activation for browser permissions.
+- The observer also captures `input` and `change` on inputs, selects and textareas, excluding password and file fields. Replayed field handlers read the current live draft. The buffer stores neither earlier text nor selection snapshots. Use two-way bindings to preserve pre-activation edits.
+- Replay creates synthetic DOM events. A click includes its original mouse coordinates, detail and modifier keys. Field notifications are ordinary events. Handlers that require the original event, per-keystroke history or native default actions should load eagerly. Event capture outside the island can observe both the original and the replayed event.
+- Each nested island handles its own targets. Repaired or removed targets are never located by their old DOM position. If activation fails, `ready` rejects and the host stops intercepting interactions.
 
 ## Match rows when the initial order changes
 
@@ -128,4 +179,4 @@ Hydration detects intact comments automatically. It matches rows within their li
 
 Setting `keyed: true` on the client also protects against stripped markers. If the list boundaries survive but the row markers are ambiguous, the runtime recreates only that list. Without reliable boundaries it recreates the remaining siblings inside the nearest marked row or parent element. A dedicated list container limits the extent of this repair.
 
-Run `npm run test:server` to exercise both builds in three engines. Checks include separate requests, no-script navigation, deferred downloads, element identity, an edited input with a selection, keyed table row moves before and after activation, textarea line endings, a grouped select, local repair and subsequent reactive updates.
+Run `npm run test:server` to exercise both builds in three engines. Checks include nested asynchronous server components and pre-activation event replay, separate requests, no-script navigation, deferred downloads, element identity, an edited input with a selection, keyed table row moves before and after activation, textarea line endings, a grouped select, local repair and subsequent reactive updates.

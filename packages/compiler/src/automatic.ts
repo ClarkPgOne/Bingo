@@ -39,7 +39,7 @@ function methodWrite(ref: NodePath, method: string) {
   const { property, computed } = member.node
   if (
     computed
-      ? !t.isStringLiteral(property, { value: method })
+      ? t.isNumericLiteral(property) || (t.isStringLiteral(property) && property.value !== method)
       : !t.isIdentifier(property, { name: method })
   )
     return false
@@ -51,12 +51,29 @@ function methodWrite(ref: NodePath, method: string) {
   )
 }
 
+// A derived array is a read-only view. A signal handle remains an ordinary
+// object unless the expression explicitly reads its value.
+export type AutomaticSource =
+  t.ArrayExpression | t.ObjectExpression | 'array' | 'handle' | undefined
+
+export function signalHandle(path: NodePath<t.VariableDeclarator>, fn: t.Identifier) {
+  const spec = path.scope.getBinding(fn.name)?.path
+  if (!spec?.isImportSpecifier() || !spec.parentPath.isImportDeclaration()) return false
+  const imported = spec.node.imported
+  if (!t.isIdentifier(imported)) return false
+  const source = spec.parentPath.node.source.value
+  return (
+    (source === '@bingo/core' && (imported.name === 'signal' || imported.name === 'computed')) ||
+    (source === '@bingo/store' && imported.name === 'deepSignal')
+  )
+}
+
 // Only lift read expressions with a known state dependency. No arbitrary calls,
 // mutations, assignments, block callbacks or escapes. A bare alias stays a snapshot.
 export function inferCalculation(
   path: NodePath<t.VariableDeclarator>,
   expression: t.Expression,
-  sources: Map<t.Identifier, t.ArrayExpression | t.ObjectExpression | undefined>,
+  sources: Map<t.Identifier, AutomaticSource>,
 ) {
   if (t.isIdentifier(unwrap(expression))) return false
   let reactive = false
@@ -66,6 +83,7 @@ export function inferCalculation(
       if (params.has(node.name)) return true
       const binding = path.scope.getBinding(node.name)
       if (!binding) return node.name === 'undefined'
+      if (sources.get(binding.identifier) === 'handle') return false
       if (sources.has(binding.identifier)) {
         reactive = true
         return true
@@ -89,16 +107,30 @@ export function inferCalculation(
       return (
         read(node.test, params) && read(node.consequent, params) && read(node.alternate, params)
       )
-    if (t.isMemberExpression(node) || t.isOptionalMemberExpression(node))
+    if (t.isMemberExpression(node) || t.isOptionalMemberExpression(node)) {
+      if (
+        !node.computed &&
+        t.isIdentifier(node.property, { name: 'value' }) &&
+        t.isIdentifier(node.object) &&
+        !params.has(node.object.name)
+      ) {
+        const binding = path.scope.getBinding(node.object.name)
+        if (binding && sources.get(binding.identifier) === 'handle') {
+          reactive = true
+          return true
+        }
+      }
       return (
         read(node.object, params) &&
         (node.computed ? read(node.property, params) : t.isIdentifier(node.property))
       )
+    }
     return arrayRead(node, params, false)
   }
 
+  let arrayResult = false
   // Follow only calls whose receiver is a known local array. Intermediate
-  // map/filter results are arrays too, whereas find/reduce may return anything.
+  // map/filter/slice results are arrays too, whereas find/reduce may return anything.
   function arrayRead(node: t.Node, params: ReadonlySet<string>, needsArray: boolean): boolean {
     if (
       !t.isCallExpression(node) ||
@@ -108,24 +140,30 @@ export function inferCalculation(
     )
       return false
     const method = node.callee.property.name
-    const reduce = method === 'reduce'
-    if (method !== 'map' && method !== 'filter') {
-      if (needsArray || (!reduce && !/^(some|every|find|findIndex)$/.test(method))) return false
-    }
-    if (node.arguments.length !== (reduce ? 2 : 1)) return false
-    const [fn, initial] = node.arguments
-    if (!t.isArrowFunctionExpression(fn) || fn.async || t.isBlockStatement(fn.body)) return false
+    const returnsArray = /^(map|filter|slice)$/.test(method)
+    if (needsArray && !returnsArray) return false
     const receiver = unwrap(node.callee.object)
     if (t.isIdentifier(receiver) && !params.has(receiver.name)) {
       const binding = path.scope.getBinding(receiver.name)
-      if (
-        !binding ||
-        !t.isArrayExpression(sources.get(binding.identifier)) ||
-        binding.referencePaths.some((ref) => methodWrite(ref, method))
-      )
-        return false
+      if (!binding) return false
+      const source = sources.get(binding.identifier)
+      if (source !== 'array' && (source === 'handle' || !t.isArrayExpression(source))) return false
+      if (binding.referencePaths.some((ref) => methodWrite(ref, method))) return false
       reactive = true
     } else if (!arrayRead(receiver, params, true)) return false
+    if (node === unwrap(expression)) arrayResult = returnsArray
+    const args = node.arguments
+    if (/^(at|slice|includes|indexOf|lastIndexOf|join)$/.test(method)) {
+      const min = method === 'slice' || method === 'join' ? 0 : 1
+      const max = method === 'at' || method === 'join' ? 1 : 2
+      return args.length >= min && args.length <= max && args.every((arg) => read(arg, params))
+    }
+    const reduce = method === 'reduce' || method === 'reduceRight'
+    if (!reduce && !/^(map|filter|some|every|find|findIndex|findLast|findLastIndex)$/.test(method))
+      return false
+    if (args.length !== (reduce ? 2 : 1)) return false
+    const [fn, initial] = args
+    if (!t.isArrowFunctionExpression(fn) || fn.async || t.isBlockStatement(fn.body)) return false
     const shadowed = new Set(params)
     for (const p of fn.params) {
       if (!t.isIdentifier(p)) return false
@@ -133,5 +171,6 @@ export function inferCalculation(
     }
     return (!reduce || read(initial, params)) && read(fn.body, shadowed)
   }
-  return read(expression, new Set()) && reactive
+  if (!read(expression, new Set()) || !reactive) return false
+  return arrayResult ? 'array' : 'value'
 }

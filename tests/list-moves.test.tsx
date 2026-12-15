@@ -235,3 +235,174 @@ it('releases stale dependencies and patches only changed text after swapping pro
     stop()
   }
 })
+
+it('rechecks a single-source row getter without mutating unchanged text or retaining stale signals', async () => {
+  const old = signal('same')
+  const fresh = signal('same')
+  let selected = old
+  const read = vi.fn(() => selected)
+  const rows = signal([
+    {
+      id: 'a',
+      get label() {
+        return read()
+      },
+    },
+  ])
+  const host = document.createElement('main')
+  const stop = mount(
+    () => (
+      <ul>
+        <For each={rows.value} by={(row) => row.id}>
+          {(row) => <li>{row().label.value}</li>}
+        </For>
+      </ul>
+    ),
+    host,
+  )
+  const text = host.querySelector('li')!.firstChild!
+  const mutations = vi.fn()
+  const observer = new MutationObserver(mutations)
+  observer.observe(text, { characterData: true })
+  try {
+    read.mockClear()
+    selected = fresh
+    old.value = 'trigger'
+    await nextTick()
+    expect(read).toHaveBeenCalledOnce()
+    expect(text.textContent).toBe('same')
+    expect(mutations).not.toHaveBeenCalled()
+    old.value = 'ignored'
+    await nextTick()
+    expect(read).toHaveBeenCalledOnce()
+    fresh.value = 'updated'
+    await nextTick()
+    expect(read).toHaveBeenCalledTimes(2)
+    expect(text.textContent).toBe('updated')
+    expect(host.querySelector('li')!.firstChild).toBe(text)
+    expect(mutations).toHaveBeenCalledOnce()
+  } finally {
+    observer.disconnect()
+    stop()
+  }
+  fresh.value = 'gone'
+  await nextTick()
+  expect(read).toHaveBeenCalledTimes(2)
+})
+
+it('updates growing and equal-length text without replacing the projected text node', async () => {
+  const title = signal('ab')
+  const items = [{ id: 1, title }]
+  const host = document.createElement('div')
+  const dispose = mount(
+    () => (
+      <ul>
+        <For each={items} by={(row) => row.id}>
+          {(row) => <li>{row().title.value}</li>}
+        </For>
+      </ul>
+    ),
+    host,
+  )
+  try {
+    const node = host.querySelector('li')!.firstChild as Text
+    for (const next of ['cd', '🟢', 'different', '', 'x', 'y']) {
+      title.value = next
+      await nextTick()
+      expect(node.data).toBe(next)
+      expect(host.querySelector('li')!.firstChild).toBe(node)
+    }
+  } finally {
+    dispose()
+  }
+})
+
+it('checks live text across mixed edit widths and external DOM changes', async () => {
+  const first = signal('A')
+  const second = signal('Y')
+  const rows = [first, second]
+  const host = document.createElement('div')
+  const dispose = mount(
+    () => (
+      <ol>
+        <For each={rows} by={(row) => (row === first ? 'a' : 'b')}>
+          {(row) => <li>{row().value}</li>}
+        </For>
+      </ol>
+    ),
+    host,
+  )
+  const [a, b] = [...host.querySelectorAll('li')].map((li) => li.firstChild as Text)
+  const changes = vi.fn()
+  const observer = new MutationObserver(changes)
+  observer.observe(host, { characterData: true, subtree: true })
+  try {
+    first.value = 'B'
+    second.value = 'YY'
+    await nextTick()
+    expect([a.data, b.data]).toEqual(['B', 'YY'])
+    // An external renderer has already installed the next values. One of
+    // them differs in UTF-16 width from the last value observed by Bingo.
+    a.data = '🟢'
+    b.data = 'ZZ'
+    observer.takeRecords()
+    changes.mockClear()
+    first.value = '🟢'
+    second.value = 'ZZ'
+    await nextTick()
+    expect(changes).not.toHaveBeenCalled()
+    a.data = 'xx'
+    b.data = ''
+    first.value = '🟡'
+    second.value = 'Z'
+    await nextTick()
+    expect([a.data, b.data]).toEqual(['🟡', 'Z'])
+    expect(host.querySelector('li')!.firstChild).toBe(a)
+    expect(host.querySelector('li:last-child')!.firstChild).toBe(b)
+  } finally {
+    observer.disconnect()
+    dispose()
+  }
+})
+
+it('performs one live DOM read per edit in homogeneous text runs', async () => {
+  const label = signal('A')
+  const host = document.createElement('div')
+  const dispose = mount(
+    () => (
+      <ul>
+        <For each={[label]} by={() => 1}>
+          {(row) => <li>{row().value}</li>}
+        </For>
+      </ul>
+    ),
+    host,
+  )
+  const node = host.querySelector('li')!.firstChild as Text
+  const lengths = vi.spyOn(node, 'length', 'get')
+  const contents = vi.spyOn(node, 'data', 'get')
+  const edit = async (value: string) => {
+    label.value = value
+    await nextTick()
+  }
+  try {
+    // Establish the current pattern independently of earlier roots or tests.
+    await edit('B')
+    lengths.mockClear()
+    contents.mockClear()
+    for (const next of ['C', 'D', 'E']) await edit(next)
+    expect(contents).toHaveBeenCalledTimes(3)
+    expect(lengths).not.toHaveBeenCalled()
+    await edit('EE')
+    lengths.mockClear()
+    contents.mockClear()
+    for (const next of ['EEE', 'EEEE', 'EEEEE']) await edit(next)
+    expect(lengths).toHaveBeenCalledTimes(3)
+    expect(contents).not.toHaveBeenCalled()
+    expect(node.textContent).toBe('EEEEE')
+  } finally {
+    lengths.mockRestore()
+    contents.mockRestore()
+    dispose()
+  }
+})

@@ -164,7 +164,7 @@ it('runs chained guards before writing and restores a cancelled history transiti
   expect(rendered).toEqual(['Home', 'Login'])
 })
 
-it('fails closed on the initial route and rejects loops, nested navigation and asynchronous guards', () => {
+it('fails closed on the initial route and rejects loops, nested navigation and invalid guard values', () => {
   const { router, rendered } = setup({
     beforeEach(to) {
       if (to.path === '/') return false
@@ -172,7 +172,7 @@ it('fails closed on the initial route and rejects loops, nested navigation and a
       if (to.path === '/b') return '/a'
       if (to.path === '/growing') return to.url + '?'
       if (to.path === '/reenter') router.navigate('/login')
-      if (to.path === '/async') return Promise.resolve(false) as unknown as boolean
+      if (to.path === '/invalid') return 123 as unknown as boolean
     },
   })
   expect(rendered).toEqual([null])
@@ -180,9 +180,248 @@ it('fails closed on the initial route and rejects loops, nested navigation and a
   expect(() => router.navigate('/a')).toThrow(/redirect loop/)
   expect(() => router.navigate('/growing?start')).toThrow(/redirect loop/)
   expect(() => router.navigate('/reenter')).toThrow(/return a redirect/)
-  expect(() => router.navigate('/async')).toThrow(/synchronous/)
+  expect(() => router.navigate('/invalid')).toThrow(/invalid guard decision/)
   expect(location.hash).toBe('')
   expect(router.navigate('/login', true)).toBe(true)
   flushSync()
   expect(rendered).toEqual([null, 'Login'])
+})
+
+function deferred<T>() {
+  let resolve!: (value: T) => void
+  let reject!: (reason: unknown) => void
+  const promise = new Promise<T>((yes, no) => {
+    resolve = yes
+    reject = no
+  })
+  return { promise, resolve, reject }
+}
+
+it('guards initial rendering, redirects through mixed decisions and tracks pending state', async () => {
+  history.replaceState({ keep: 1 }, '', '/shop/item/3')
+  const initial = deferred<boolean>()
+  const paths: string[] = []
+  const { router, rendered } = setup({
+    mode: 'history',
+    base: '/shop',
+    beforeEach(to, from) {
+      paths.push((from?.url ?? '-') + ' -> ' + to.url)
+      if (to.path === '/item/3') return initial.promise
+      if (to.path === '/locked') return Promise.resolve('/private')
+      if (to.path === '/private') return '/login'
+      if (to.path === '/login') return Promise.resolve(true)
+    },
+  })
+  expect(router.pending).toBe(true)
+  expect(router.url).toBeNull()
+  expect(rendered).toEqual([null])
+  initial.resolve(true)
+  await expect(router.ready).resolves.toBe(true)
+  expect(router.pending).toBe(false)
+  expect(rendered).toEqual([null, '3/'])
+  const push = vi.spyOn(history, 'pushState')
+  const move = router.navigate('/locked')
+  expect(router.url).toBe('/item/3')
+  expect(location.pathname).toBe('/shop/item/3')
+  expect(router.pending).toBe(true)
+  await expect(move).resolves.toBe(true)
+  expect(paths).toEqual([
+    '- -> /item/3',
+    '/item/3 -> /locked',
+    '/item/3 -> /private',
+    '/item/3 -> /login',
+  ])
+  expect(location.pathname).toBe('/shop/login')
+  expect(push).toHaveBeenCalledOnce()
+  expect(rendered).toEqual([null, '3/', 'Login'])
+})
+
+it('cancels superseded or disposed asynchronous guards even when a guard never resolves', async () => {
+  const slow = deferred<string>()
+  const signals: AbortSignal[] = []
+  const calls: string[] = []
+  const { router, dispose } = setup({
+    mode: 'history',
+    beforeEach(to, _from, signal) {
+      calls.push(to.path)
+      if (to.path === '/slow') {
+        signals.push(signal)
+        return slow.promise
+      }
+      if (to.path === '/stall') {
+        signals.push(signal)
+        return new Promise<boolean>(() => {})
+      }
+    },
+  })
+  const old = router.navigate('/slow')
+  const stalled = router.navigate('/stall')
+  expect(signals[0].aborted).toBe(true)
+  await expect(old).resolves.toBe(false)
+  expect(router.pending).toBe(true)
+  expect(router.navigate('/login')).toBe(true)
+  await expect(stalled).resolves.toBe(false)
+  slow.resolve('/unexpected')
+  await Promise.resolve()
+  expect(calls).not.toContain('/unexpected')
+  expect(router.url).toBe('/login')
+  expect(signals[1].aborted).toBe(true)
+  const disposed = router.navigate('/stall')
+  dispose()
+  expect(signals[2].aborted).toBe(true)
+  await expect(disposed).resolves.toBe(false)
+  expect(router.pending).toBe(false)
+  expect(router.navigate('/')).toBe(false)
+  expect(location.pathname).toBe('/login')
+})
+
+it('rejects invalid asynchronous redirects and decisions without writing a history entry', async () => {
+  const { router } = setup({
+    mode: 'history',
+    beforeEach(to) {
+      if (to.path === '/loop') return Promise.resolve('/loop')
+      if (to.path === '/remote') return Promise.resolve('//other.invalid')
+      if (to.path === '/invalid') return Promise.resolve(42 as unknown as boolean)
+      if (to.path === '/deny') return Promise.resolve(false)
+    },
+  })
+  const pushes = vi.spyOn(history, 'pushState')
+  await expect(router.navigate('/loop')).rejects.toThrow(/redirect loop/)
+  await expect(router.navigate('/remote')).rejects.toThrow(/expected a path/)
+  await expect(router.navigate('/invalid')).rejects.toThrow(/invalid guard decision/)
+  expect(router.error).toBeInstanceOf(Error)
+  await expect(router.navigate('/deny')).resolves.toBe(false)
+  expect(pushes).not.toHaveBeenCalled()
+  expect(router.pending).toBe(false)
+  expect(router.error).toBeNull()
+  expect(router.url).toBe('/')
+})
+
+it('recovers from initial and browser guard failures, exposes errors and handles leaving the base', async () => {
+  history.replaceState(null, '', '/shop/bad')
+  const fault = new Error('offline')
+  const { router, rendered } = setup({
+    mode: 'history',
+    base: '/shop',
+    beforeEach(to) {
+      if (to.path === '/bad') return Promise.reject(fault)
+      if (to.path === '/stall') return new Promise<boolean>(() => {})
+      if (to.path === '/deny') return Promise.resolve(false)
+    },
+  })
+  await expect(router.ready).rejects.toBe(fault)
+  expect(router.error).toBe(fault)
+  expect(router.url).toBeNull()
+  expect(router.navigate('/login', true)).toBe(true)
+  expect(router.error).toBeNull()
+  const change = (url: string) => {
+    history.replaceState({ key: 'existing' }, '', url)
+    window.dispatchEvent(new PopStateEvent('popstate'))
+    return router.ready
+  }
+  await expect(change('/shop/deny')).resolves.toBe(false)
+  expect(location.pathname).toBe('/shop/login')
+  await expect(change('/shop/bad')).rejects.toBe(fault)
+  expect(location.pathname).toBe('/shop/login')
+  expect(history.state).toEqual({ key: 'existing' })
+  expect(router.url).toBe('/login')
+  const stale = change('/shop/stall')
+  await expect(change('/host')).resolves.toBe(false)
+  await expect(stale).resolves.toBe(false)
+  expect(location.pathname).toBe('/host')
+  expect(router.url).toBeNull()
+  expect(rendered).toEqual([null, 'Login', null])
+})
+
+it('handles hash echoes, external cancellation and supersession without stale writes', async () => {
+  const first = deferred<boolean>()
+  const second = deferred<boolean>()
+  const { router } = setup({
+    beforeEach(to) {
+      if (to.path === '/wait') return first.promise
+      if (to.path === '/login') return second.promise
+      if (to.path === '/deny') return Promise.resolve(false)
+    },
+  })
+  router.navigate('/item/new')
+  const wait = router.navigate('/wait')
+  window.dispatchEvent(new HashChangeEvent('hashchange'))
+  expect(router.pending).toBe(true)
+  first.resolve(true)
+  await expect(wait).resolves.toBe(true)
+  expect(location.hash).toBe('#/wait')
+  history.replaceState(null, '', '#/login')
+  window.dispatchEvent(new HashChangeEvent('hashchange'))
+  const stale = router.ready
+  await expect(router.navigate('/deny')).resolves.toBe(false)
+  second.resolve(true)
+  await expect(stale).resolves.toBe(false)
+  expect(location.hash).toBe('#/wait')
+  expect(router.path).toBe('/wait')
+})
+
+it('keeps a browser URL chosen before the pending hash guard settles', async () => {
+  const slow = deferred<boolean>()
+  const { router } = setup({ beforeEach: ({ path }) => (path === '/slow' ? slow.promise : true) })
+  const move = router.navigate('/slow')
+  location.hash = '/login'
+  slow.resolve(true)
+  await expect(move).resolves.toBe(false)
+  expect(location.hash).toBe('#/login')
+  window.dispatchEvent(new HashChangeEvent('hashchange'))
+  expect(router.url).toBe('/login')
+})
+
+it('keeps ready attached to a newer navigation started synchronously during abort', async () => {
+  const resume = deferred<boolean>()
+  let replacement: boolean | Promise<boolean> | undefined
+  const { router } = setup({
+    mode: 'history',
+    beforeEach(to, _from, signal) {
+      if (to.path === '/old') {
+        signal.addEventListener(
+          'abort',
+          () => {
+            replacement = router.navigate('/login')
+          },
+          { once: true },
+        )
+        return new Promise<boolean>(() => {})
+      }
+      if (to.path === '/login') return resume.promise
+    },
+  })
+  const original = router.navigate('/old')
+  const interrupted = router.navigate('/interrupted')
+  expect(interrupted).toBe(false)
+  await expect(original).resolves.toBe(false)
+  expect(router.pending).toBe(true)
+  expect(router.ready).toBe(replacement)
+  resume.resolve(true)
+  await expect(router.ready).resolves.toBe(true)
+  expect(router.url).toBe('/login')
+})
+
+it('ignores stale hashchange deliveries and joins a pending guard for the same hash', async () => {
+  const gate = deferred<boolean>()
+  const guards: string[] = []
+  const { router } = setup({
+    beforeEach(to) {
+      guards.push(to.path)
+      if (to.path === '/login') return gate.promise
+    },
+  })
+  history.replaceState(null, '', '#/item/new')
+  const obsolete = location.href
+  history.replaceState(null, '', '#/login')
+  window.dispatchEvent(new HashChangeEvent('hashchange', { newURL: obsolete }))
+  expect(guards).toEqual(['/'])
+  window.dispatchEvent(new HashChangeEvent('hashchange', { newURL: location.href }))
+  const ready = router.ready
+  window.dispatchEvent(new HashChangeEvent('hashchange'))
+  expect(guards).toEqual(['/', '/login'])
+  expect(router.ready).toBe(ready)
+  gate.resolve(true)
+  await expect(ready).resolves.toBe(true)
+  expect(router.path).toBe('/login')
 })

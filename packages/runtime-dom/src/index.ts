@@ -17,7 +17,6 @@ export type { DOMAttributes } from './jsx.js'
 export type Component<Props = object> = (props: Props) => Child
 
 const mounts = new WeakMap<Element, () => void>()
-const svgNS = 'http://www.w3.org/2000/svg'
 
 /** Mount owns the target's contents. Replacing a root disposes the old one first. */
 export function mount(view: () => Child, target: string | Element) {
@@ -71,11 +70,6 @@ function setControl(node: Element, key: string, value: unknown) {
 type FieldSource = Signal<unknown> | [() => unknown, (value: unknown) => void]
 type Props = Record<string, string | boolean | (() => unknown) | FieldSource>
 
-function listen(node: Element, name: string, handler: EventListener) {
-  node.addEventListener(name, handler)
-  onCleanup(() => node.removeEventListener(name, handler))
-}
-
 // One object owns observation, input dispatch and teardown. Member expressions can change
 // their target, so the compiler keeps the getter/setter pair for those bindings.
 class FieldBinding extends Reaction implements EventListenerObject {
@@ -120,7 +114,7 @@ class FieldBinding extends Reaction implements EventListenerObject {
 
 /** @internal The guard already read a property on this non-null branch input. */
 export function element<T extends NonNullable<unknown>>(
-  tag: string,
+  tag: string | HTMLElement,
   input: T,
   children: null,
   readBranch: (input: T) => Child,
@@ -147,7 +141,7 @@ export function element(
     typeof tag !== 'string'
       ? tag
       : mode === true
-        ? document.createElementNS(svgNS, tag)
+        ? document.createElementNS('http://www.w3.org/2000/svg', tag)
         : document.createElement(tag)
   if (children === null) {
     if (typeof mode === 'function') {
@@ -185,10 +179,12 @@ function bindProps(node: Element, props: Props) {
       )
     } else if (/^on[A-Z]/.test(key)) {
       const event = key === 'onDoubleClick' ? 'dblclick' : key.slice(2).toLowerCase()
-      listen(node, event, (e) => {
+      const dispatch = (e: Event) => {
         const handler = (value as () => EventListener)()
         if (handler) handler.call(node, e)
-      })
+      }
+      node.addEventListener(event, dispatch)
+      onCleanup(() => node.removeEventListener(event, dispatch))
     } else if (key === 'ref') {
       const callback = (value as () => (el: Element) => void)()
       untrack(callback, node)

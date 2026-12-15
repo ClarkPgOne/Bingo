@@ -160,3 +160,167 @@ it.each(['throw', 'reject', 'mount'])(
     island.dispose()
   },
 )
+
+function replayFixture() {
+  const host = document.createElement('section')
+  host.innerHTML = '<button type="button"><span>Add</span></button><input type="text">'
+  const button = host.querySelector('button')!
+  const label = host.querySelector('span')!
+  const input = host.querySelector('input')!
+  const events: string[] = []
+  let finish!: () => void
+  const pending = new Promise<void>((resolve) => {
+    finish = resolve
+  })
+  const stop = vi.fn()
+  const load = vi.fn(async () => {
+    await pending
+    return {
+      default: (root: Element) => {
+        root.addEventListener('click', (event) =>
+          events.push('click ' + (event as MouseEvent).detail),
+        )
+        root.addEventListener('input', () => events.push('input ' + input.value))
+        root.addEventListener('change', () => events.push('change ' + input.value))
+        return stop
+      },
+    }
+  })
+  const island = activateWhenVisible(host, load, { replay: true })
+  return { host, button, label, input, load, events, island, finish, stop }
+}
+
+it('activates on interaction, buffers clicks and field events in order and preserves a live draft', async () => {
+  const view = visibility()
+  const { host, label, input, events, load, island, finish, stop } = replayFixture()
+  label.dispatchEvent(new MouseEvent('click', { detail: 2, bubbles: true, cancelable: true }))
+  input.value = 'Draft'
+  input.setSelectionRange(2, 4)
+  input.dispatchEvent(new Event('input', { bubbles: true }))
+  input.dispatchEvent(new Event('change', { bubbles: true }))
+  label.click()
+  view.emit(host)
+  expect(load).toHaveBeenCalledOnce()
+  expect(events).toEqual([])
+  finish()
+  expect(await island.ready).toBe('active')
+  expect(events).toEqual(['click 2', 'input Draft', 'change Draft', 'click 0'])
+  expect(input.value).toBe('Draft')
+  expect([input.selectionStart, input.selectionEnd]).toEqual([2, 4])
+  label.click()
+  expect(events).toHaveLength(5)
+  island.dispose()
+  expect(stop).toHaveBeenCalledOnce()
+})
+
+it('removes capture listeners before mount, ignores repaired targets and never replays on disposal', async () => {
+  visibility()
+  const { button, events, island, finish, host } = replayFixture()
+  button.click()
+  button.replaceWith(button.cloneNode(true))
+  finish()
+  await island.ready
+  expect(events).toEqual([])
+  host.querySelector('button')!.click()
+  expect(events).toHaveLength(1)
+  island.dispose()
+  const other = replayFixture()
+  other.button.click()
+  other.island.dispose()
+  other.finish()
+  await other.island.ready
+  expect(other.events).toEqual([])
+  const own = vi.fn()
+  other.button.addEventListener('click', own)
+  other.button.click()
+  expect(own).toHaveBeenCalledOnce()
+})
+
+it('does not intercept links, submitting buttons, composing text or sensitive form controls', () => {
+  visibility()
+  const { host, input, load, island } = replayFixture()
+  host.insertAdjacentHTML('beforeend', '<form><button>Submit</button></form><a href="#next">Go</a>')
+  for (const el of host.querySelectorAll('form button, a')) {
+    const event = new MouseEvent('click', { bubbles: true, cancelable: true })
+    el.addEventListener('click', (e) => e.preventDefault(), { once: true })
+    el.dispatchEvent(event)
+  }
+  input.dispatchEvent(new InputEvent('input', { bubbles: true, isComposing: true }))
+  for (const type of ['password', 'file']) {
+    input.type = type
+    input.dispatchEvent(new Event('change', { bubbles: true }))
+  }
+  expect(load).not.toHaveBeenCalled()
+  island.dispose()
+})
+
+it('keeps an outer island dormant while its nested island activates and handles clicks', async () => {
+  visibility()
+  const outer = replayFixture()
+  const inner = replayFixture()
+  outer.host.appendChild(inner.host)
+  inner.label.click()
+  inner.finish()
+  await inner.island.ready
+  inner.label.click()
+  expect(inner.events).toHaveLength(2)
+  expect(outer.load).not.toHaveBeenCalled()
+  inner.island.dispose()
+  outer.island.dispose()
+})
+
+it('stops replay immediately if the first handler disposes its own island', async () => {
+  visibility()
+  const { button, events, island, finish, stop } = replayFixture()
+  button.addEventListener('click', () => island.dispose())
+  button.click()
+  button.click()
+  finish()
+  expect(await island.ready).toBe('disposed')
+  expect(events).toHaveLength(1)
+  expect(stop).toHaveBeenCalledOnce()
+})
+
+it('clears capture on rejection and bounds an outstanding replay queue', async () => {
+  visibility()
+  const { button, island, finish, events } = replayFixture()
+  for (let i = 0; i < 70; i++)
+    button.dispatchEvent(new MouseEvent('click', { detail: i, bubbles: true }))
+  finish()
+  await island.ready
+  expect(events).toEqual(Array.from({ length: 64 }, (_, i) => 'click ' + (i + 6)))
+  island.dispose()
+  const { host } = fixture()
+  const reason = new Error('load failed')
+  const bad = activateWhenVisible(
+    host,
+    async () => {
+      throw reason
+    },
+    { replay: true },
+  )
+  const fallback = vi.fn()
+  host.addEventListener('click', fallback)
+  host.click()
+  await expect(bad.ready).rejects.toBe(reason)
+  expect(fallback).not.toHaveBeenCalled()
+  host.click()
+  expect(fallback).toHaveBeenCalledOnce()
+})
+
+it('releases inactive event listeners when visibility observation fails during setup', () => {
+  const observer = visibility()
+  const host = document.createElement('div')
+  const button = host.appendChild(document.createElement('button'))
+  const loader = vi.fn()
+  observer.observe.mockImplementationOnce(() => {
+    throw Error('observe failed')
+  })
+  expect(() => activateWhenVisible(host, loader, { replay: true })).toThrow('observe failed')
+  const click = vi.fn()
+  button.addEventListener('click', click)
+  button.click()
+  expect(click).toHaveBeenCalledOnce()
+  expect(observer.disconnect).toHaveBeenCalledOnce()
+  expect(loader).not.toHaveBeenCalled()
+})

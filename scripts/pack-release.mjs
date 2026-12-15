@@ -64,7 +64,9 @@ try {
           writeFileSync(join(dist, path), code)
         }
       }
-      if (dir === 'core') copyFileSync(join(src, 'form.css'), join(dest, 'form.css'))
+      if (dir === 'core')
+        for (const file of ['form.css', 'dense.css'])
+          copyFileSync(join(src, file), join(dest, file))
       for (const [name, spec] of Object.entries(pkg.dependencies ?? {})) {
         if (spec === 'workspace:*' && names.has(name)) pkg.dependencies[name] = version
       }

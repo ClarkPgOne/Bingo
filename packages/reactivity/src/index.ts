@@ -39,17 +39,13 @@ export function disposeTask(task: Task, errors: unknown[]) {
   }
 }
 
-function register(tasks: Set<Task>, task: Task) {
-  tasks.add(tasks.has(task) ? () => invoke(task) : task)
-}
-
 export class Scope {
   declare protected tasks?: Task[] | Set<Task>
   add(fn: Task) {
     const tasks = (this.tasks ??= [])
     // Preserve duplicate cleanup calls when switching to indexed removal.
     if (Array.isArray(tasks)) tasks.push(fn)
-    else register(tasks, fn)
+    else tasks.add(tasks.has(fn) ? invoke.bind(null, fn) : fn)
   }
   delete(fn: Task) {
     let tasks = this.tasks
@@ -64,7 +60,7 @@ export class Scope {
       }
       const list = tasks
       this.tasks = tasks = new Set()
-      for (const task of list) register(tasks, task)
+      for (const task of list) this.add(task)
     }
     tasks.delete(fn)
   }
@@ -123,7 +119,7 @@ export function createRoot<T>(setup: (dispose: Cleanup) => T, detached = false):
 }
 
 export function isTracking() {
-  return active !== undefined
+  return !!active
 }
 export function createDependency(): { track(): void; notify(): void; readonly empty: boolean } {
   return new Dependency()
@@ -132,11 +128,12 @@ export function createDependency(): { track(): void; notify(): void; readonly em
 /** Low-level subscription slot shared by signals and the optional store. */
 export class Dependency {
   get empty() {
-    return this.first === undefined
+    return !this.first
   }
   // Two readers (an input and its validation text) can share a source without a set.
   // A third reader promotes the group until it empties, avoiding churn on reruns.
-  protected first?: Reaction | Set<Reaction>
+  // A generic dependency acquires its subscriber slot on demand.
+  declare protected first?: Reaction | Set<Reaction>
   declare private second?: Reaction
   track(observer = active) {
     if (!observer) return
@@ -182,6 +179,9 @@ export class Cell<T> extends Dependency implements Signal<T> {
   constructor(initial: T) {
     super()
     this.current = initial
+    // Reserve the first reader next to the value. Most cells are immediately
+    // observed and would otherwise grow on the first component subscription.
+    this.first = undefined
   }
   get value() {
     this.track()

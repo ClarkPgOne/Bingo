@@ -1,6 +1,14 @@
 import { describe, expect, it, vi } from 'vitest'
 import { compile } from '@bingo/compiler'
-import { derived, effect, mount, nextTick, untrack } from '@bingo/core'
+import {
+  signal as makeSignal,
+  computed as makeComputed,
+  derived,
+  effect,
+  mount,
+  nextTick,
+  untrack,
+} from '@bingo/core'
 import { deepSignal, reactive } from '@bingo/store'
 import bingo from '@bingo/vite-plugin'
 
@@ -321,4 +329,86 @@ it('does not defer directly overridden array methods', () => {
   }`)
   expect(code.match(/_bg_computed\(/g)).toHaveLength(1)
   expect(code).toMatch(/_bg_computed\(\(\) => rows.some/)
+})
+
+it('follows named array views, search operations and explicit signal reads', async () => {
+  function Inventory() {
+    'use bingo'
+    let rows = [1, 2, 3, 4]
+    const min = makeSignal(1)
+    const start = makeComputed(() => min.value - 1)
+    const selected = rows.filter((x) => x >= min.value)
+    const visible = selected.slice(start.value, 3)
+    const labels = visible.map((x) => x * 2).join('/')
+    const hit = visible.includes(3)
+    const idx = visible.indexOf(3)
+    const last = visible.at(-1)
+    const reversed = visible.reduceRight((s, x) => s + x, '')
+    const threshold = min.value + 1
+    const from = start.value
+    return (
+      <section>
+        <button onClick={() => min.value++}>Bump</button>
+        <button onClick={() => (rows[2] = 5)}>Edit</button>
+        <button onClick={() => (rows = [9, 8, 7])}>Replace</button>
+        <output>{`${labels}:${hit}:${idx}:${last}:${reversed}:${threshold}:${from}`}</output>
+      </section>
+    )
+  }
+  const host = document.createElement('div')
+  const dispose = mount(Inventory, host)
+  try {
+    const buttons = host.querySelectorAll('button')
+    expect(host.querySelector('output')!.textContent).toBe('2/4/6:true:2:3:321:2:0')
+    for (const [i, result] of [
+      '6/8:true:0:4:43:3:1',
+      '10/8:false:-1:4:45:3:1',
+      '16/14:false:-1:7:78:3:1',
+    ].entries()) {
+      buttons[i].click()
+      await nextTick()
+      expect(host.querySelector('output')!.textContent).toBe(result)
+    }
+  } finally {
+    dispose()
+  }
+})
+
+it('distinguishes array index writes from custom methods', () => {
+  const code = compile(
+    "function Page(){'use bingo';const list=[1];const label=list.join(',');return <button onClick={()=>list[0]++}>{label}</button>}",
+  ).code
+  expect(code).toContain('_bg_computed(() => list.join(')
+})
+
+it('limits new array inference to safe receivers and read-only arguments', () => {
+  const { code } = compile(`
+  import {signal as s} from '@bingo/core'
+  function View(){
+    'use bingo'
+    const x=s(1)
+    const list=[1,2,3]
+    const result=list.slice(0,2)
+    const last=result.findLast(item=>item>x.value)
+    const at=result.findLastIndex(item=>item>0)
+    const index=result.lastIndexOf(1)
+    const a=list.join(custom())
+    const b=list.slice(0,1,extra)
+    const c=list.indexOf(...args)
+    const d=list.at(0).map(n=>n)
+    const e=list.includes(side())
+    const f=list.join().slice(1)
+    const g=x.peek()
+    const h=list.map(x=>x.someThing())
+    const notSignal = s
+    const opaque=notSignal(2)
+    const j=opaque.value+1
+    return <p>{index}</p>
+  }`)
+  expect(code.match(/_bg_computed\(/g)).toHaveLength(4)
+  expect(
+    compile(
+      `function App(){'use bingo';const list=[1];list[key]=custom;const x=list.at(0);return <i>{x}</i>}`,
+    ).code,
+  ).not.toContain('_bg_computed')
 })

@@ -55,7 +55,9 @@ for (const pkg of ['core', 'router', 'store', 'vite-plugin']) {
     external: plugin ? Object.keys(babel) : pkg === 'router' ? ['@bingo/core'] : [],
     outfile: join(dir, 'index.js'),
   })
-  if (core) await cp(join(packages, 'core/form.css'), join(dir, 'form.css'))
+  if (core)
+    for (const file of ['form.css', 'dense.css'])
+      await cp(join(packages, 'core', file), join(dir, file))
   if (core || store) {
     // Share the core owner and the store's canonical proxy cache across optional entries.
     const modules = core ? [...entries, 'row-key'] : ['deep', 'debug']
@@ -76,11 +78,11 @@ for (const pkg of ['core', 'router', 'store', 'vite-plugin']) {
     private: true,
     main: './index.js',
     types: core ? './core/index.d.ts' : './index.d.ts',
-    sideEffects: core ? ['./form.css'] : false,
+    sideEffects: core ? ['./form.css', './dense.css'] : false,
     ...(core || store
       ? {
           exports: {
-            ...(core ? { './form.css': './form.css' } : {}),
+            ...(core ? { './form.css': './form.css', './dense.css': './dense.css' } : {}),
             '.': { types: core ? './core/index.d.ts' : './index.d.ts', import: './index.js' },
             ...Object.fromEntries(
               (core ? entries : ['debug']).map((name) => [

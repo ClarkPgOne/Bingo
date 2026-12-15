@@ -69,6 +69,8 @@ The workspace packages are private. Use the local starter or the `create-bingo-1
 | Derived values | Import `derived` from `@bingo/core` and write `const total = derived(() => price * quantity)`. |
 | Plain TypeScript | Use `signal(0)`, `computed(() => count.value * 2)` and explicit `.value` reads. |
 | Form controls | Use `bind:value` for immediate input, `bind:checked` for checkboxes and [extended bindings](docs/forms.md) for multiple selection and composition. |
+| Dense forms | New starters include [automatic offscreen layout](docs/form-grid.md#automatic-layout-for-large-forms) for large plain forms. Import `@bingo/core/dense.css` in existing apps. |
+| Routing | Use [nested layouts](docs/router.md#nested-layouts) with relative child routes. Await navigation when a guard can return a promise. |
 | Lists | Reassign the array and supply a unique key with `<For each={items} by={item => item.id}>`. |
 | Host frameworks | [Embed a compiled component](docs/embedding.md) in HTML, React or Vue and update its props in place. |
 | Background work | Use [`scheduleFrames`](docs/frame.md) from `@bingo/core/frame` to split a loop over animation frames. |
@@ -88,7 +90,7 @@ Read the [component and API guide](docs/guide.md), [compiler diagnostics and com
 | [compiler](packages/compiler/src/index.ts) | Babel transforms for state, scope analysis and JSX |
 | [vite-plugin](packages/vite-plugin/src/index.ts) | Vite integration and compiled source inspection |
 | [store](packages/store/src/index.ts) | Field and record subscriptions |
-| [router](packages/router/src/index.ts) | [Hash and History routes, base paths, synchronous guards and server matching](docs/router.md) |
+| [router](packages/router/src/index.ts) | [Hash and History routes, nested layouts, async guards and server matching](docs/router.md) |
 | [create-bingo](packages/create-bingo/index.mjs) | Standalone TypeScript and Vite starter |
 | [playground](examples/playground/src/main.tsx) | Interactive examples built with Bingo |
 | [server example](examples/server/dev.mjs) | Request-time HTML and deferred interaction |
@@ -111,6 +113,7 @@ Read the [component and API guide](docs/guide.md), [compiler diagnostics and com
 | `npm run build` / `npm run preview` | Build or preview the production playground. |
 | `npm run typecheck` / `npm test` | Check TypeScript or run Vitest. |
 | `npm run size` | Check the core bundle for external dependencies and enforce its 4.5 KiB gzip budget. |
+| `npm run test:router` | Exercise async guards, layout reuse, Back and Forward in hash and history modes in Chromium, Firefox and WebKit. |
 | `npm run test:hot` | Check imported components, state, focus, selection and cleanup across live edits and verify the production bundle. |
 | `npm run test:debug` | Check the counter and deep cart traces in the browser. |
 | `npm run build:devtools` | Build the unpacked Chromium extension into `tools/devtools/dist`. |
@@ -126,6 +129,7 @@ Read the [component and API guide](docs/guide.md), [compiler diagnostics and com
 | `npm run bench:setup` | Time local component calls and single-signal effect creation in three browsers without DOM allocation. |
 | `npm run verify:setup` | Recompute setup medians for both builds from the alternating trials. |
 | `npm run bench:subscriptions` | Measure retained JS heap for 10,000 live proxy subscriptions under Node with forced collection. |
+| `npm run bench:edits` | [Measure repeated edits](docs/list-edits.md) to one mounted 10,000-row list with numeric and string keys in Chrome. Add `-- --long` for 48 trials per case. |
 | `npm run bench:readers` | Measure the retained heap of 10,000 signals with one, two or three effects per signal before and after updates. Writes to `test-results/signal-readers.json`. |
 | `npm run bench:cache` | Compare retained heap after the first subscription and two more reads of every deep record. Add `-- --fresh` to use a new process for each sample. Both modes write separate files under `test-results/`. |
 | `npm run verify:subscriptions` | Check retained heap medians for each subscription pattern. |
@@ -162,7 +166,7 @@ Install the test browsers with `pnpm exec playwright install chromium firefox we
 
 ## Scope
 
-Signals are shallow by default. Component setup runs once per mount, destructuring captures snapshots and JSX requires explicit attributes. Hot updates preserve compatible direct instances and literal-keyed conditional branches. Streaming resolves sections in order. Hydration can use public keys to match reordered initial rows. The [roadmap](docs/roadmap.md) tracks performance goals, device coverage and remaining limitations.
+Signals are shallow by default. Component setup runs once per mount, destructuring captures snapshots and JSX requires explicit attributes. Hot updates preserve compatible direct instances, keyed rows and uniquely identifiable nested branches. Server rendering supports [asynchronous children](docs/server.md#nest-asynchronous-server-components) in document order and [opt-in event replay](docs/server.md#replay-interactions-while-loading) during deferred activation. Hydration can use public keys to match reordered initial rows. The [roadmap](docs/roadmap.md) tracks performance goals, device coverage and remaining limitations.
 
 ## Contributing
 

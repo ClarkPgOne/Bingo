@@ -124,8 +124,8 @@ async function exercise(page, url, file, source, panelFile, leafFile) {
   assert.equal((await selection())[0], false)
 
   // State follows the keys of both the imported pair and the local pair through a reorder.
-  const left = page.getByRole('textbox', { name: 'left' })
-  const right = page.getByRole('textbox', { name: 'right' })
+  const left = page.getByRole('textbox', { name: 'left', exact: true })
+  const right = page.getByRole('textbox', { name: 'right', exact: true })
   const local = page.getByRole('button', { name: /^Local / })
   await left.fill('Apple')
   await local.nth(1).click()
@@ -202,6 +202,45 @@ async function exercise(page, url, file, source, panelFile, leafFile) {
   )
   await checkbox.uncheck()
   assert.equal(await billing.inputValue(), '')
+
+  // The imported For row and recursive child each have a stable parent path.
+  // Change both orders in one real module update, preserving the focused draft.
+  await checkbox.check()
+  const north = page.getByRole('textbox', { name: 'Row north' })
+  const south = page.getByRole('textbox', { name: 'Row south' })
+  const a = page.getByRole('textbox', { name: 'Outline left' })
+  const b = page.getByRole('textbox', { name: 'Outline right' })
+  await north.fill('tundra')
+  await south.fill('desert')
+  await a.fill('west')
+  await b.fill('east')
+  await b.evaluate((node) => node.setSelectionRange(1, 3, 'backward'))
+  source = source
+    .replace('Edited conditional branches', 'Moved list and tree')
+    .replace("['north', 'south']", "['south', 'north']")
+    .replace("[{id: 'left'}, {id: 'right'}]", "[{id: 'right'}, {id: 'left'}]")
+  writeFileSync(file, source)
+  await page.getByRole('heading', { name: 'Moved list and tree' }).waitFor()
+  await check(8, 10, 9)
+  assert.deepEqual(
+    await page.locator('[aria-label^="Row "]').evaluateAll((nodes) => nodes.map((n) => n.value)),
+    ['desert', 'tundra'],
+  )
+  assert.deepEqual(
+    await page
+      .locator('[aria-label^="Outline "]')
+      .evaluateAll((nodes) => nodes.map((n) => n.value)),
+    ['', 'east', 'west'],
+  )
+  assert.deepEqual(
+    await b.evaluate((node) => [
+      node.ownerDocument.activeElement === node,
+      node.selectionStart,
+      node.selectionEnd,
+      node.selectionDirection,
+    ]),
+    [true, 1, 3, 'backward'],
+  )
   assert.deepEqual(errors, [])
 }
 
@@ -239,6 +278,10 @@ export function Branch(props: { key: string }) {
   let detail = ''
   return <input aria-label={props.key} bind:committed={detail} />
 }
+export function RowDraft(props: { key: string; label: string }) {
+  let draft = ''
+  return <input aria-label={'Row ' + props.label} bind:value={draft}/>
+}
 export function Repeated() {
   let count = 0
   return <button onClick={() => count++}>Repeated: {count}</button>
@@ -264,7 +307,15 @@ export function Repeated() {
     .replace(
       'function App()',
       `import { Editor, Repeated, Draft } from './Panel'
-import { Branch } from './Panel'
+import { Branch, RowDraft } from './Panel'
+type Item = { id: string; children?: Item[] }
+function Outline(props: { key: string; item: Item }): JSX.Element {
+  let draft = ''
+  return <section>
+    <input aria-label={'Outline ' + props.item.id} bind:value={draft}/>
+    {props.item.children && props.item.children.map(child => <Outline key={child.id} item={child}/>)}
+  </section>
+}
 function Conditional(props: { key: string }) {
   let open = false
   return <div>
@@ -282,7 +333,7 @@ function Counter(props: { key: number }) {
 }
 function App()`,
     )
-    .replace('{ mount }', '{ mount, onCleanup }')
+    .replace('{ mount }', '{ mount, For, onCleanup }')
     .replace(
       'let count = 0',
       `let count = 0
@@ -296,6 +347,10 @@ function App()`,
       '</h1>',
       `</h1>
       <Editor />
+      <For each={['north', 'south']} by={id=>id}>{id=>
+        <div>{enabled && <section>{enabled ? <RowDraft key="draft" label={id()}/> : null}</section>}</div>
+      }</For>
+      <Outline key="root" item={{id:'root', children:[{id: 'left'}, {id: 'right'}]}}/>
       <Repeated /><Repeated />
       {enabled ? <Branch key="shipping" /> : <Branch key="billing" />}
       <Conditional key="first" /><Conditional key="second" />
@@ -344,10 +399,10 @@ function App()`,
   assert.match(code, /Changed child default/)
   assert.doesNotMatch(
     code,
-    /import\.meta\.hot|@vite\/client|bg_restore|bg_control|bg_slots|bg_context|virtual:bingo|data\.bingo/,
+    /import\.meta\.hot|@vite\/client|bg_restore|bg_control|bg_slots|bg_context|bg_mapRows|bg_forRows|virtual:bingo|data\.bingo/,
   )
   console.log(
-    'Cross-module, keyed and conditional updates, selection, cleanup, type checking and production build passed.',
+    'Cross-module, keyed, nested and recursive updates, selection, cleanup, type checking and production build passed.',
   )
 } finally {
   rmSync(temp, { recursive: true, force: true })

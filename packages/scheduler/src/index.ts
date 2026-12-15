@@ -26,8 +26,7 @@ export function cancelJob(job: Job | Callback) {
 /** @internal Used directly by reactive bindings. */
 export function enqueue(job: Job) {
   if (job.slot !== undefined) return
-  job.slot = queue.length
-  queue.push(job)
+  job.slot = queue.push(job) - 1
   pending ??= resolved.then(drain)
 }
 
@@ -87,8 +86,7 @@ function flush() {
       const job = queue[i]
       if (job) job.slot = undefined
     }
-    if (queue.length === 1) queue.pop()
-    else queue.length = 0
+    queue.length = 0
     flushing = false
   }
   reportErrors(errors)

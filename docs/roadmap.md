@@ -1,18 +1,20 @@
 # Bingo roadmap
 
-The table maps the original design milestones to the [1.0.0 delivery](release.md). The numbers below describe development stages. See the release guide for installation and scope.
+This table covers the current development tree. The [1.0.0 delivery](release.md) describes the earlier distribution. The numbers below describe development stages. See the release guide for installation and scope.
 
 | Milestone | Available | Remaining work |
 | --- | --- | --- |
 | 0.1–0.2 | Signals, computed values, cleanup, direct DOM, events, two-way input template slots, [optional dense form layout](form-grid.md), conditional content and keyed lists. | Verify [multiple selection and composition](forms.md) with physical keyboards and extend accessibility checks. |
-| 0.3 | JSX and TSX, local state, automatic array calculations, [automatic mode](automatic.md), static templates and selected component optimizations. | Extend inference only where semantics and diagnostics are clear. |
-| 0.4 | Vite, a portable TypeScript starter and [hot updates](guide.md#5-hot-updates) that preserve compatible state, focus and selection across local and imported JSX components, including siblings with unique literal keys. | Literal-keyed direct branches preserve state. Dynamic list rows, nested branches and recursive instances still need stable identities. |
+| 0.3 | JSX and TSX, local state, automatic array views, searches and explicit signal calculations, [automatic mode](automatic.md), static templates and selected component optimizations. | Extend inference only where semantics and diagnostics are clear. |
+| 0.4 | Vite, a portable TypeScript starter and [hot updates](guide.md#5-hot-updates) that preserve compatible state, focus and selection across local and imported JSX components, including siblings with unique literal keys. | Keyed rows and recursive descendants now use scoped identities. Ambiguous, duplicate or missing keys can prevent restoration. |
 | 0.5 | Runtime size checks, retention tests, [three-engine benchmarks](browser-performance.md) and [mobile touch emulation](mobile.md). | Meet both native timing targets consistently and validate on physical mobile devices. |
-| 0.6 | [Hash and History routing, guards, redirects](router.md), store, lazy components and a [working inventory and order demo](../examples/playground/src/admin/Admin.tsx). | Nested route layouts and asynchronous guards are open. The demo uses tab storage. |
-| 0.7 | [Ordered streaming, hydration with opt-in public row keys, implicit table bodies, extended form bindings, lazy async sections and deferred activation](server.md), plus [static page generation](static.md). | Test mixed table sections. Explore event replay and asynchronous child boundaries. |
+| 0.6 | [Hash and History routing, nested layouts, asynchronous guards, redirects](router.md), store, lazy components and a [working inventory and order demo](../examples/playground/src/admin/Admin.tsx). | Test additional history traversal patterns. The demo uses tab storage. |
+| 0.7 | [Ordered streaming, hydration with opt-in public row keys, implicit table bodies, extended form bindings, nested asynchronous children, deferred activation and opt-in interaction replay](server.md), plus [static page generation](static.md). | Test mixed table sections. Out-of-order streaming patches remain open. |
 | 1.0 | [Nested state tracing](debug.md), an [experimental Chromium DevTools panel with per-connection filters](devtools.md), [HTML, React and Vue integration](embedding.md), [diagnostics and component metadata](diagnostics.md). | Expand host and browser coverage, infer ownership beyond explicitly connected roots and define a registry publishing channel. |
 
 ## Performance evidence
+
+The development core is checked against 4,608 gzip bytes. The [sustained edit benchmark](list-edits.md) complements first-update and mount measurements. Verify the default form and [automatic large-form layout](form-grid.md#automatic-layout-for-large-forms) separately.
 
 See [the 1.0 measurements](release.md#measurements) for the delivery build. The historical [10,000-row test](performance.md) took 1.59× native DOM creation time with sequential keys against a 1.3× target. Recorded [tree mount times](browser-performance.md#first-mount-versus-the-15-target) were 1.99× in Chrome, 2.48× in Firefox and 2.00× in WebKit against 1.5×. These reports describe their recorded builds. Use `npm run bench:current` to generate a separate five-way comparison in `test-results/browsers/report.md`. This command keeps the archived measurements and the playground snapshot intact. Use paired trials before attributing a difference to a particular change. Run `npm run bench:form-frames` for six balanced trials each of the Firefox and WebKit form workload. The reports go to `test-results/browsers/form-frames-firefox.md` and `test-results/browsers/form-frames-webkit.md`. Browser interaction checks verify behavior and data consistency independently of those timing goals.
 

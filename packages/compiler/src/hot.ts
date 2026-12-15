@@ -86,7 +86,7 @@ const localKeys = template.statements(
   let %%current%% = { restore: %%restore%%, control: %%control%% }
   function %%keyed%%(key, render, parent = %%current%%) {
     const prior = %%current%%
-    %%current%% = {
+    %%current%% = key === null ? {restore: (_, state) => state, control: (_,node) => node} : {
       restore: (field, signal) => parent.restore(key + field, signal),
       control: (field, node) => parent.control(key + field, node)
     }
@@ -98,7 +98,9 @@ const localKeys = template.statements(
 )
 
 type Helpers = {
-  get(key: 'component' | 'element' | 'formElement' | 'fragment'): t.Identifier | undefined
+  get(
+    key: 'listBlock' | 'component' | 'element' | 'formElement' | 'fragment',
+  ): t.Identifier | undefined
 }
 
 // A literal key is available without evaluating a prop getter. Keep number and
@@ -119,79 +121,293 @@ function instanceKey(props: t.Node | undefined): string | null | undefined {
   return key
 }
 
-// Only the two result arms of an expression are candidates. The compiler wraps
-// a dynamic JSX child in a location-free thunk. Never enter user callbacks.
-function conditionalChildren(
-  node: t.Node | null | undefined,
-  visit: (branch: t.Expression) => t.Expression,
-) {
-  const expr = t.isArrowFunctionExpression(node) && !node.loc ? node.body : node
-  if (t.isConditionalExpression(expr)) {
-    expr.consequent = visit(expr.consequent)
-    expr.alternate = visit(expr.alternate)
-  } else if (t.isLogicalExpression(expr, { operator: '&&' })) expr.right = visit(expr.right)
+// The development helpers are emitted only for eligible list sites. For already
+// evaluates by() before constructing its rows. Capture that result without running
+// the selector twice, or using the row's temporary position as its identity.
+const forRows = template.statement(
+  `
+  function %%rows%%(props) {
+    const { Number, JSON } = globalThis
+    let keys
+    return {
+      get each() { return props.each },
+      get by() {
+        const select = props.by
+        keys = []
+        return item => {
+          const id = select(item)
+          keys.push(typeof id === 'string' || Number.isFinite(id) ? JSON.stringify(id) : null)
+          return id
+        }
+      },
+      get children() {
+        const render = props.children
+        return (item, index) => render(keys[index()] ?? null, item, index)
+      }
+    }
+  }`,
+  { syntacticPlaceholders: true },
+)
+
+// Reading a lazy key prop for HMR could invoke application getters. Inspect
+// only own data descriptors on dense arrays. A single collision or unsafe
+// descriptor disables the entire group before any draft can be restored.
+const mapRows = template.statement(
+  `
+  function %%rows%%(items, path, render) {
+    const { Object, Number, JSON, Array, Set, Reflect } = globalThis
+    const map = items.map
+    const identify = item => {
+      try {
+        let id = item
+        for (const key of path) id = Object.getOwnPropertyDescriptor(id, key)?.value
+        if (typeof id === 'string' || Number.isFinite(id)) return id
+      } catch {}
+    }
+    let keys
+    if (map === Array.prototype.map && Array.isArray(items)) {
+      try {
+        const unique = new Set()
+        for (let i = 0; i < items.length; i++) {
+          const id = identify(Object.getOwnPropertyDescriptor(items, i)?.value)
+          if (id === undefined || unique.has(id)) break
+          unique.add(id)
+        }
+        if (unique.size === items.length) keys = unique
+      } catch {}
+    }
+    // A reactive array may expose a proxy for the stored object.
+    const take = item => {
+      const key = keys && identify(item)
+      return keys?.delete(key) ? JSON.stringify(key) : null
+    }
+    const callback = render.length === 2
+      ? item => render(take(item), item)
+      : (item, index) => render(take(item), item, index)
+    return Reflect.apply(map, items, [callback])
+  }`,
+  { syntacticPlaceholders: true },
+)
+
+type Row = {
+  key: t.Identifier
+  call: t.CallExpression
+  render: t.ArrowFunctionExpression
+  path?: string[]
+  used?: boolean
 }
 
-// Reject the whole group on missing, duplicate or unknown identities. A
-// conditional instance must have a key and cannot share a binding with an
-// unconditional instance, even if that other instance has its own key.
-function planInstances(root: t.Node, helpers: Helpers, path: NodePath) {
-  const groups = new Map<string, Map<t.CallExpression, string | null>>()
-  const conditional = new Set<t.CallExpression>()
-  function collect(node: t.Node | null, branch = false) {
-    if (!branch)
-      conditionalChildren(node, (child) => {
-        collect(child, true)
-        return child
-      })
-    if (!t.isCallExpression(node) || !t.isIdentifier(node.callee)) return
+type Site = {
+  key: string | null
+  branch: boolean
+  row?: Row
+}
+
+function resultOf(view: t.Function) {
+  if (!t.isBlockStatement(view.body)) return view.body
+  const block = view.body.body
+  const last = block.at(-1)
+  if (
+    t.isReturnStatement(last) &&
+    block
+      .slice(0, -1)
+      .every(
+        (s) =>
+          t.isVariableDeclaration(s) ||
+          t.isFunctionDeclaration(s) ||
+          t.isExpressionStatement(s) ||
+          t.isTSTypeAliasDeclaration(s) ||
+          t.isTSInterfaceDeclaration(s),
+      )
+  )
+    return last.argument
+}
+
+function returned(node: t.Node | undefined) {
+  if (t.isObjectMethod(node) || t.isBlockStatement(node)) {
+    const block = t.isObjectMethod(node) ? node.body.body : node.body
+    if (block.length === 1 && t.isReturnStatement(block[0])) return block[0].argument
+    return
+  }
+  return node
+}
+
+function isRowRenderer(fn: t.Node | null | undefined): fn is t.ArrowFunctionExpression {
+  return (
+    t.isArrowFunctionExpression(fn) &&
+    !fn.async &&
+    fn.params.length >= 1 &&
+    fn.params.length <= 2 &&
+    fn.params.every((p) => t.isIdentifier(p))
+  )
+}
+
+// Rows must use the item or a direct property path on it. Do not try to
+// reconstruct identity from a mutable index, a call, a closure or a getter.
+function mapPath(props: t.Node | undefined, render: t.ArrowFunctionExpression) {
+  if (!t.isObjectExpression(props)) return
+  const fields = props.properties.filter(
+    (p) => !t.isSpreadElement(p) && t.isStringLiteral(p.key, { value: 'key' }),
+  )
+  const field = fields[0]
+  if (fields.length !== 1 || t.isSpreadElement(field)) return
+  const param = render.params[0]
+  if (!t.isIdentifier(param)) return
+  let value = t.isObjectProperty(field) ? field.value : returned(field)
+  const names: string[] = []
+  while (t.isMemberExpression(value) && !value.computed && t.isIdentifier(value.property)) {
+    names.unshift(value.property.name)
+    value = value.object
+  }
+  if (t.isIdentifier(value, { name: param.name })) return names
+}
+
+function rowSite(node: t.CallExpression, path: NodePath, helpers: Helpers) {
+  if (!t.isIdentifier(node.callee)) return
+  const [first, second] = node.arguments
+  let props: t.Node | undefined
+  if (node.callee.name === helpers.get('listBlock')?.name && node.arguments.length === 1)
+    props = first
+  if (node.callee.name === helpers.get('component')?.name && t.isIdentifier(first)) {
+    const binding = path.scope.getBinding(first.name)?.path
+    if (
+      binding?.isImportSpecifier() &&
+      t.isIdentifier(binding.node.imported, { name: 'For' }) &&
+      binding.parentPath.isImportDeclaration() &&
+      binding.parentPath.node.source.value === '@bingo/core'
+    )
+      props = second
+  }
+  if (!t.isObjectExpression(props) || props.properties.length !== 3) return
+  const fields = props.properties.filter(
+    (p) =>
+      !t.isSpreadElement(p) &&
+      t.isStringLiteral(p.key) &&
+      ['by', 'each', 'children'].includes(p.key.value),
+  )
+  if (fields.length !== 3) return
+  const slot = fields.find(
+    (p) => !t.isSpreadElement(p) && t.isStringLiteral(p.key, { value: 'children' }),
+  )
+  const fn = returned(slot)
+  if (isRowRenderer(fn)) return fn
+}
+
+// Walk only generated HTML children, result arms, and statically verified row
+// callbacks. Event handlers, arbitrary functions and slots remain opaque.
+function sites(root: t.Node, helpers: Helpers, path: NodePath) {
+  const groups = new Map<string, Map<t.CallExpression, Site>>()
+  const lists: Row[] = []
+  function collect(node: t.Node | null | undefined, branch = false, row?: Row) {
+    if (t.isArrowFunctionExpression(node) && !node.loc) return collect(node.body, branch, row)
+    if (t.isConditionalExpression(node)) {
+      collect(node.consequent, true, row)
+      collect(node.alternate, true, row)
+      return
+    }
+    if (t.isLogicalExpression(node, { operator: '&&' })) return collect(node.right, true, row)
+    if (!t.isCallExpression(node)) return
     const [view, props, children] = node.arguments
+    const add = (name: string, call: t.CallExpression, site: Site) => {
+      let group = groups.get(name)
+      if (!group) groups.set(name, (group = new Map()))
+      group.set(call, site)
+    }
+    if (!row && !path.scope.getProgramParent().hasOwnBinding('globalThis')) {
+      const render = rowSite(node, path, helpers)
+      if (render) {
+        const slot = { call: node, render, key: path.scope.generateUidIdentifier('bg_row') }
+        lists.push(slot)
+        collect(returned(render.body), false, slot)
+        return
+      }
+      const callee = node.callee
+      if (
+        t.isMemberExpression(callee) &&
+        !callee.computed &&
+        t.isExpression(callee.object) &&
+        t.isIdentifier(callee.property, { name: 'map' }) &&
+        node.arguments.length === 1 &&
+        isRowRenderer(view)
+      ) {
+        const call = returned(view.body)
+        if (
+          t.isCallExpression(call) &&
+          t.isIdentifier(call.callee, { name: helpers.get('component')?.name }) &&
+          t.isIdentifier(call.arguments[0])
+        ) {
+          const keys = mapPath(call.arguments[1], view)
+          if (!keys) return
+          const slot = {
+            call: node,
+            render: view,
+            key: path.scope.generateUidIdentifier('bg_row'),
+            path: keys,
+          }
+          lists.push(slot)
+          add(call.arguments[0].name, call, { key: null, branch: false, row: slot })
+        }
+        return
+      }
+    }
+    if (!t.isIdentifier(node.callee)) return
     const name = node.callee.name
     if (name === helpers.get('component')?.name && t.isIdentifier(view)) {
       const key = instanceKey(props)
       if (key === undefined || (branch && key === null)) return
-      if (branch) conditional.add(node)
-      let group = groups.get(view.name)
-      if (!group) groups.set(view.name, (group = new Map()))
-      group.set(node, key)
+      add(view.name, node, { key, branch, row })
       return
     }
-    if (branch) return
     const list =
-      name === helpers.get('element')?.name
+      name === helpers.get('element')?.name || name === helpers.get('formElement')?.name
         ? children
         : name === helpers.get('fragment')?.name
           ? view
           : undefined
-    if (t.isArrayExpression(list)) for (const item of list.elements) collect(item)
-    else if (t.isArrowFunctionExpression(list)) collect(list)
+    if (t.isArrayExpression(list)) for (const item of list.elements) collect(item, branch, row)
+    else if (t.isArrowFunctionExpression(list)) collect(list, branch, row)
   }
   collect(root)
-  const plan = new Map<t.CallExpression, string | null>()
-  for (const [name, group] of groups) {
-    const binding = path.scope.getBinding(name)
-    if (
-      !binding ||
-      // Babel retains the opening tag reference and can also register the
-      // generated component argument when creating a reactive child thunk.
-      binding.referencePaths.filter(
-        (ref) =>
-          !ref.parentPath?.isJSXClosingElement() &&
-          !(
-            ref.parentPath?.isCallExpression() &&
-            group.has(ref.parentPath.node) &&
-            ref.node === ref.parentPath.node.arguments[0]
-          ),
-      ).length !== group.size
-    )
-      continue
-    const branchCount = [...group.keys()].filter((call) => conditional.has(call)).length
-    if (branchCount && branchCount !== group.size) continue
-    const keys = new Set(group.values())
-    if (keys.size !== group.size || (keys.has(null) && group.size > 1)) continue
-    for (const [call, key] of group) plan.set(call, key)
-  }
-  return plan
+  return { groups, lists }
+}
+
+function compatible(group: Map<t.CallExpression, Site>) {
+  const sites = [...group.values()]
+  if (sites.some((s) => s.branch !== sites[0].branch || s.row !== sites[0].row)) return false
+  const keys = new Set(sites.map((s) => s.key))
+  return keys.size === group.size && !(keys.has(null) && group.size > 1)
+}
+
+type Binding = NonNullable<ReturnType<NodePath['scope']['getBinding']>>
+
+function references(binding: Binding, helpers: Helpers) {
+  const target = functionPath(binding.path)
+  const refs = binding.referencePaths.filter(
+    (ref) =>
+      !ref.parentPath?.isJSXClosingElement() &&
+      !(
+        ref.parentPath?.isCallExpression() &&
+        t.isIdentifier(ref.parentPath.node.callee, { name: helpers.get('component')?.name }) &&
+        ref.parentPath.node.arguments[0] === ref.node
+      ),
+  )
+  const self = refs.filter((ref) => ref.findParent((p) => p.node === target.node))
+  const external = refs.filter((ref) => !self.includes(ref))
+  return { self, external, target }
+}
+
+function safeRecursion(binding: Binding, helpers: Helpers) {
+  const { self, target } = references(binding, helpers)
+  if (!self.length || !target.isFunction()) return false
+  const root = resultOf(target.node)
+  if (!root) return false
+  const group = sites(root, helpers, target).groups.get(binding.identifier.name)
+  return (
+    group &&
+    group.size === self.length &&
+    compatible(group) &&
+    [...group.values()].every((s) => s.row || s.key !== null)
+  )
 }
 
 function functionPath(binding: NodePath) {
@@ -290,10 +506,12 @@ export function hotEntry(
   const current = uid('bg_current')
   const keyed = uid('bg_keyed')
   let localInstances = false
+  let listHelper: t.Identifier | undefined
+  let mapHelper: t.Identifier | undefined
 
   function enter(
     context: t.Identifier | undefined,
-    names: string[],
+    key: t.Expression,
     view: t.Identifier,
     expr: t.CallExpression,
   ) {
@@ -306,7 +524,7 @@ export function hotEntry(
         ])
     return t.callExpression(t.memberExpression(t.cloneNode(bridge), t.identifier('enter')), [
       parent,
-      t.stringLiteral(JSON.stringify(names)),
+      key,
       t.cloneNode(view),
       t.arrowFunctionExpression([], expr),
     ])
@@ -342,6 +560,7 @@ export function hotEntry(
         ? t.memberExpression(t.cloneNode(context), t.identifier(key))
         : t.cloneNode(key === 'restore' ? restore : control)
     const block = t.isBlockStatement(view.body) ? view.body.body : []
+    const last = block.at(-1)
     for (const statement of block) {
       if (!t.isVariableDeclaration(statement, { kind: 'let' })) continue
       for (const local of statement.declarations) {
@@ -364,66 +583,114 @@ export function hotEntry(
       }
     }
 
-    const last = block.at(-1)
-    const output = !t.isBlockStatement(view.body)
-      ? view.body
-      : t.isReturnStatement(last) &&
-          block
-            .slice(0, -1)
-            .every(
-              (s) =>
-                t.isVariableDeclaration(s) ||
-                t.isFunctionDeclaration(s) ||
-                t.isExpressionStatement(s) ||
-                t.isTSTypeAliasDeclaration(s) ||
-                t.isTSInterfaceDeclaration(s),
-            )
-        ? last.argument
-        : undefined
-    const plan = output && planInstances(output, helpers, path)
-    function visit(expr: t.Node | null | undefined, branch = false): t.CallExpression | undefined {
-      if (!branch) conditionalChildren(expr, (child) => visit(child, true) ?? child)
+    const output = resultOf(view)
+    const { groups, lists } = output
+      ? sites(output, helpers, path)
+      : { groups: new Map<string, Map<t.CallExpression, Site>>(), lists: [] as Row[] }
+    for (const [name, group] of groups) {
+      if (!/^[A-Z]/.test(name) || !compatible(group)) continue
+      const child = path.scope.getBinding(name)
+      if (!child || child.constantViolations.length || (!child.constant && child.kind !== 'module'))
+        continue
+      const { self, external, target } = references(child, helpers)
+      const recursive = !!self.length
+      if (recursive && !safeRecursion(child, helpers)) continue
+      const refs = target.node === view ? self : external
+      // Never instrument a shadowed parameter or a component escaping through
+      // an event listener, a second list or an arbitrary function call.
+      if (refs.length !== group.size || !refs.every((ref) => ref.parentPath?.isJSXOpeningElement()))
+        continue
+      const imported = imports.get(child.path.node)
+      if (!imported) {
+        if (!target.isFunction()) continue
+        const first = [...group.values()][0]
+        instrument(
+          target,
+          entry ? [...names, name] : [name],
+          scoped || recursive || !!first.row || first.key !== null,
+        )
+        if (!seen.has(target.node)) continue
+      }
+      for (const [expr, site] of group) {
+        if (entry && !imported && site.key === null && !site.row && !recursive) continue
+        const identity = [...names, imported ?? name]
+        if (site.key !== null) identity.push(site.key)
+        let key: t.Expression = t.stringLiteral(JSON.stringify(identity))
+        if (site.row) {
+          const id = site.row.key
+          key = t.conditionalExpression(
+            t.binaryExpression('===', t.cloneNode(id), t.nullLiteral()),
+            t.nullLiteral(),
+            t.binaryExpression('+', key, t.cloneNode(id)),
+          )
+          site.row.used = true
+        }
+        const original = t.cloneNode(expr)
+        if (imported || !entry)
+          Object.assign(expr, enter(context, key, t.identifier(name), original))
+        else {
+          localInstances = true
+          Object.assign(
+            expr,
+            t.callExpression(t.cloneNode(keyed), [
+              key,
+              t.arrowFunctionExpression([], original),
+              ...(context ? [t.cloneNode(context)] : []),
+            ]),
+          )
+        }
+      }
+    }
+
+    for (const row of lists) {
+      if (!row.used) continue
+      const { call, render, key } = row
+      render.params.unshift(key)
+      if (row.path && t.isMemberExpression(call.callee) && t.isExpression(call.callee.object)) {
+        mapHelper ??= uid('bg_mapRows')
+        Object.assign(
+          call,
+          t.callExpression(t.cloneNode(mapHelper), [
+            call.callee.object,
+            t.arrayExpression(row.path.map((name) => t.stringLiteral(name))),
+            render,
+          ]),
+        )
+      } else {
+        listHelper ??= uid('bg_forRows')
+        const index = call.arguments.length - 1
+        call.arguments[index] = t.callExpression(t.cloneNode(listHelper), [
+          call.arguments[index] as t.ObjectExpression,
+        ])
+      }
+    }
+
+    function controlNode(expr: t.Node | null | undefined): t.Expression | undefined {
+      if (t.isArrowFunctionExpression(expr) && !expr.loc) {
+        const child = controlNode(expr.body)
+        if (child) expr.body = child
+        return
+      }
+      if (t.isConditionalExpression(expr)) {
+        expr.consequent = controlNode(expr.consequent) ?? expr.consequent
+        expr.alternate = controlNode(expr.alternate) ?? expr.alternate
+        return
+      }
+      if (t.isLogicalExpression(expr, { operator: '&&' })) {
+        expr.right = controlNode(expr.right) ?? expr.right
+        return
+      }
       if (!t.isCallExpression(expr) || !t.isIdentifier(expr.callee)) return
       const helper = expr.callee.name
       const [first, props, children] = expr.arguments
-      if (helper === helpers.get('component')?.name) {
-        if (!t.isIdentifier(first) || !/^[A-Z]/.test(first.name)) return
-        const key = plan?.get(expr)
-        if (key === undefined) return
-        const child = path.scope.getBinding(first.name)
-        if (
-          !child ||
-          child.constantViolations.length ||
-          (!child.constant && child.kind !== 'module')
-        )
-          return
-        const imported = imports.get(child.path.node)
-        const identity = [...names, imported ?? first.name]
-        if (key !== null) identity.push(key)
-        if (imported) return enter(context, identity, first, expr)
-        const next = functionPath(child.path)
-        if (!next.isFunction()) return
-        instrument(next, entry ? [...names, first.name] : [first.name], scoped || key !== null)
-        if (!seen.has(next.node)) return
-        if (!entry) return enter(context, identity, first, expr)
-        if (key === null) return
-        localInstances = true
-        return t.callExpression(t.cloneNode(keyed), [
-          t.stringLiteral(JSON.stringify(identity)),
-          t.arrowFunctionExpression([], expr),
-          // A delayed branch must use its captured parent, even after setup returns.
-          ...(context ? [t.cloneNode(context)] : []),
-        ])
-      }
-      if (branch) return
       const element =
         helper === helpers.get('element')?.name || helper === helpers.get('formElement')?.name
       const list = element ? children : helper === helpers.get('fragment')?.name ? first : undefined
-      if (t.isArrowFunctionExpression(list)) visit(list)
+      if (t.isArrowFunctionExpression(list)) controlNode(list)
       if (!t.isArrayExpression(list)) return
       for (const [i, child] of list.elements.entries()) {
-        const wrapped = visit(child)
-        if (wrapped) list.elements[i] = wrapped
+        const bound = controlNode(child)
+        if (bound) list.elements[i] = bound
       }
 
       // Bind control identity to the same primitive slot as its value. Never guess
@@ -451,7 +718,7 @@ export function hotEntry(
         return t.callExpression(t.cloneNode(owner.bind), [t.stringLiteral(owner.key), expr])
     }
     if (output) {
-      const replacement = visit(output)
+      const replacement = controlNode(output)
       if (replacement && !t.isBlockStatement(view.body)) view.body = replacement
       else if (replacement && t.isReturnStatement(last)) last.argument = replacement
     }
@@ -474,7 +741,12 @@ export function hotEntry(
       const view = t.identifier(name)
       call.arguments[0] = t.arrowFunctionExpression(
         [],
-        enter(undefined, [host, imported], view, t.callExpression(view, [])),
+        enter(
+          undefined,
+          t.stringLiteral(JSON.stringify([host, imported])),
+          view,
+          t.callExpression(view, []),
+        ),
       )
     } else {
       const root = functionPath(binding.path)
@@ -520,11 +792,12 @@ export function hotEntry(
     )
       return
     for (const [name, binding] of Object.entries(program.scope.bindings)) {
+      if (!/^[A-Z]/.test(name) || !binding.constant) continue
+      const { self, external } = references(binding, helpers)
       if (
-        !/^[A-Z]/.test(name) ||
-        !binding.constant ||
-        !binding.referencePaths.length ||
-        !binding.referencePaths.every(
+        !external.length ||
+        (self.length > 0 && !safeRecursion(binding, helpers)) ||
+        !external.every(
           (ref) =>
             ref.isExportDeclaration() ||
             ref.parentPath?.isExportSpecifier() ||
@@ -535,6 +808,8 @@ export function hotEntry(
       instrument(functionPath(binding.path), [name])
     }
   }
+  if (listHelper) program.unshiftContainer('body', forRows({ rows: listHelper }))
+  if (mapHelper) program.unshiftContainer('body', mapRows({ rows: mapHelper }))
   if (linked && shared)
     program.unshiftContainer(
       'body',

@@ -206,6 +206,58 @@ async function checkWindowed(browser, url) {
   }
 }
 
+async function checkAutomaticLayout(browser) {
+  const page = await browser.newPage({ viewport: { width: 1280, height: 800 } })
+  page.setDefaultTimeout(6000)
+  try {
+    const field = '<label><input><span>Valid</span></label>'
+    await page.setContent('<!doctype html><form>' + field.repeat(127) + '</form>')
+    await page.addStyleTag({ path: 'packages/core/dense.css' })
+    const display = () =>
+      page
+        .locator('label')
+        .first()
+        .evaluate((el) => getComputedStyle(el).display)
+    assert.equal(await display(), 'inline')
+    await page
+      .locator('form')
+      .evaluate((form, html) => form.insertAdjacentHTML('beforeend', html), field.repeat(873))
+    if (
+      await page.evaluate(
+        () =>
+          CSS.supports('content-visibility', 'auto') &&
+          CSS.supports('contain-intrinsic-size', 'auto 14rem auto 1.5rem'),
+      )
+    )
+      assert.equal(await display(), 'inline-block')
+    const inputs = page.locator('input')
+    await inputs.nth(998).focus()
+    await page.keyboard.press('Tab')
+    assert.equal(await inputs.last().evaluate((el) => el === document.activeElement), true)
+    await inputs.last().fill('Keep')
+    await page.setViewportSize({ width: 320, height: 650 })
+    await inputs.first().focus()
+    await page.evaluate(
+      () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done()))),
+    )
+    assert.equal(
+      await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
+      true,
+    )
+    assert.equal(await inputs.last().inputValue(), 'Keep')
+    await page.locator('form').evaluate((form) => form.setAttribute('data-bingo-layout', 'manual'))
+    assert.equal(await display(), 'inline')
+    await page.locator('form').evaluate((form) => {
+      form.removeAttribute('data-bingo-layout')
+      form.className = 'custom'
+    })
+    assert.equal(await display(), 'inline')
+    assert.equal(await inputs.count(), 1000)
+  } finally {
+    await page.close()
+  }
+}
+
 // Exercise the package stylesheet independently of the playground's grid overrides.
 async function checkInline(browser) {
   const page = await browser.newPage({ viewport: { width: 320, height: 640 } })
@@ -281,6 +333,7 @@ try {
       await check(browser, url, engine === chromium)
       await checkWindowed(browser, url)
       await checkInline(browser)
+      await checkAutomaticLayout(browser)
       console.log(
         engine.name() +
           ' 1,000 mounted bins, validation, navigation, windowed focus, inline labels, mobile layout and reset OK',

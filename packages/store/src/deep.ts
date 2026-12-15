@@ -40,6 +40,7 @@ function indexFrom(key: Key, min: number, max: number) {
 // when two different keys need concurrent subscriptions of the same kind.
 class Entry extends Dependency {
   // Set before publishing the entry in a table.
+  protected override first: Dependency['first'] = undefined
   key!: Key
   get(key: Key) {
     return this.key === key ? this : undefined
@@ -127,6 +128,7 @@ class Fields extends Entry {
 export class Handler extends Dependency implements ProxyHandler<object> {
   // Reserve cache slots as part of the handler's initial shape. One class instance
   // owns the primary subscription and its most recently wrapped child.
+  protected override first: Dependency['first'] = undefined
   private field?: Key
   declare private fields?: Fields
   private child?: object

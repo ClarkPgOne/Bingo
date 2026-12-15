@@ -27,6 +27,11 @@ export function reader(source: { readonly value: Child }) {
   return () => source.value
 }
 
+// Sequential scalar writes often share an edit format. After a same-width
+// edit, check the live string first. The hint never caches a node or value,
+// and either branch still verifies the current DOM contents.
+let sameWidth = false
+
 /** Share the same node/region update code between arbitrary expressions and compiled rows. */
 export class Binding extends Reaction<Child> {
   /** @internal A verified branch passes its model directly to a shared reader. */
@@ -59,7 +64,7 @@ export class Binding extends Reaction<Child> {
       if (content.length >= 32) parent.insertBefore(fragment(content), before)
       else {
         for (const item of content) {
-          if (item instanceof Node) parent.insertBefore(item, before)
+          if (!before && item instanceof Node) parent.appendChild(item)
           else append(parent, item, before)
         }
       }
@@ -68,24 +73,35 @@ export class Binding extends Reaction<Child> {
     } else append(parent, content, before)
   }
   protected renderValue(value: Child): Child {
-    const text = this.text
     const next = scalar(value)
-    if (next !== undefined && !this.startNode) {
+    const text = this.text
+    if (next !== undefined && (text || !this.startNode)) {
       if (!text) return next
-      if (text.data !== next) text.data = next
+      // Avoid two DOM reads during an equal-length run. A length mismatch
+      // alone proves that a growing or shrinking string needs a write.
+      if (sameWidth || text.length === next.length) {
+        const old = text.data
+        sameWidth = old.length === next.length
+        if (old === next) return
+      }
+      text.data = next
       return
     }
+    return this.region(value, text)
+  }
+  // Keep comment creation and range replacement off the scalar update path.
+  private region(value: Child, text?: Text) {
     let initial: DocumentFragment | undefined
-    if (!this.startNode) {
-      this.startNode = document.createComment('')
-      this.endNode = document.createComment('')
-      if (text) {
-        text.replaceWith(this.startNode, this.endNode)
-        this.text = undefined
-      } else initial = fragment([this.startNode, this.endNode])
-    }
-    const start = this.startNode,
+    let start = this.startNode,
       end = this.endNode!
+    if (!start) {
+      start = this.startNode = document.createComment('')
+      end = this.endNode = document.createComment('')
+      if (text) {
+        text.replaceWith(start, end)
+        this.text = undefined
+      } else initial = fragment([start, end])
+    }
     while (start.nextSibling && start.nextSibling !== end) start.nextSibling.remove()
     append(end.parentNode!, value, end)
     return initial

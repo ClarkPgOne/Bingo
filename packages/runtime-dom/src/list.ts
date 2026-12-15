@@ -131,16 +131,14 @@ type Source<T> = Pick<ForProps<T>, 'each' | 'by'> & {
 }
 
 export function For<T>(props: ForProps<T>): DocumentFragment {
-  const result = document.createDocumentFragment()
-  mountList(result, null, props)
-  return result
+  return fragment([listBlock(props)])
 }
 
 /** Called for a direct JSX child of an HTML element, never for user-defined components named For. */
 export function listBlock<T>(
   props: Source<T>,
   tag?: string,
-  attrs: Projection<T>['attrs'] = null,
+  attrs?: Projection<T>['attrs'],
   indexed?: boolean,
 ) {
   return new Block((parent, before) => mountList(parent, before, props, tag, attrs, indexed))

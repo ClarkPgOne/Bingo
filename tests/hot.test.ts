@@ -1,6 +1,8 @@
 import { expect, it } from 'vitest'
 import { compile } from '@bingo/compiler'
 import bingo from '@bingo/vite-plugin'
+import * as core from '@bingo/core'
+import * as store from '@bingo/store'
 
 const entry = `
 import {mount as start} from '@bingo/core'
@@ -273,4 +275,173 @@ it('restores keyed direct branches with stable captures and unregisters disposed
     '{items.map(x => x && <Child key="x"/>)}',
   ])
     expect(page(branch), branch).not.toContain('.enter(')
+})
+// Run the generated client module with a fresh lexical scope per edit. The
+// hot data object is the only handoff between the old and replacement modules.
+function edits() {
+  document.body.innerHTML = '<main id="app"></main>'
+  const data: Record<string, unknown> = {}
+  let dispose: ((data: Record<string, unknown>) => void) | undefined
+  function stop() {
+    dispose?.(data)
+    dispose = undefined
+    expect(document.querySelector('#app')?.childElementCount).toBe(0)
+  }
+  const hot = {
+    data,
+    accept() {},
+    dispose(fn: typeof dispose) {
+      dispose = fn
+    },
+  }
+  function render(source: string, rows: unknown[], automatic = false) {
+    stop()
+    const js = compile(source, { hot: true, automatic })
+      .code.replace(
+        /import \{([^}]+)\} from ["']@bingo\/(core|store)["'];/g,
+        (_, fields: string, library: string) =>
+          'const {' + fields.replaceAll(' as ', ':') + '}=' + library + ';',
+      )
+      .replaceAll('import.meta.hot', 'hot')
+    new Function('hot', 'core', 'store', 'rows', js)(hot, core, store, rows)
+    expect(dispose).toBeTypeOf('function')
+    return [...document.querySelectorAll('input')]
+  }
+  return { render, stop }
+}
+
+function typeInto(input: HTMLInputElement, text: string) {
+  input.focus()
+  input.value = text
+  input.dispatchEvent(new Event('input', { bubbles: true }))
+}
+
+const dynamic = `import {For, mount} from '@bingo/core'
+function Draft(props){let text='';return <input bind:value={text}/>}
+function App(){return <section>{rows.map(row=><Draft key={row.id} />)}</section>}
+mount(App,'#app')`
+
+it('matches array component drafts by typed data keys and drops ambiguous or removed instances', () => {
+  const { render, stop } = edits()
+  const a = { id: '1' },
+    b = { id: 1 }
+  const [first, second] = render(dynamic, [a, b])
+  typeInto(first, 'string')
+  typeInto(second, 'number')
+  second.setSelectionRange(1, 3, 'backward')
+  const swapped = render(dynamic, [b, a])
+  expect(swapped.map((n) => n.value)).toEqual(['number', 'string'])
+  expect(document.activeElement).toBe(swapped[0])
+  expect(swapped[0].selectionStart).toBe(1)
+  expect(swapped[0].selectionEnd).toBe(3)
+  expect(swapped[0].selectionDirection).toBe('backward')
+  expect(render(dynamic, [a]).map((n) => n.value)).toEqual(['string'])
+  expect(render(dynamic, [a, b]).map((n) => n.value)).toEqual(['string', ''])
+  expect(render(dynamic, [a, a]).map((n) => n.value)).toEqual(['', ''])
+  expect(render(dynamic, [a]).map((n) => n.value)).toEqual([''])
+  stop()
+})
+
+it('does not evaluate lazy key getters or restore positions and preserves map receivers', () => {
+  const { render, stop } = edits()
+  const [first] = render(dynamic, [{ id: 1 }])
+  typeInto(first, 'secret')
+  let reads = 0
+  const row = {
+    get id() {
+      reads++
+      return 1
+    },
+  }
+  expect(render(dynamic, [row])[0].value).toBe('')
+  expect(reads).toBe(0)
+  const list = [{ id: 1 }]
+  list.map = function (cb) {
+    expect(this).toBe(list)
+    expect(cb.length).toBe(1)
+    return [cb(list[0], 0, list)]
+  }
+  typeInto(render(dynamic, [{ id: 1 }])[0], 'previous')
+  expect(render(dynamic, list)[0].value).toBe('')
+  expect(
+    compile(dynamic.replace('row=>', '(row,index)=>').replace('row.id', 'index'), { hot: true })
+      .code,
+  ).not.toContain('_bg_mapRows')
+  expect(compile(dynamic).code).not.toContain('_bg_mapRows')
+  expect(compile('function globalThis(){}\n' + dynamic, { hot: true }).code).not.toContain(
+    '_bg_mapRows',
+  )
+  stop()
+})
+
+it('preserves automatic proxy array keys without depending on raw item identity', () => {
+  const { render, stop } = edits()
+  const one = dynamic.replace(
+    'return <section>',
+    "let rows = [{id:'x'},{id:'y'}]; return <section>",
+  )
+  typeInto(render(one, [], true)[1], 'beta')
+  const two = one.replace("{id:'x'},{id:'y'}", "{id:'y'},{id:'x'}")
+  expect(render(two, [], true).map((n) => n.value)).toEqual(['beta', ''])
+  stop()
+})
+
+it('uses the actual For key once and preserves the owner through nested branches', () => {
+  const { render, stop } = edits()
+  const source = dynamic.replace(
+    '{rows.map(row=><Draft key={row.id} />)}',
+    '<For each={rows} by={row=>row.id}>{(row,index)=><div>{index()>=0 && <section>{row().active ? <Draft key="live"/> : <Draft key="other"/>}</section>}</div>}</For>',
+  )
+  let reads = 0
+  const a = {
+      get id() {
+        reads++
+        return 1
+      },
+      active: true,
+    },
+    b = {
+      get id() {
+        reads++
+        return 2
+      },
+      active: true,
+    }
+  const inputs = render(source, [a, b])
+  expect(reads).toBe(2)
+  typeInto(inputs[1], 'owner')
+  expect(render(source, [b, a]).map((n) => n.value)).toEqual(['owner', ''])
+  expect(reads).toBe(4)
+  b.active = false
+  expect(render(source, [b, a]).map((n) => n.value)).toEqual(['', ''])
+  expect(reads).toBe(6)
+  stop()
+})
+
+it('scopes repeated leaf keys by the entire recursive parent chain', () => {
+  const source = `import {mount} from '@bingo/core'
+ function Tree(props){
+   let value=''
+   return <section><input bind:value={value}/>
+     {props.node.nodes && props.node.nodes.map(item=><Tree node={item} key={item.id}/>)}
+   </section>
+ }
+ function App(){return <Tree node={{nodes:rows}}/>}
+ mount(App,'#app')`
+  const { render, stop } = edits()
+  const a = { id: 1, nodes: [{ id: 1 }] },
+    b = { id: 2, nodes: [{ id: 1 }] }
+  const nodes = render(source, [a, b])
+  typeInto(nodes[2], 'left')
+  typeInto(nodes[4], 'right')
+  const next = render(source, [b, a])
+  expect(next.map((n) => n.value)).toEqual(['', '', 'right', '', 'left'])
+  expect(document.activeElement).toBe(next[2])
+  stop()
+  const imported = devTransform()(
+    'export ' + source.slice(source.indexOf('function Tree'), source.indexOf('function App')),
+  )
+  expect(imported).toContain('.claim(Tree, import.meta.url)')
+  expect(imported).toContain('.enter(')
+  expect(imported).not.toContain('import.meta.hot')
 })
