@@ -259,6 +259,7 @@ nav button {
 }
 .bingo-form-grid {
   --bingo-field-min: 270px;
+  --bingo-field-block-size: 36px;
   --bingo-field-gap: 1px;
   background: var(--line);
   border-radius: 0 0 14px 14px;
@@ -411,6 +412,11 @@ footer p {
   }
 }
 @media (max-width: 360px) {
+  /* Reflow every label on narrow screens. WebKit can retain the wider
+     scroll area of a skipped field after a viewport resize. */
+  .bingo-form-grid label {
+    content-visibility: visible;
+  }
   .actions button {
     font-size: 12px;
     padding-inline: 5px;

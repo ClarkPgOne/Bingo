@@ -25,6 +25,8 @@ const workloads = {
 export function browserReport(meta, browsers, ids) {
   const engines = [browsers.chrome, browsers.firefox, browsers.webkit]
   const v = meta.versions
+  const runtime = ids.length === 2
+  const command = runtime ? 'runtime' : 'current'
   const lines = [
     '# Bingo browser comparison',
     '',
@@ -40,13 +42,15 @@ export function browserReport(meta, browsers, ids) {
     '',
     engines.map((b) => b.name + ' ' + b.version).join(' · '),
     '',
-    'React ' +
-      v.react +
-      ' · Vue ' +
-      v.vue +
-      ' · Solid ' +
-      v.solid +
-      ' · Production bundles · 1,280 × 800',
+    runtime
+      ? 'Production bundles · 1,280 × 800'
+      : 'React ' +
+        v.react +
+        ' · Vue ' +
+        v.vue +
+        ' · Solid ' +
+        v.solid +
+        ' · Production bundles · 1,280 × 800',
     '',
     '## First mount target',
     '',
@@ -132,7 +136,11 @@ export function browserReport(meta, browsers, ids) {
     '',
     '## Reproduction',
     '',
-    'Run `npm run bench:current` for a new comparison or `npm run report:current` to recheck the [summary](browsers.json) and [raw samples](browsers-samples.json).',
+    'Run `npm run bench:' +
+      command +
+      '` for a new comparison or `npm run report:' +
+      command +
+      '` to recheck the [summary](browsers.json) and [raw samples](browsers-samples.json).',
     '',
     'Run fingerprint `' + meta.fingerprint + '`',
     '',

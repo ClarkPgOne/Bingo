@@ -39,9 +39,8 @@ function indexFrom(key: Key, min: number, max: number) {
 // The first entry can act as its own lookup table. Promote it to a map only
 // when two different keys need concurrent subscriptions of the same kind.
 class Entry extends Dependency {
-  constructor(public key: Key) {
-    super()
-  }
+  // Set before publishing the entry in a table.
+  key!: Key
   get(key: Key) {
     return this.key === key ? this : undefined
   }
@@ -50,19 +49,23 @@ class Entry extends Dependency {
 type Table = Map<Key, Dep> | Entry
 
 // Allocate only for objects with several read keys, enumeration or membership subscriptions.
-class Fields {
+class Fields extends Entry {
   values?: Table
   present?: Table
   shape?: Dep
   private budget = 32
-  private deleted?: Key[]
+  declare private deleted?: Key[]
 
   // Unbounded, changing queries (even for missing properties) must not grow the maps forever.
-  track(kind: 'values' | 'present', key: Key) {
+  watch(kind: 'values' | 'present', key: Key) {
     let map = this[kind]
     if (!map) {
-      this[kind] = map = new Entry(key)
-      map.track()
+      // The secondary values slot lives on the fields table itself. Keep
+      // membership independent, even if it was the first operation on this object.
+      const entry = kind === 'values' ? this : new Entry()
+      entry.key = key
+      this[kind] = entry
+      entry.track()
       return
     }
     if (map instanceof Entry) {
@@ -122,10 +125,12 @@ class Fields {
 // The handler itself is the first subscription. Dirty computed values unlink
 // immediately, so their old paths cannot pin a cached child through this slot.
 export class Handler extends Dependency implements ProxyHandler<object> {
+  // Reserve cache slots as part of the handler's initial shape. One class instance
+  // owns the primary subscription and its most recently wrapped child.
   private field?: Key
   declare private fields?: Fields
-  declare private child?: object
-  declare private wrapped?: object
+  private child?: object
+  private wrapped?: object
 
   private watchOther(key: Key) {
     if (this.empty && !this.fields?.values?.get(key)) {
@@ -134,7 +139,7 @@ export class Handler extends Dependency implements ProxyHandler<object> {
       this.track()
     } else {
       const fields = (this.fields ??= new Fields())
-      fields.track('values', key)
+      fields.watch('values', key)
     }
   }
 
@@ -148,18 +153,11 @@ export class Handler extends Dependency implements ProxyHandler<object> {
   get(target: object, key: Key, receiver: object) {
     if (key === RAW)
       return receiver === proxies.get(target) ? target : receiver === proxies ? this : undefined
+    // An accessor can read other fields. Check the cache only after it returns.
     const value = Reflect.get(target, key, receiver)
-    // A getter can read a different property through its receiver, so inspect
-    // the current slot after Reflect.get. Dependency.track handles untracked reads.
-    if (this.field === key) {
-      if (value !== undefined && this.child === value && Object.isExtensible(target)) {
-        if (isTracking()) this.track()
-        return this.wrapped
-      }
-      if (value === null || (typeof value !== 'object' && typeof value !== 'function')) {
-        this.track()
-        return value
-      }
+    if (this.child && this.field === key && this.child === value && Object.isExtensible(target)) {
+      this.track()
+      return this.wrapped
     }
     if (
       typeof value === 'function' &&
@@ -168,21 +166,22 @@ export class Handler extends Dependency implements ProxyHandler<object> {
       !Object.hasOwn(target, key)
     )
       return mutators.get(value)
-    const repeat = this.field !== undefined
-    if (isTracking()) {
-      if (!repeat) {
+    // A known primary field can let track() handle an absent observer directly.
+    if (this.field === key) this.track()
+    else if (isTracking()) {
+      if (this.field === undefined) {
         this.field = key
         this.track()
-      } else if (this.field === key) this.track()
-      else this.watchOther(key)
+      } else this.watchOther(key)
     }
     if (value === null || typeof value !== 'object') return value
     // A proxy must return the exact value of a non-configurable, read-only own property.
-    const desc = Reflect.getOwnPropertyDescriptor(target, key)
-    if (desc && !desc.configurable && desc.writable === false) return value
+    const desc = Object.getOwnPropertyDescriptor(target, key)
+    if (desc?.writable === false && !desc.configurable) return value
     const wrapped = reactive(value)
-    // Skip allocating the child cache until a second access.
-    if (repeat && this.field === key && desc?.configurable && desc.writable !== undefined) {
+    // Seed the two reserved slots on the first tracked read. A subsequent
+    // pass over the data can reuse them without a second descriptor query.
+    if (this.field === key && desc?.configurable && desc.writable !== undefined) {
       this.child = value
       this.wrapped = wrapped
     }
@@ -198,7 +197,7 @@ export class Handler extends Dependency implements ProxyHandler<object> {
     if (key === RAW) return true
     if (isTracking()) {
       const fields = (this.fields ??= new Fields())
-      fields.track('present', key)
+      fields.watch('present', key)
     }
     return Reflect.has(target, key)
   }
@@ -214,7 +213,7 @@ export class Handler extends Dependency implements ProxyHandler<object> {
   set(target: object, key: Key, input: unknown, receiver: object) {
     const value = input !== null && typeof input === 'object' ? raw(input) : input
     if (receiver !== proxies.get(target)) return Reflect.set(target, key, value, receiver)
-    const desc = Reflect.getOwnPropertyDescriptor(target, key)
+    const desc = Object.getOwnPropertyDescriptor(target, key)
     // No getter, setter, length growth or new key on this path.
     if (desc?.writable && key !== 'length') {
       const old = desc.value
@@ -307,8 +306,10 @@ export class Handler extends Dependency implements ProxyHandler<object> {
 
 /** Lazily observe plain data. Native objects and class instances retain their original receivers. */
 export function reactive<T extends object>(value: T): T {
-  const cached = proxies.get(value)
-  if (cached) return cached as T
+  return (proxies.get(value) as T | undefined) ?? wrap(value)
+}
+
+function wrap<T extends object>(value: T): T {
   if (raw(value) !== value) return value
   const proto = Object.getPrototypeOf(value)
   if (proto !== null && proto !== Object.prototype && !Array.isArray(value)) return value

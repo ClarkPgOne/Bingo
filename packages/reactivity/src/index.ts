@@ -1,4 +1,4 @@
-import { cancelJob, queueJob } from '@bingo/scheduler'
+import { cancel, enqueue, reportErrors } from '@bingo/scheduler'
 
 export interface ReadonlySignal<T> {
   readonly value: T
@@ -6,10 +6,12 @@ export interface ReadonlySignal<T> {
 export interface Signal<T> {
   value: T
 }
+export { reportErrors }
+
 type Cleanup = () => void
 type Task = Cleanup | { stop(): void }
 let owner: Scope | undefined
-let active: Observer | undefined
+let active: Reaction | undefined
 
 export function untrack<T>(fn: () => T): T
 export function untrack<A, T>(fn: (value: A) => T, value: A): T
@@ -28,86 +30,72 @@ function invoke(task: Task) {
   else task.stop()
 }
 
-// Set membership must not erase repeated registrations of the same cleanup.
-function register(tasks: Set<Task>, fn: Task) {
-  tasks.add(tasks.has(fn) ? () => invoke(fn) : fn)
+/** @internal Let cleanup finish before reporting errors. */
+export function disposeTask(task: Task, errors: unknown[]) {
+  try {
+    invoke(task)
+  } catch (error) {
+    errors.push(error)
+  }
+}
+
+function register(tasks: Set<Task>, task: Task) {
+  tasks.add(tasks.has(task) ? () => invoke(task) : task)
 }
 
 export class Scope {
-  declare protected tasks?: Task | Task[] | Set<Task>
+  declare protected tasks?: Task[] | Set<Task>
   add(fn: Task) {
-    const tasks = this.tasks
-    if (!tasks) {
-      this.tasks = fn
-      return
-    }
-    // Most owners only lose their children on teardown. A dense registration log
-    // preserves duplicates and insertion order without hashing every subscription.
+    const tasks = (this.tasks ??= [])
+    // Preserve duplicate cleanup calls when switching to indexed removal.
     if (Array.isArray(tasks)) tasks.push(fn)
-    else if (tasks instanceof Set) register(tasks, fn)
-    else this.tasks = [tasks, fn]
+    else register(tasks, fn)
   }
   delete(fn: Task) {
-    const tasks = this.tasks
-    if (tasks === fn) this.tasks = undefined
-    else if (tasks instanceof Set) {
-      tasks.delete(fn)
-      if (!tasks.size) this.tasks = undefined
-    } else if (Array.isArray(tasks)) {
-      const i = tasks.indexOf(fn)
-      if (i < 0) return
-      tasks.splice(i, 1)
-      if (tasks.length === 1) this.tasks = tasks[0]
-      // Only pay for indexed removal when a wide sibling group actually needs it.
-      if (tasks.length > 16) {
-        const index = new Set<Task>()
-        for (const task of tasks) register(index, task)
-        this.tasks = index
+    let tasks = this.tasks
+    if (!tasks) return
+    if (Array.isArray(tasks)) {
+      // A just-created observer can detach in constant time. Only an out-of-order
+      // removal needs a membership index for the remaining siblings.
+      if (tasks.at(-1) === fn) {
+        tasks.pop()
+        if (!tasks.length) this.tasks = undefined
+        return
       }
+      const list = tasks
+      this.tasks = tasks = new Set()
+      for (const task of list) register(tasks, task)
     }
+    tasks.delete(fn)
   }
   clear() {
     const tasks = this.tasks
     if (!tasks) return
     this.tasks = undefined
-    const previous = active
-    active = undefined
-    try {
-      if (!(tasks instanceof Set) && !Array.isArray(tasks)) return invoke(tasks)
+    untrack(() => {
       const list = Array.isArray(tasks) ? tasks : [...tasks]
       const errors: unknown[] = []
-      for (let i = list.length - 1; i >= 0; i--) {
-        try {
-          invoke(list[i])
-        } catch (error) {
-          errors.push(error)
-        }
-      }
-      if (errors.length) throw new AggregateError(errors, 'Bingo: cleanup failed')
-    } finally {
-      active = previous
-    }
+      for (let i = list.length; i;) disposeTask(list[--i], errors)
+      reportErrors(errors, list.length > 1)
+    })
   }
   // Used by detached rows and roots. Restore both contexts even if user setup fails.
   setup<T>(init: () => T): T {
-    const parent = owner,
-      previous = active
+    const parent = owner
     owner = this
-    active = undefined
     try {
-      return init()
+      return untrack(init)
     } catch (error) {
       this.clear()
       throw error
     } finally {
-      active = previous
       owner = parent
     }
   }
 }
 
 export function onCleanup(dispose: Cleanup) {
-  if (!owner) throw new Error('Bingo: onCleanup needs a component, effect or root')
+  if (!owner) throw new Error('Bingo: onCleanup needs a root or effect')
   owner.add(dispose)
 }
 
@@ -144,43 +132,41 @@ export function createDependency(): { track(): void; notify(): void; readonly em
 /** Low-level subscription slot shared by signals and the optional store. */
 export class Dependency {
   get empty() {
-    return this.subscribers === undefined
+    return this.first === undefined
   }
-  // Text + input bindings often share a source. Keep that pair inline even across re-runs.
-  declare private subscribers?: Observer | Set<Observer>
-  declare private second?: Observer
+  // Two readers (an input and its validation text) can share a source without a set.
+  // A third reader promotes the group until it empties, avoiding churn on reruns.
+  protected first?: Reaction | Set<Reaction>
+  declare private second?: Reaction
   track(observer = active) {
-    const current = this.subscribers
     if (!observer) return
-    if (!current) this.subscribers = observer
-    else if (current === observer || this.second === observer) return
+    const current = this.first
+    if (!current) this.first = observer
+    else if (observer === current || observer === this.second) return
     else if (current instanceof Set) {
       if (current.has(observer)) return
       current.add(observer)
     } else if (!this.second) this.second = observer
     else {
-      this.subscribers = new Set([current, this.second, observer])
+      this.first = new Set([current, this.second, observer])
       this.second = undefined
     }
-    observer.link(this)
+    if (!observer.firstDep) observer.firstDep = this
+    else observer.link(this)
   }
-  remove(sub: Observer) {
-    const current = this.subscribers
-    if (current === sub) {
-      this.subscribers = this.second
+  remove(sub: Reaction) {
+    const current = this.first
+    if (current === sub || (current instanceof Set && current.delete(sub) && !current.size)) {
+      this.first = this.second
       if (this.second) this.second = undefined
     } else if (this.second === sub) this.second = undefined
-    else if (current instanceof Set) {
-      current.delete(sub)
-      if (current.size === 1) this.subscribers = current.values().next().value
-    }
   }
-  notify(except?: Observer) {
-    const current = this.subscribers
+  notify(except?: Reaction) {
+    const current = this.first
     if (current instanceof Set) {
       for (const sub of current) if (sub !== except) sub.invalidate()
     } else {
-      // The first computed may unsubscribe while invalidating.
+      // Invalidating a computed can detach it and promote the second reader.
       const second = this.second
       if (current !== except) current?.invalidate()
       if (second !== except) second?.invalidate()
@@ -192,8 +178,10 @@ export class Cell<T> extends Dependency implements Signal<T> {
   peek() {
     return this.current
   }
-  constructor(private current: T) {
+  declare private current: T
+  constructor(initial: T) {
     super()
+    this.current = initial
   }
   get value() {
     this.track()
@@ -203,7 +191,7 @@ export class Cell<T> extends Dependency implements Signal<T> {
     this.write(next)
   }
   // A control already showing the new value can skip its own notification.
-  write(next: T, except?: Observer) {
+  write(next: T, except?: Reaction) {
     if (Object.is(this.current, next)) return
     this.current = next
     this.notify(except)
@@ -216,28 +204,36 @@ export function signal<T>(initial: T): Signal<T> {
 
 // An ordinary text binding has exactly one source.
 // More complex expressions spill into an array, and can change their dependencies on every run.
-abstract class Observer extends Scope {
-  declare protected firstDep?: Dependency
+export abstract class Reaction<Result = unknown> extends Scope {
+  /** @internal */
+  declare firstDep?: Dependency
   declare private secondDep?: Dependency
   declare private rest?: Dependency[]
   declare protected stopped?: boolean
   declare protected parent: Scope | undefined
-  constructor(attached = true) {
+  // A leaf with no independent disposer only needs the owner-to-leaf edge.
+  constructor(attached = true, retainParent = true) {
     super()
     if (attached) {
-      this.parent = owner
+      if (retainParent) this.parent = owner
       owner?.add(this)
     }
   }
+  /** @internal The source has already populated firstDep. */
   link(dep: Dependency) {
-    if (!this.firstDep) this.firstDep = dep
-    else if (!this.secondDep) this.secondDep = dep
+    if (!this.secondDep) this.secondDep = dep
     else (this.rest ??= []).push(dep)
   }
   protected unlink() {
     this.firstDep?.remove(this)
-    this.secondDep?.remove(this)
-    this.firstDep = this.secondDep = undefined
+    this.firstDep = undefined
+    // Avoid materializing an unused second slot on single-source rows.
+    if (!this.secondDep) return
+    this.unlinkMore()
+  }
+  private unlinkMore() {
+    this.secondDep!.remove(this)
+    this.secondDep = undefined
     const deps = this.rest
     // A pop clears its slot while preserving capacity on the common short paths.
     if (deps) {
@@ -246,12 +242,13 @@ abstract class Observer extends Scope {
     }
   }
   private reset() {
-    this.unlink()
-    this.clear()
+    if (this.firstDep) this.unlink()
+    if (this.tasks) this.clear()
   }
   stop() {
     if (this.stopped) return
     this.stopped = true
+    cancel(this)
     this.parent?.delete(this)
     this.parent = undefined
     this.reset()
@@ -261,7 +258,7 @@ abstract class Observer extends Scope {
       parent = owner
     owner = active = this
     try {
-      this.execute()
+      return this.execute()
     } finally {
       active = previous
       owner = parent
@@ -274,31 +271,26 @@ abstract class Observer extends Scope {
     // An onCleanup callback may have disposed this observer while it was resetting.
     if (!this.stopped) this.track()
   }
-  protected abstract execute(): void
-  abstract invalidate(): void
-}
-
-// Internal DOM bindings and public effects share tracking, lifecycle and the same queue.
-export abstract class Reaction extends Observer {
+  protected abstract execute(): Result
+  // Direct leaves and compiled branches need a slot only when first queued.
   declare slot?: number
+  // Return the first result directly so DOM bindings need no persistent staging field.
   start() {
     try {
-      this.track()
+      return this.track()
     } catch (error) {
       this.stop()
       throw error
     }
   }
   invalidate() {
-    queueJob(this)
-  }
-  override stop() {
-    cancelJob(this)
-    super.stop()
+    enqueue(this)
   }
 }
 
 class Effect extends Reaction {
+  // Effects commonly rerun. Reserve the slot so the first write keeps the same shape.
+  override slot?: number = undefined
   constructor(private fn: (() => void) | undefined) {
     super()
   }
@@ -317,45 +309,46 @@ export function effect(fn: () => void): Cleanup {
   return () => watcher.stop()
 }
 
-class Computed<T> extends Observer implements ReadonlySignal<T> {
-  private readonly dep = new Dependency()
-  private dirty = true
-  private evaluating = false
-  private cached!: T
+class Computed<T> extends Reaction implements ReadonlySignal<T> {
+  readonly #dep = new Dependency()
+  // A third state distinguishes reentrant reads from ordinary invalidation.
+  #dirty: boolean | null = true
+  #cached!: T
   constructor(private readonly read: () => T) {
     super()
   }
   override stop() {
-    this.cached = undefined as T
+    this.#cached = undefined as T
     super.stop()
   }
-  invalidate() {
-    if (this.dirty) return
-    this.dirty = true
-    this.cached = undefined as T
+  override invalidate() {
+    if (this.#dirty !== false) return
+    this.#dirty = true
+    this.#cached = undefined as T
     // Retain cleanup callbacks until reevaluation, but release obsolete inputs now.
     this.unlink()
-    this.dep.notify()
+    this.#dep.notify()
   }
   protected execute() {
     const read = this.read
-    this.evaluating = true
+    this.#dirty = null
     try {
-      this.cached = read()
-      this.dirty = false
-    } finally {
-      this.evaluating = false
-      if (this.dirty) this.unlink()
+      this.#cached = read()
+      this.#dirty = false
+    } catch (error) {
+      this.#dirty = true
+      this.unlink()
+      throw error
     }
   }
   get value() {
     if (this.stopped) return untrack(this.read)
-    if (this.evaluating) throw new Error('Bingo: circular computed value')
-    this.dep.track()
-    if (this.dirty) this.run()
+    if (this.#dirty === null) throw new Error('Bingo: circular computed value')
+    this.#dep.track()
+    if (this.#dirty) this.run()
     // The read itself may dispose its owner. Return that result without retaining it.
-    const result = this.cached
-    if (this.stopped) this.cached = undefined as T
+    const result = this.#cached
+    if (this.stopped) this.#cached = undefined as T
     return result
   }
 }

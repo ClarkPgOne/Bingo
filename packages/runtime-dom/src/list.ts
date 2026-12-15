@@ -1,4 +1,13 @@
-import { Scope, effect, onCleanup, signal, untrack, type Signal } from '@bingo/reactivity'
+import {
+  disposeTask,
+  reportErrors,
+  Scope,
+  effect,
+  onCleanup,
+  signal,
+  untrack,
+  type Signal,
+} from '@bingo/reactivity'
 import { Binding, Block, fragment, type Child } from './children.js'
 import { element } from './index.js'
 
@@ -10,75 +19,66 @@ export interface ForProps<T> {
 
 interface Entry<T> {
   first: Node
-  last: Node
+  last?: Node
   position: number
-  seen: number
   update(value: T, index: number): void
-  dispose(): void
+  stop(): void
 }
 type Projection<T> = {
   tag: string
-  attrs: Record<string, string | boolean> | null
+  attrs?: Record<string, string | boolean> | null
   read: (value: T, index: number) => Child
-  indexed: boolean
+  indexed?: boolean
 }
 
 // The row itself is the binding. Its read function and static attributes are shared by all rows.
 class ProjectedRow<T> extends Binding implements Entry<T> {
-  first: Node
-  get last() {
-    return this.first
-  }
+  declare first: Node
+  #value: T
+  readonly #spec: Projection<T>
   constructor(
-    private value: T,
+    value: T,
     public position: number,
-    public seen: number,
-    private readonly spec: Projection<T>,
+    spec: Projection<T>,
   ) {
     super(false)
+    this.#value = value
+    this.#spec = spec
     this.first = spec.attrs ? element(spec.tag, spec.attrs, []) : document.createElement(spec.tag)
     this.insert(this.first)
   }
   protected execute() {
-    this.renderValue(this.spec.read(this.value, this.position))
+    return this.renderValue(this.#spec.read(this.#value, this.position))
   }
   update(value: T, index: number) {
     if (
-      !Object.is(this.value, value) ||
-      (this.spec.indexed && this.position >= 0 && index !== this.position)
-    )
+      !Object.is(this.#value, value) ||
+      (this.#spec.indexed && this.position >= 0 && index !== this.position)
+    ) {
+      this.#value = value
       this.invalidate()
-    this.position = index
-    this.value = value
-  }
-  dispose() {
-    this.stop()
+    }
   }
 }
 
 class Row<T> extends Scope implements Entry<T> {
-  first!: Node
-  last!: Node
-  position: number
-  item: Signal<T>
-  index?: Signal<number>
-  constructor(
-    item: T,
-    index: number,
-    public seen: number,
-    render: ForProps<T>['children'],
-  ) {
+  declare first: Node
+  declare last?: Node
+  declare position: number
+  #item: Signal<T>
+  #index?: Signal<number>
+  constructor(item: T, index: number, render: ForProps<T>['children']) {
     super()
     this.position = index
-    this.item = signal(item)
+    this.#item = signal(item)
     const content = this.setup(() =>
       render(
-        () => this.item.value,
-        () => (this.index ??= signal(this.position)).value,
+        () => this.#item.value,
+        () => (this.#index ??= signal(this.position)).value,
       ),
     )
     if (content instanceof Node && content.nodeType !== 11) {
-      this.first = this.last = content
+      this.first = content
     } else {
       this.first = document.createComment('')
       this.last = document.createComment('')
@@ -86,219 +86,198 @@ class Row<T> extends Scope implements Entry<T> {
     }
   }
   update(value: T, index: number) {
-    this.item.value = value
-    if (this.index && this.position !== index) this.index.value = index
-    this.position = index
+    this.#item.value = value
+    if (this.#index) this.#index.value = index
   }
-  dispose() {
+  stop() {
     this.clear()
   }
 }
 
 function move<T>(row: Entry<T>, before?: Node) {
-  if (row.first === row.last) {
-    if (before) before.parentNode!.insertBefore(row.first, before)
-    else row.first.parentNode?.removeChild(row.first)
-    return
-  }
-  if (before && row.last.nextSibling === before) return
+  if (before && row.last?.nextSibling === before) return
   let current: Node | null = row.first
   while (current) {
-    const next: Node | null = current.nextSibling
+    const next: Node | null = row.last && current !== row.last ? current.nextSibling : null
     if (before) before.parentNode!.insertBefore(current, before)
     else current.parentNode?.removeChild(current)
-    if (current === row.last) break
     current = next
   }
 }
 
 // Keep the longest increasing subsequence of surviving rows in place.
 // Inserted rows have position -1 and never participate in the subsequence.
-function stationary(order: number[]) {
+function stationary<T>(next: Entry<T>[], seen: Uint8Array) {
   const tails: number[] = []
-  const prev: number[] = []
-  for (let i = 0; i < order.length; i++) {
-    if (order[i] < 0) continue
+  const prev: (number | undefined)[] = []
+  for (const { position } of next) {
+    if (position < 0) continue
     let lo = 0,
       hi = tails.length
     while (lo < hi) {
       const mid = (lo + hi) >>> 1
-      if (order[tails[mid]] < order[i]) lo = mid + 1
+      if (tails[mid] < position) lo = mid + 1
       else hi = mid
     }
-    prev[i] = tails[lo - 1] ?? -1
-    tails[lo] = i
+    prev[position] = tails[lo - 1]
+    tails[lo] = position
   }
-  const keep = new Set<number>()
-  for (let i = tails[tails.length - 1]; i >= 0; i = prev[i]) keep.add(i)
-  return keep
+  // Reuse the "seen" table. 0 is absent, 1 survives, 2 can stay in place.
+  for (let i = tails.at(-1); i !== undefined; i = prev[i]) seen[i] = 2
 }
 
-type Source<T> = Pick<ForProps<T>, 'each' | 'by'>
-type RowFactory<T> = (item: T, index: number, pass: number) => Entry<T>
+type Source<T> = Pick<ForProps<T>, 'each' | 'by'> & {
+  children: ForProps<T>['children'] | Projection<T>['read']
+}
 
 export function For<T>(props: ForProps<T>): DocumentFragment {
   const result = document.createDocumentFragment()
-  mountList(result, null, props, regular(props))
+  mountList(result, null, props)
   return result
-}
-
-function regular<T>(props: ForProps<T>): RowFactory<T> {
-  const render = props.children
-  return (item, i, pass) => new Row(item, i, pass, render)
 }
 
 /** Called for a direct JSX child of an HTML element, never for user-defined components named For. */
 export function listBlock<T>(
-  props: Source<T> & { children: ForProps<T>['children'] | Projection<T>['read'] },
+  props: Source<T>,
   tag?: string,
   attrs: Projection<T>['attrs'] = null,
-  indexed = false,
+  indexed?: boolean,
 ) {
-  return new Block((parent, before) => {
-    const spec = tag ? { tag, attrs, indexed, read: props.children as Projection<T>['read'] } : null
-    const make: RowFactory<T> = spec
-      ? (item, i, pass) => new ProjectedRow(item, i, pass, spec)
-      : regular(props as ForProps<T>)
-    mountList(parent, before, props, make)
-  })
+  return new Block((parent, before) => mountList(parent, before, props, tag, attrs, indexed))
 }
 
-function mountList<T>(parent: Node, before: Node | null, props: Source<T>, make: RowFactory<T>) {
-  const tail = document.createComment('for')
+function mountList<T>(
+  parent: Node,
+  before: Node | null,
+  props: Source<T>,
+  tag?: string,
+  attrs?: Projection<T>['attrs'],
+  indexed?: boolean,
+) {
+  const read = props.children
+  const spec = tag && { tag, attrs, indexed, read: read as Projection<T>['read'] }
+  const tail = document.createComment('')
   // Sequential integer IDs fit a compact array. Migrate once to a Map if the key space changes.
   const rows = new Map<PropertyKey, Entry<T>>()
   let packed: Entry<T>[] | undefined
   let base = 0
-  let generation = 0
-  onCleanup(() => {
-    const errors: unknown[] = []
+  function clear(remove = false, errors: unknown[] = []) {
     for (const row of packed ?? rows.values()) {
-      try {
-        row.dispose()
-      } catch (error) {
-        errors.push(error)
-      }
+      if (!row) break // The packed array can be partially filled after an exception.
+      disposeTask(row, errors)
+      if (remove) move(row)
     }
     rows.clear()
     packed = undefined
-    if (errors.length) throw new AggregateError(errors, 'Bingo: list cleanup failed')
-  })
+    reportErrors(errors)
+  }
+  onCleanup(clear)
   effect(() => {
     const items = props.each
     const getKey = props.by
     const keys = items.map((item) => getKey(item))
     untrack(() => {
-      const pass = ++generation
-      // Build a fresh list in order. No old-order array, move pass or intermediary fragment.
-      if (!packed && !rows.size) {
-        const initial = pass === 1
-        const host = initial ? parent : tail.parentNode!
-        const end = initial ? before : tail
-        const start = keys[0]
+      const length = items.length
+      // The old order is dense even for sparse keys. One temporary byte per
+      // previous index avoids a permanent marker on every mounted row.
+      const seen = new Uint8Array(packed?.length ?? rows.size)
+      const fresh = !seen.length
+      const host = tail.parentNode
+      if (fresh) {
+        base = keys[0] as number
         if (
-          typeof start === 'number' &&
-          Number.isSafeInteger(start) &&
-          Number.isSafeInteger(start + keys.length) &&
-          keys.every((key, i) => key === start + i)
-        ) {
-          base = start
-          packed = []
-        }
-        try {
-          for (let i = 0; i < items.length; i++) {
-            const key = keys[i]
-            if (!packed && rows.has(key)) throw new Error('Bingo: duplicate key in <For>')
-            const row = make(items[i], i, pass)
-            if (packed) packed.push(row)
-            else rows.set(key, row)
-            if (row.first === row.last) {
-              if (end) host.insertBefore(row.first, end)
-              else host.appendChild(row.first)
-            } else {
-              // A multi-node row starts in its own fragment.
-              host.insertBefore(row.first.parentNode!, end)
-            }
-          }
-          if (initial) host.insertBefore(tail, before)
-        } catch (error) {
-          for (const row of packed ?? rows.values()) {
-            row.dispose()
-            move(row)
-          }
-          packed = undefined
-          rows.clear()
-          throw error
-        }
-        return
-      }
-      if (
+          Number.isSafeInteger(base) &&
+          Number.isSafeInteger(base + length) &&
+          keys.every((key, i) => key === base + i)
+        )
+          packed = new Array(length)
+      } else if (
         packed &&
-        (keys.length !== packed.length ||
+        (length !== packed.length ||
           !keys.every(
-            (key) =>
-              typeof key === 'number' &&
-              Number.isSafeInteger(key) &&
-              key >= base &&
-              key < base + keys.length,
+            (k) => Number.isInteger(k) && (k as number) >= base && (k as number) < base + length,
           ))
       ) {
         for (let i = 0; i < packed.length; i++) rows.set(base + i, packed[i])
         packed = undefined
       }
-      const added: PropertyKey[] = []
-      const next: Entry<T>[] = new Array(items.length)
-      let max = -1,
-        reordered = false,
-        displaced = 0
+      const failures: unknown[] = []
+      const next: Entry<T>[] = new Array(fresh ? 0 : length)
+      let reordered = false,
+        displaced = 0,
+        previous = -1
       try {
-        for (let i = 0; i < items.length; i++) {
+        for (let i = 0; i < length; i++) {
           const key = keys[i]
           let row = packed ? packed[(key as number) - base] : rows.get(key)
-          if (row?.seen === pass) throw new Error('Bingo: duplicate key in <For>')
           if (!row) {
-            row = make(items[i], i, pass)
+            row = spec
+              ? new ProjectedRow(items[i], i, spec)
+              : new Row(items[i], i, read as ForProps<T>['children'])
+            if (packed) packed[i] = row
+            else rows.set(key, row)
+            // Fresh rows can be inserted immediately, including a fragment row
+            // between existing siblings when a list is refilled after being empty.
+            if (fresh) {
+              ;(host ?? parent).insertBefore(
+                row.last ? row.first.parentNode! : row.first,
+                host ? tail : before,
+              )
+              continue
+            }
             row.position = -1
-            rows.set(key, row)
-            added.push(key)
           } else {
-            row.seen = pass
-            if (row.position !== i) displaced++
-            if (row.position < max) reordered = true
-            else max = row.position
+            const position = row.position
+            // Only an unseen old row has a zero slot. Fresh and tentative rows
+            // are outside the table, so reusing their keys also fails this check.
+            if (seen[position] !== 0) throw new Error('Bingo: duplicate key in <For>')
+            seen[position] = 1
+            if (position !== i) displaced++
+            if (position < previous) reordered = true
+            previous = position
           }
           next[i] = row
         }
-      } catch (error) {
-        for (const key of added) {
-          const row = rows.get(key)!
-          rows.delete(key)
-          row.dispose()
+        if (fresh) {
+          if (!host) parent.insertBefore(tail, before)
+          return
         }
-        throw error
-      }
-      const swap =
-        reordered &&
-        displaced === 2 &&
-        !added.length &&
-        (packed !== undefined || rows.size === items.length)
-      const keep = reordered && !swap ? stationary(next.map((row) => row.position)) : undefined
-      if (!packed && rows.size !== items.length)
-        for (const [key, row] of rows) {
-          if (row.seen !== pass) {
+      } catch (error) {
+        if (fresh) clear(true, [error])
+        failures.push(error)
+        // Tentative entries have negative positions. Scan only on failure to
+        // avoid allocating a separate log of insertions on every update.
+        for (const [key, row] of rows)
+          if (row.position < 0) {
             rows.delete(key)
-            row.dispose()
+            disposeTask(row, failures)
+          }
+        reportErrors(failures)
+      }
+      // Before stale keys are removed, the map contains the union of old and new keys.
+      const swap = displaced === 2 && (packed || (rows.size === length && seen.length === length))
+      if (reordered && !swap) stationary(next, seen)
+      // Finish assigning dense positions even when user teardown throws.
+      if (rows.size > length)
+        for (const [key, row] of rows) {
+          // New entries have position -1, outside the previous order.
+          if (seen[row.position] === 0) {
+            rows.delete(key)
+            disposeTask(row, failures)
             move(row)
           }
         }
       let anchor: Node = tail
-      for (let i = items.length - 1; i >= 0; i--) {
+      for (let i = length - 1; i >= 0; i--) {
         const row = next[i]
-        if (row.position < 0 || (swap && row.position !== i) || (keep && !keep.has(i)))
+        const position = row.position
+        if (position < 0 || (reordered && (swap ? position !== i : seen[position] !== 2)))
           move(row, anchor)
         row.update(items[i], i)
+        row.position = i
         anchor = row.first
       }
+      reportErrors(failures)
     })
   })
 }

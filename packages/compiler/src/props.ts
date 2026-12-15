@@ -1,16 +1,5 @@
-import { template, type NodePath } from '@babel/core'
+import type { NodePath } from '@babel/core'
 import * as t from '@babel/types'
-
-// Read the method once and keep the receiver. A custom map may retain or compare
-// callbacks, so it must still receive a fresh arrow on every invocation.
-const mapHelper = template.statement(`
-  function %%name%%(items, render) {
-    const map = items.map
-    return map === Array.prototype.map
-      ? map.call(items, render)
-      : Reflect.apply(map, items, [child => render(child)])
-  }
-`)
 
 function childExpression(result: t.Statement) {
   if (!t.isReturnStatement(result) || !t.isJSXElement(result.argument)) return
@@ -25,81 +14,168 @@ function childExpression(result: t.Statement) {
   if (slots.length === 1 && t.isJSXExpressionContainer(slots[0])) return slots[0].expression
 }
 
-function memberOf(expr: t.Node | undefined, local: t.Identifier): expr is t.MemberExpression {
-  return (
-    t.isMemberExpression(expr) &&
-    !expr.computed &&
-    t.isIdentifier(expr.object, { name: local.name }) &&
-    t.isIdentifier(expr.property)
-  )
+function returned(statement: t.Statement | undefined) {
+  if (t.isBlockStatement(statement) && statement.body.length === 1) statement = statement.body[0]
+  return t.isReturnStatement(statement) ? statement : undefined
 }
+
+// A direct binding has no user code or additional reads during destructuring.
+function oneProperty(pattern: t.ObjectPattern) {
+  const [field] = pattern.properties
+  if (
+    pattern.properties.length === 1 &&
+    t.isObjectProperty(field) &&
+    !field.computed &&
+    t.isIdentifier(field.key) &&
+    field.key.name !== '__proto__' &&
+    t.isIdentifier(field.value)
+  )
+    return { key: field.key.name, value: field.value }
+}
+
+type Site = [t.JSXElement, t.Expression]
+type View = t.FunctionDeclaration | t.ArrowFunctionExpression
 
 // Match only a projected snapshot, a leaf guard and an exact self-map. Leave both
 // reads of the branch property in place: its getter may be reactive or have effects.
 function recursiveRenderer(
-  path: NodePath<t.FunctionDeclaration>,
-  calls: WeakMap<t.JSXElement, t.Expression>,
+  host: NodePath,
+  view: View,
+  name: string,
+  sites: Site[],
+  direct: WeakSet<t.MemberExpression>,
+  patterns: boolean,
+  projectedKey?: string,
 ) {
-  const { body } = path.node.body
-  const [decl, guard, branch] = body
+  const body = t.isBlockStatement(view.body) ? view.body.body : [t.returnStatement(view.body)]
+  const param = view.params[0]
+  const destructured = t.isObjectPattern(param)
+  const decl = body[0]
+  const target =
+    projectedKey !== undefined || destructured
+      ? param
+      : t.isVariableDeclaration(decl) && decl.declarations.length === 1 && decl.declarations[0].id
+  if (!target) return
+  const local = t.isObjectPattern(target) ? oneProperty(target)?.value : target
+  if (!local || !t.isIdentifier(local)) return
+  const nameOfInput = local.name
+  const snapshot = !destructured && projectedKey === undefined
+  const statements = snapshot ? body.slice(1) : body
+  // Accept both leaf-first and branch-first tests. Keep the original condition
+  // and its evaluation order, including accessors on the branch key.
+  const first = statements[0]
+  let condition: t.Expression
+  let yes: t.ReturnStatement | undefined
+  let no: t.ReturnStatement | undefined
   if (
-    body.length !== 3 ||
-    !t.isVariableDeclaration(decl) ||
-    decl.declarations.length !== 1 ||
-    !t.isIfStatement(guard) ||
-    guard.alternate
-  )
-    return
-  const local = decl.declarations[0].id
-  const test = t.isUnaryExpression(guard.test, { operator: '!' }) ? guard.test.argument : guard.test
-  if (
-    !t.isIdentifier(local) ||
-    !memberOf(test, local) ||
-    !memberOf(childExpression(guard.consequent), local)
-  )
-    return
+    patterns &&
+    statements.length === 1 &&
+    t.isReturnStatement(first) &&
+    t.isConditionalExpression(first.argument)
+  ) {
+    condition = first.argument.test
+    yes = t.returnStatement(first.argument.consequent)
+    no = t.returnStatement(first.argument.alternate)
+  } else if (t.isIfStatement(first)) {
+    if (first.alternate ? !patterns || statements.length !== 1 : statements.length !== 2) return
+    condition = first.test
+    yes = returned(first.consequent)
+    no = returned(first.alternate ?? statements[1])
+  } else return
+  if (!yes || !no) return
+  const test = t.isUnaryExpression(condition, { operator: '!' }) ? condition.argument : condition
+  const branchFirst = patterns && t.isCallExpression(childExpression(yes))
+  const branch = branchFirst ? yes : no
+  const leaf = childExpression(branchFirst ? no : yes)
   const map = childExpression(branch)
+  function memberOf(expr: t.Node | undefined): expr is t.MemberExpression {
+    if (!t.isMemberExpression(expr) || expr.computed || !t.isIdentifier(expr.property)) return false
+    let receiver = expr.object
+    if (projectedKey !== undefined) {
+      if (
+        !t.isMemberExpression(receiver) ||
+        receiver.computed ||
+        !t.isIdentifier(receiver.property, { name: projectedKey })
+      )
+        return false
+      receiver = receiver.object
+    }
+    return t.isIdentifier(receiver, { name: nameOfInput })
+  }
+  if (!memberOf(test) || !memberOf(leaf)) return
   if (
     !t.isCallExpression(map) ||
     map.arguments.length !== 1 ||
     !t.isMemberExpression(map.callee) ||
     map.callee.computed ||
     !t.isIdentifier(map.callee.property, { name: 'map' }) ||
-    !memberOf(map.callee.object, local)
+    !memberOf(map.callee.object)
   )
     return
-  const items = map.callee.object
   const fn = map.arguments[0]
+  if (!t.isArrowFunctionExpression(fn)) return
+  const childView = t.isBlockStatement(fn.body) && patterns ? returned(fn.body)?.argument : fn.body
   if (
-    !t.isArrowFunctionExpression(fn) ||
     fn.async ||
     fn.params.length !== 1 ||
-    !t.isJSXElement(fn.body) ||
-    !t.isJSXIdentifier(fn.body.openingElement.name, { name: path.node.id!.name })
+    !t.isJSXElement(childView) ||
+    !t.isJSXIdentifier(childView.openingElement.name, { name })
   )
     return
   const child = fn.params[0]
-  if (!t.isIdentifier(child) || !t.isIdentifier(calls.get(fn.body), { name: child.name })) return
 
-  // Lower JSX first so the original const still qualifies for direct signal reads.
-  return (helper: t.Identifier) => {
-    if (!t.isCallExpression(fn.body)) return
-    const render = path.scope.generateUidIdentifier('renderChild')
-    path.insertAfter(
+  const site = sites.find(([element]) => element === childView)
+  if (!t.isIdentifier(child) || !t.isIdentifier(site?.[1], { name: child.name })) return
+
+  // Rewrite only after validating every read and the recursive call. All three
+  // member accesses originally read the same inert, projected prop.
+  if (projectedKey !== undefined) {
+    for (const member of [test, leaf, map.callee.object]) member.object = t.identifier(nameOfInput)
+  }
+  if (!snapshot) direct.add(leaf)
+  const guard = t.ifStatement(condition, yes)
+  const normalized = [guard, no]
+  if (t.isBlockStatement(view.body))
+    view.body.body.splice(snapshot ? 1 : 0, statements.length, ...normalized)
+  else {
+    view.body = t.blockStatement(normalized)
+    if (t.isArrowFunctionExpression(view)) view.expression = false
+  }
+  return () => {
+    if (!t.isCallExpression(branch.argument)) return
+    view.params = [t.identifier(local.name)]
+    if (snapshot) body.shift()
+
+    // A shared reader gets the model at runtime. The map call still receives
+    // its original receiver and a fresh callback on each tracked execution.
+    const renderBranch = host.scope.generateUidIdentifier('renderBranch')
+    const args = branch.argument.arguments
+    const reader = args[2]
+    const sharedReader =
+      patterns &&
+      args.length === 3 &&
+      t.isStringLiteral(args[0]) &&
+      t.isNullLiteral(args[1]) &&
+      t.isArrowFunctionExpression(reader) &&
+      reader.body === map
+    host.insertAfter(
       t.functionDeclaration(
-        t.cloneNode(render),
-        [t.identifier(child.name)],
-        t.blockStatement([t.returnStatement(fn.body)]),
+        t.cloneNode(renderBranch),
+        [t.identifier(local.name)],
+        t.blockStatement([t.returnStatement(sharedReader ? map : branch.argument)]),
       ),
     )
-    map.callee = t.cloneNode(helper)
-    map.arguments = [items, render]
-    path.node.params = [t.identifier(local.name)]
-    body.shift()
+    if (sharedReader) {
+      args[1] = t.identifier(local.name)
+      args[2] = t.nullLiteral()
+      args.push(renderBranch)
+      return
+    }
+    branch.argument = t.callExpression(renderBranch, [t.identifier(local.name)])
   }
 }
 
-function usesArguments(body: t.BlockStatement) {
+function usesArguments(body: t.Node) {
   let escaped = false
   t.traverseFast(body, (node) => {
     if (t.isIdentifier(node, { name: 'arguments' })) escaped = true
@@ -110,91 +186,145 @@ function usesArguments(body: t.BlockStatement) {
 // A private component whose first operation snapshots its only prop does not
 // need a wrapper object. Every call site must be known and pass an inert value.
 // Keep the component boundary so setup still runs outside the caller's effect.
-export function projectProps(program: NodePath<t.Program>) {
+export function projectProps(program: NodePath<t.Program>, patterns: boolean) {
   const calls = new WeakMap<t.JSXElement, t.Expression>()
-  const renderers: ((helper: t.Identifier) => void)[] = []
-  program.traverse({
-    FunctionDeclaration(path) {
-      const { id, params, body, async, generator } = path.node
-      if (!id || async || generator || !/^[A-Z]/.test(id.name) || params.length > 1) return
-      if (!path.parentPath.isProgram() && !path.parentPath.isBlockStatement()) return
-      const view = path.parentPath.scope.getBinding(id.name)
-      if (!view?.constant || view.path.node !== path.node || !view.referenced) return
-      // A parameterless local view cannot observe the empty wrapper unless it
-      // uses arguments. Preserve setup isolation and all calls with JSX children.
-      if (params.length === 0) {
-        if (usesArguments(body)) return
-        for (const ref of view.referencePaths) {
-          const tag = ref.parentPath
-          if (
-            tag?.isJSXOpeningElement() &&
-            ref.key === 'name' &&
-            tag.node.selfClosing &&
-            !tag.node.attributes.length &&
-            tag.parentPath.isJSXElement()
-          )
-            calls.set(tag.parentPath.node, t.unaryExpression('void', t.numericLiteral(0)))
-        }
-        return
-      }
-      const param = params[0]
-      const decl = body.body[0]
-      if (!t.isIdentifier(param) || !t.isVariableDeclaration(decl, { kind: 'const' })) return
-      const init = decl.declarations[0]?.init
-      if (
-        !t.isMemberExpression(init) ||
-        init.computed ||
-        !t.isIdentifier(init.object, { name: param.name }) ||
-        !t.isIdentifier(init.property)
-      )
-        return
-      const argument = path.scope.getBinding(param.name)
-      if (!argument?.constant || argument.referencePaths.length !== 1) return
-
-      const sites: [t.JSXElement, t.Expression][] = []
+  const direct = new WeakSet<t.MemberExpression>()
+  const renderers: (() => void)[] = []
+  function project(path: NodePath, host: NodePath, fn: View, id: t.Identifier) {
+    const { params, body, async, generator } = fn
+    if (async || generator || !/^[A-Z]/.test(id.name) || params.length > 1) return
+    if (!host.parentPath?.isProgram() && !host.parentPath?.isBlockStatement()) return
+    const view = host.parentPath.scope.getBinding(id.name)
+    if (!view?.constant || view.path.node !== path.node || !view.referenced) return
+    // A parameterless local view cannot observe the empty wrapper unless it
+    // uses arguments. Preserve setup isolation and all calls with JSX children.
+    if (params.length === 0) {
+      if (!t.isFunctionDeclaration(fn) || usesArguments(body)) return
       for (const ref of view.referencePaths) {
         const tag = ref.parentPath
         if (
-          !tag?.isJSXOpeningElement() ||
-          ref.key !== 'name' ||
-          !tag.node.selfClosing ||
-          !tag.parentPath.isJSXElement() ||
-          tag.node.attributes.length !== 1
+          tag?.isJSXOpeningElement() &&
+          ref.key === 'name' &&
+          tag.node.selfClosing &&
+          !tag.node.attributes.length &&
+          tag.parentPath.isJSXElement()
         )
-          return
-        const attr = tag.node.attributes[0]
-        if (!t.isJSXAttribute(attr) || !t.isJSXIdentifier(attr.name, { name: init.property.name }))
-          return
-        const value = t.isJSXExpressionContainer(attr.value) ? attr.value.expression : attr.value
-        if (
-          !t.isIdentifier(value) &&
-          !t.isStringLiteral(value) &&
-          !t.isNumericLiteral(value) &&
-          !t.isBooleanLiteral(value) &&
-          !t.isNullLiteral(value)
-        )
-          return
-        if (t.isIdentifier(value)) {
-          const binding = ref.scope.getBinding(value.name)
-          if (!binding?.constant || (binding.kind !== 'param' && binding.kind !== 'const')) return
-        }
-        sites.push([tag.parentPath.node, value])
+          calls.set(tag.parentPath.node, t.unaryExpression('void', t.numericLiteral(0)))
       }
-      if (usesArguments(body)) return
-      decl.declarations[0].init = init.object
-      for (const [call, value] of sites) calls.set(call, value)
-      if (program.scope.getBinding('Array') || program.scope.getBinding('Reflect')) return
-      const render = recursiveRenderer(path, calls)
-      if (render) renderers.push(render)
+      return
+    }
+
+    const param = params[0]
+    // The variable binding belongs to the enclosing block. Arrow parameters
+    // belong to the initializer's function scope.
+    const scope = path.isVariableDeclarator() ? path.get('init').scope : path.scope
+    const decl = t.isBlockStatement(body) ? body.body[0] : undefined
+    let prop: string
+    let snapshot: t.VariableDeclarator | undefined
+    let projectedKey: string | undefined
+    if (t.isObjectPattern(param)) {
+      const field = patterns && oneProperty(param)
+      if (!field) return
+      prop = field.key
+    } else if (patterns && t.isIdentifier(param) && !t.isVariableDeclaration(decl)) {
+      // Do not change the parameter until recursiveRenderer has proved that
+      // the guard, leaf and list are the only reads of this single prop.
+      const argument = scope.getBinding(param.name)
+      if (!argument?.constant || argument.referencePaths.length !== 3) return
+      const field = argument.referencePaths[0].parentPath
+      if (
+        !field?.isMemberExpression() ||
+        field.node.computed ||
+        !t.isIdentifier(field.node.property)
+      )
+        return
+      projectedKey = prop = field.node.property.name
+    } else {
+      if (!t.isIdentifier(param) || !t.isVariableDeclaration(decl, { kind: 'const' })) return
+      const argument = scope.getBinding(param.name)
+      if (!argument?.constant || argument.referencePaths.length !== 1) return
+      snapshot = decl.declarations[0]
+      const { init, id: local } = snapshot
+      if (t.isObjectPattern(local)) {
+        if (!patterns || !t.isIdentifier(init, { name: param.name })) return
+        const field = oneProperty(local)
+        if (!field) return
+        prop = field.key
+      } else {
+        if (
+          !t.isMemberExpression(init) ||
+          init.computed ||
+          !t.isIdentifier(init.object, { name: param.name }) ||
+          !t.isIdentifier(init.property)
+        )
+          return
+        prop = init.property.name
+      }
+    }
+    const sites: Site[] = []
+    for (const ref of view.referencePaths) {
+      const tag = ref.parentPath
+      if (
+        !tag?.isJSXOpeningElement() ||
+        ref.key !== 'name' ||
+        !tag.node.selfClosing ||
+        !tag.parentPath.isJSXElement() ||
+        tag.node.attributes.length !== 1
+      )
+        return
+      const attr = tag.node.attributes[0]
+      if (!t.isJSXAttribute(attr) || !t.isJSXIdentifier(attr.name, { name: prop })) return
+      const value = t.isJSXExpressionContainer(attr.value) ? attr.value.expression : attr.value
+      if (
+        !t.isIdentifier(value) &&
+        !t.isStringLiteral(value) &&
+        !t.isNumericLiteral(value) &&
+        !t.isBooleanLiteral(value) &&
+        !t.isNullLiteral(value)
+      )
+        return
+      if (t.isIdentifier(value)) {
+        const binding = ref.scope.getBinding(value.name)
+        if (!binding?.constant || (binding.kind !== 'param' && binding.kind !== 'const')) return
+      }
+      sites.push([tag.parentPath.node, value])
+    }
+    if (usesArguments(body)) return
+
+    const render = recursiveRenderer(host, fn, id.name, sites, direct, patterns, projectedKey)
+    // Only the recursive renderer can remove a local destructuring statement.
+    if (
+      !render &&
+      (!snapshot || t.isArrowFunctionExpression(fn) || !t.isMemberExpression(snapshot.init))
+    )
+      return
+    if (snapshot && t.isIdentifier(param)) snapshot.init = t.identifier(param.name)
+    for (const [call, value] of sites) calls.set(call, value)
+    if (render) renderers.push(render)
+  }
+  program.traverse({
+    FunctionDeclaration(path) {
+      if (path.node.id) project(path, path, path.node, path.node.id)
+    },
+    VariableDeclarator(path) {
+      const { id, init } = path.node
+      if (
+        !patterns ||
+        !t.isIdentifier(id) ||
+        !t.isArrowFunctionExpression(init) ||
+        (!t.isObjectPattern(init.params[0]) && !t.isIdentifier(init.params[0])) ||
+        !path.parentPath.isVariableDeclaration({ kind: 'const' }) ||
+        path.parentPath.node.declarations.length !== 1
+      )
+        return
+      project(path, path.parentPath, init, id)
     },
   })
   return {
     calls,
+    direct,
     finish() {
-      if (!renderers.length) return
-      const helper = program.scope.generateUidIdentifier('mapChildren')
-      for (const render of renderers) render(helper)
-      program.unshiftContainer('body', mapHelper({ name: helper }))
+      for (const render of renderers) render()
     },
   }
 }

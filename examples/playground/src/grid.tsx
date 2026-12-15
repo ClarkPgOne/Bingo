@@ -189,7 +189,7 @@ function StockCount() {
             </div>
           </div>
           <form
-            class="bingo-form-grid"
+            class="bingo-form-grid bingo-form-windowed"
             aria-label="Bin quantities"
             autocomplete="off"
             onSubmit={(e) => e.preventDefault()}

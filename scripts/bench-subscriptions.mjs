@@ -1,6 +1,7 @@
 // Isolate the retained size of proxy subscriptions from browser and DOM memory.
 import assert from 'node:assert/strict'
-import { writeFileSync } from 'node:fs'
+import { execFileSync } from 'node:child_process'
+import { mkdirSync, writeFileSync } from 'node:fs'
 import * as before from '../benchmarks/browsers/baseline-runtime.js'
 import * as core from '@bingo/core'
 import { reactive } from '@bingo/store'
@@ -29,7 +30,7 @@ function heap() {
   return process.memoryUsage().heapUsed
 }
 
-function measure(api, kind) {
+function measure(api, kind, reread = false) {
   // Materialize raw data first. Keep it and the effects reachable across both GCs.
   const rows =
     kind === 'deep'
@@ -45,7 +46,14 @@ function measure(api, kind) {
       })
     return dispose
   })
-  const bytes = heap() - start
+  // Keep every cached branch reachable across collection, not just the first row.
+  if (reread) {
+    for (const row of data) {
+      readRecord(row)
+      readRecord(row)
+    }
+  }
+  const mounted = heap()
   const expected = kind === 'deep' ? '0' : kind === 'three' ? 6 : 5
   assert.ok(results.every((n) => n === expected))
   if (kind === 'deep') data[0].account.profile.preferences.display.metrics.daily.total.value = '1'
@@ -55,22 +63,78 @@ function measure(api, kind) {
   assert.equal(results[1], expected)
   assert.equal(rows.length, data.length)
   stop()
-  return bytes
+  // Retain both readings to distinguish changes in the baseline from mounted cost.
+  return { base: start, mounted, delta: mounted - start }
 }
-const workloads = {}
-for (const kind of Object.keys(read)) {
-  const samples = { before: [], bingo: [] }
-  for (let i = -meta.warmups; i < meta.rounds; i++) {
-    for (const id of i % 2 ? ['before', 'bingo'] : ['bingo', 'before']) {
-      const value = measure(builds[id], kind)
-      if (i >= 0) samples[id].push(value)
+// Compare both phases of the same build without changing the historical baseline.
+if (process.argv.includes('--cache-sample')) {
+  // A new VM gives each phase the same starting point, including an empty proxy cache.
+  const sample = measure(builds.bingo, 'deep', process.argv.includes('--reread'))
+  console.log(process.argv.includes('--readings') ? JSON.stringify(sample) : sample.delta)
+} else if (process.argv.includes('--cache')) {
+  const fresh = process.argv.includes('--fresh')
+  if (fresh) meta.warmups = 0
+  const samples = { first: [], repeated: [] }
+  const readings = { first: [], repeated: [] }
+  for (let round = -meta.warmups; round < meta.rounds; round++) {
+    for (const phase of round % 2 ? ['first', 'repeated'] : ['repeated', 'first']) {
+      const reading = fresh
+        ? JSON.parse(
+            execFileSync(
+              process.execPath,
+              [
+                '--expose-gc',
+                process.argv[1],
+                '--cache-sample',
+                '--readings',
+                ...(phase === 'repeated' ? ['--reread'] : []),
+              ],
+              { encoding: 'utf8' },
+            ),
+          )
+        : measure(builds.bingo, 'deep', phase === 'repeated')
+      const { base, mounted, delta } = reading
+      assert.ok(Number.isFinite(base) && base > 0 && mounted > base)
+      assert.equal(mounted - base, delta)
+      if (round >= 0) {
+        readings[phase].push(reading)
+        samples[phase].push(delta)
+      }
     }
   }
-  const medianBytes = { before: median(samples.before), bingo: median(samples.bingo) }
-  workloads[kind] = { samples, medianBytes }
-  console.log(kind, medianBytes)
+  const medianBytes = { first: median(samples.first), repeated: median(samples.repeated) }
+  mkdirSync('test-results', { recursive: true })
+  writeFileSync(
+    fresh ? 'test-results/subscription-cache-fresh.json' : 'test-results/subscription-cache.json',
+    JSON.stringify(
+      {
+        meta: { ...meta, freshProcess: fresh },
+        additionalReads: 2,
+        samples,
+        medianBytes,
+        readings,
+      },
+      null,
+      2,
+    ) + '\n',
+  )
+  console.log('Deep subscription cache', medianBytes)
+} else {
+  const workloads = {}
+  for (const kind of Object.keys(read)) {
+    const samples = { before: [], bingo: [] }
+    for (let i = -meta.warmups; i < meta.rounds; i++) {
+      for (const id of i % 2 ? ['before', 'bingo'] : ['bingo', 'before']) {
+        const value = measure(builds[id], kind).delta
+        if (i >= 0) samples[id].push(value)
+      }
+    }
+    const medianBytes = { before: median(samples.before), bingo: median(samples.bingo) }
+    workloads[kind] = { samples, medianBytes }
+    console.log(kind, medianBytes)
+  }
+  writeFileSync(
+    'benchmarks/results/subscriptions.json',
+    JSON.stringify({ meta, workloads }, null, 2) + '\n',
+  )
 }
-writeFileSync(
-  'benchmarks/results/subscriptions.json',
-  JSON.stringify({ meta, workloads }, null, 2) + '\n',
-)

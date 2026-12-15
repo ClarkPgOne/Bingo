@@ -34,3 +34,32 @@
   min-width: min(6ch, 100%);
   overflow-wrap: anywhere;
 }
+
+/* Optional inline layout. Keep controls and short validation messages together. */
+:where(.bingo-form-inline > label) {
+  display: inline-block;
+  inline-size: min(100%, var(--bingo-field-size, 15rem));
+  max-inline-size: 100%;
+  overflow-wrap: anywhere;
+}
+
+:where(.bingo-form-inline > label > input) {
+  box-sizing: border-box;
+  max-inline-size: 100%;
+}
+
+:where(.bingo-form-inline > label > span) {
+  display: inline-block;
+  min-inline-size: min(var(--bingo-status-width, 6ch), 100%);
+  max-inline-size: 100%;
+  overflow-wrap: anywhere;
+}
+
+/* Keep labels in layout while the browser skips their offscreen contents. */
+@supports (content-visibility: auto) and (contain-intrinsic-block-size: auto 1.5rem) {
+  :where(.bingo-form-grid.bingo-form-windowed > label),
+  :where(.bingo-form-inline.bingo-form-windowed > label) {
+    content-visibility: auto;
+    contain-intrinsic-block-size: auto var(--bingo-field-block-size, 1.5rem);
+  }
+}

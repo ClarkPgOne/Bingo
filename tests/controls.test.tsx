@@ -176,3 +176,57 @@ it('keeps numeric normalization on the notifying path for the editing field', as
   expect(input.value).toBe('3')
   dispose()
 })
+
+it('uses the latest model type even when control writes are still queued', async () => {
+  const state = signal<string | number>('')
+  const host = document.createElement('main')
+  const stop = mount(() => element('input', { 'bind:value': state }, []), host)
+  const input = host.querySelector('input')!
+  try {
+    state.value = 1
+    input.value = '007'
+    input.dispatchEvent(new Event('input'))
+    expect(state.value).toBe(7)
+    await nextTick()
+    expect(input.value).toBe('7')
+
+    state.value = ''
+    input.value = '008'
+    input.dispatchEvent(new Event('input'))
+    expect(state.value).toBe('008')
+    await nextTick()
+    expect(input.value).toBe('008')
+  } finally {
+    stop()
+  }
+})
+
+it('keeps text and select listeners paired with their original events through disposal', () => {
+  const text = signal('a')
+  const choice = signal('a')
+  const host = document.createElement('section')
+  const dispose = mount(
+    () => [
+      element('textarea', { 'bind:value': text }, []),
+      element('select', { 'bind:value': choice }, [
+        element('option', { value: 'a' }, ['A']),
+        element('option', { value: 'b' }, ['B']),
+      ]),
+    ],
+    host,
+  )
+  const textarea = host.querySelector('textarea')!
+  const select = host.querySelector('select')!
+  textarea.value = select.value = 'b'
+  textarea.dispatchEvent(new Event('change'))
+  select.dispatchEvent(new Event('input'))
+  expect([text.value, choice.value]).toEqual(['a', 'a'])
+  textarea.dispatchEvent(new Event('input'))
+  select.dispatchEvent(new Event('change'))
+  expect([text.value, choice.value]).toEqual(['b', 'b'])
+  dispose()
+  textarea.value = select.value = 'a'
+  textarea.dispatchEvent(new Event('input'))
+  select.dispatchEvent(new Event('change'))
+  expect([text.value, choice.value]).toEqual(['b', 'b'])
+})

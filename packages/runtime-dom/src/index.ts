@@ -8,7 +8,7 @@ import {
   type Signal,
 } from '@bingo/reactivity'
 
-import { append, Expression, fragment, type Child } from './children.js'
+import { append, Binding, fragment, reader, scalar, type Child } from './children.js'
 export { For, listBlock } from './list.js'
 export { fragment, type Child } from './children.js'
 export type { ForProps } from './list.js'
@@ -22,7 +22,7 @@ const svgNS = 'http://www.w3.org/2000/svg'
 /** Mount owns the target's contents. Replacing a root disposes the old one first. */
 export function mount(view: () => Child, target: string | Element) {
   const host = typeof target === 'string' ? document.querySelector(target) : target
-  if (!host) throw new Error('Bingo: mount target not found: ' + target)
+  if (!host) throw new Error('Bingo: missing mount target ' + target)
   mounts.get(host)?.()
   return createRoot((dispose) => {
     const result = view()
@@ -50,27 +50,26 @@ function attribute(node: Element, key: string, value: unknown) {
     const style = (node as HTMLElement).style
     style.cssText = ''
     for (const [name, v] of Object.entries(value)) {
-      if (name.startsWith('--') || name.includes('-')) style.setProperty(name, String(v))
-      else Object.assign(style, { [name]: v })
+      if (name.includes('-')) style.setProperty(name, String(v))
+      else (style as unknown as Record<string, unknown>)[name] = v
     }
     return
   }
   if ((key === 'value' || key === 'checked' || key === 'selected') && key in node) {
-    const next = key === 'value' ? String(value ?? '') : Boolean(value)
-    if (Reflect.get(node, key) !== next) Reflect.set(node, key, next)
-    return
+    return setControl(node, key, value)
   }
-  const literal =
-    key.startsWith('aria-') ||
-    key.startsWith('data-') ||
-    key === 'contenteditable' ||
-    key === 'draggable'
+  const literal = /^(?:aria-|data-|contenteditable$|draggable$)/.test(key)
   if (value == null || (value === false && !literal)) node.removeAttribute(key)
   else node.setAttribute(key, value === true && !literal ? '' : String(value))
 }
 
-type Binding = Signal<unknown> | [() => unknown, (value: unknown) => void]
-type Props = Record<string, string | boolean | (() => unknown) | Binding>
+function setControl(node: Element, key: string, value: unknown) {
+  const next = key === 'value' ? String(value ?? '') : Boolean(value)
+  if (Reflect.get(node, key) !== next) Reflect.set(node, key, next)
+}
+
+type FieldSource = Signal<unknown> | [() => unknown, (value: unknown) => void]
+type Props = Record<string, string | boolean | (() => unknown) | FieldSource>
 
 function listen(node: Element, name: string, handler: EventListener) {
   node.addEventListener(name, handler)
@@ -80,51 +79,53 @@ function listen(node: Element, name: string, handler: EventListener) {
 // One object owns observation, input dispatch and teardown. Member expressions can change
 // their target, so the compiler keeps the getter/setter pair for those bindings.
 class FieldBinding extends Reaction implements EventListenerObject {
-  private readonly event: string
-  constructor(
-    private node: HTMLInputElement,
-    private key: string,
-    private source: Binding,
-  ) {
-    super()
-    this.event = key === 'checked' || node.tagName === 'SELECT' ? 'change' : 'input'
-    this.start()
-    if (!this.stopped) node.addEventListener(this.event, this)
+  get #event() {
+    return this.#key === 'checked' || this.#node.localName === 'select' ? 'change' : 'input'
   }
-  private read() {
-    const src = this.source
+  readonly #node: HTMLInputElement
+  readonly #key: 'value' | 'checked'
+  readonly #source: FieldSource
+  constructor(node: HTMLInputElement, key: 'value' | 'checked', source: FieldSource) {
+    super()
+    this.#node = node
+    this.#key = key
+    this.#source = source
+    this.start()
+    if (!this.stopped) node.addEventListener(this.#event, this)
+  }
+  #read() {
+    const src = this.#source
     return Array.isArray(src) ? src[0]() : src.value
   }
   protected execute() {
-    const node = this.node,
-      value = this.read()
-    if (this.key === 'checked') {
-      if (node.checked !== Boolean(value)) node.checked = Boolean(value)
-    } else {
-      const next = String(value ?? '')
-      if (node.value !== next) node.value = next
-    }
+    setControl(this.#node, this.#key, this.#read())
   }
   handleEvent() {
-    const src = this.source,
-      node = this.node
-    const checked = this.key === 'checked'
-    const value = checked ? node.checked : node.value
+    const src = this.#source
+    let value: string | boolean | number = this.#node[this.#key]
     // Native checkbox and string changes already display the committed value.
     // Number normalization can change the text, so keep its normal notification.
-    const numeric = !checked && typeof (src instanceof Cell ? src.peek() : this.read()) === 'number'
-    if (!numeric && src instanceof Cell) return src.write(value, this)
-    const next = numeric ? Number(value) : value
-    if (Array.isArray(src)) src[1](next)
-    else src.value = next
+    const cell = src instanceof Cell
+    if (this.#key === 'value' && typeof (cell ? src.peek() : this.#read()) === 'number')
+      value = Number(value)
+    else if (cell) return src.write(value, this)
+    if (Array.isArray(src)) src[1](value)
+    else src.value = value
   }
   override stop() {
-    this.node.removeEventListener(this.event, this)
+    this.#node.removeEventListener(this.#event, this)
     super.stop()
   }
 }
 
-/** A node argument fills a dynamic host in a cloned template. A null child list denotes one .value source. */
+/** @internal The guard already read a property on this non-null branch input. */
+export function element<T extends NonNullable<unknown>>(
+  tag: string,
+  input: T,
+  children: null,
+  readBranch: (input: T) => Child,
+): HTMLElement
+/** A node argument fills a dynamic host in a cloned template. Three arguments with null children read .value. */
 export function element(
   tag: string | HTMLElement,
   source: { readonly value: Child },
@@ -138,25 +139,37 @@ export function element(
 ): Element
 export function element(
   tag: string | HTMLElement,
-  data: Props | { readonly value: Child } | null,
+  data: unknown,
   children: Child[] | (() => Child) | null,
-  svg = false,
+  mode: boolean | ((input: unknown) => Child) = false,
 ) {
-  if (children === null) {
-    const leaf = typeof tag === 'string' ? document.createElement(tag) : tag
-    new Expression().insertSource(leaf, data as { readonly value: Child })
-    return leaf
-  }
   const node =
     typeof tag !== 'string'
       ? tag
-      : svg
+      : mode === true
         ? document.createElementNS(svgNS, tag)
         : document.createElement(tag)
-  if (typeof children === 'function') new Expression(children).insert(node, null, true)
-  else for (const child of children) append(node, child)
-  const props = data as Props | null
-  if (props) bindProps(node, props)
+  if (children === null) {
+    if (typeof mode === 'function') {
+      new Binding(mode, data).insert(node)
+      return node
+    }
+    // A direct scalar source owns the only child of its host. Subscribe once and keep
+    // the exact text node so later writes leave manually inserted siblings intact.
+    if (data instanceof Cell) {
+      const value = scalar(data.peek())
+      if (value !== undefined) {
+        const binding = new Binding()
+        data.track(binding)
+        binding.text = node.appendChild(document.createTextNode(value))
+        return node
+      }
+    }
+    new Binding(reader(data as { readonly value: Child })).insert(node)
+    return node
+  }
+  append(node, children)
+  if (data) bindProps(node, data as Props)
   return node
 }
 
@@ -165,7 +178,11 @@ function bindProps(node: Element, props: Props) {
     if (!Object.hasOwn(props, key)) continue
     const value = props[key]
     if (key.startsWith('bind:')) {
-      new FieldBinding(node as HTMLInputElement, key.slice(5), value as Binding)
+      new FieldBinding(
+        node as HTMLInputElement,
+        key.slice(5) as 'checked' | 'value',
+        value as FieldSource,
+      )
     } else if (/^on[A-Z]/.test(key)) {
       const event = key === 'onDoubleClick' ? 'dblclick' : key.slice(2).toLowerCase()
       listen(node, event, (e) => {
@@ -174,7 +191,7 @@ function bindProps(node: Element, props: Props) {
       })
     } else if (key === 'ref') {
       const callback = (value as () => (el: Element) => void)()
-      untrack(() => callback(node))
+      untrack(callback, node)
     } else if (typeof value === 'function') {
       effect(() => attribute(node, key, value()))
     } else {

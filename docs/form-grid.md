@@ -1,6 +1,6 @@
 # Dense forms
 
-Open [the 1,000-field example](../examples/playground/grid.html) at `/grid.html` on the playground dev server. Start it with `npm run dev`. In the main playground, choose **Two-way binding** and then **Try 1,000 fields**. Changes to the sample inventory last until you reset or reload the page. The example keeps every field mounted, so keyboard navigation and browser search can reach the entire form.
+Open [the 1,000-field example](../examples/playground/grid.html) at `/grid.html` on the playground dev server. Start it with `npm run dev`. In the main playground, choose **Two-way binding** and then **Try 1,000 fields**. Changes to the sample inventory last until you reset or reload the page. The example uses the optional offscreen rendering rules and keeps every field mounted, so keyboard navigation and browser search can reach the entire form. At widths up to 360px it uses an ordinary grid because WebKit can keep stale scroll widths for skipped controls after resizing.
 
 ## Use the stylesheet
 
@@ -46,10 +46,51 @@ Use a visible name and associate detailed validation with its control using `ari
 
 Check wrapping with real labels, zoom levels and error messages. This layout changes geometry and can change how many fields fit above the fold. It does not defer validation, modify state scheduling or virtualize the DOM.
 
+## Keep fields in inline flow
+
+Use `bingo-form-inline` when the form should keep its normal text flow. Choose one layout per form. Each direct child label becomes an inline block, keeping its input and status together when the field moves to the next line. The form itself keeps its existing display mode.
+
+```tsx
+<form class="bingo-form-inline">
+  <Quantity name="Pens" />
+  <Quantity name="Notebooks" />
+</form>
+```
+
+A label takes up to `15rem` of inline space by default. A direct child status span reserves at least `6ch` where space allows. Short validation changes can keep surrounding labels in place. A long message can still wrap, increase the line height and move later rows. Set the widths to suit your control sizes and translated messages.
+
+```css
+.bingo-form-inline {
+  --bingo-field-size: 20rem;
+  --bingo-status-width: 8ch;
+}
+```
+
+## Let the browser skip offscreen work
+
+For a long form with similarly sized fields, add `bingo-form-windowed` alongside `bingo-form-grid` or `bingo-form-inline`. Keep the same stylesheet import. The extra class only applies to direct child labels of a form with one of these layouts.
+
+```tsx
+<form class="bingo-form-grid bingo-form-windowed">
+  <Quantity name="Pens" />
+  <Quantity name="Notebooks" />
+</form>
+```
+
+To keep labels in inline flow, use `<form class="bingo-form-inline bingo-form-windowed">` with the same stylesheet. Both layouts keep the controls in the document and preserve tab order.
+
+When the browser supports both `content-visibility: auto` and remembered intrinsic sizes, it can skip rendering the contents of distant labels. All controls stay mounted and validation continues to run. Other browsers render the selected layout in full.
+
+Before a field has been displayed, its estimated block size defaults to `1.5rem`. Set `--bingo-field-block-size` to the typical field height in your layout. Once a row has appeared the browser can reuse its measured size. Scroll positions can shift if the estimate is inaccurate or if messages wrap. Measuring every offscreen control can force the browser to lay out the whole form again.
+
+Leave off `bingo-form-windowed` if labels must paint outside their bounds. Test focus rings, wrapping, keyboard navigation and jumps to invalid controls with your own content. This option applies no automatic changes to unstyled forms.
+
 ## Reproduce the checks
 
-- `npm run test:grid` exercises the built example. `npm run test:touch` checks touch input and orientation changes in the main playground.
+- `npm run test:grid` exercises the built example and verifies focus, keyboard navigation and field identity with the optional windowed class. It also checks narrow inline forms with and without offscreen rendering, including message wrapping and keyboard focus. `npm run test:touch` checks touch input and orientation changes in the main playground.
 - `npm run bench:form-frames` repeats the original 1,000-field workload for native JavaScript, Bingo, the archived Bingo build, React, Vue and Solid. Each appears once at every position in six rounds per browser. Reports are written to `test-results/browsers/form-frames-firefox.md` and `test-results/browsers/form-frames-webkit.md`.
 - `npm run bench:form-grid` compares the default and grid layouts on native JavaScript and Bingo. It uses four balanced orders for each of Firefox and WebKit. Both variants of an implementation use identical JavaScript. The harness targets the existing form with the stylesheet rules, checks all 1,000 controls have layout boxes and measures 12 input events per frame. See `test-results/browsers/form-grid.md` and its JSON companion. Run `node scripts/form-grid.mjs --verify` to recheck those samples without a browser.
+
+Run `npm run bench:form-grid -- --windowed` to exercise the grid with offscreen rendering against the same unstyled control. These grid measurements exclude the inline layout. It checks computed content visibility where supported and writes `form-grid-windowed.md` and `form-grid-windowed.json` separately. Recheck these samples with `node scripts/form-grid.mjs --windowed --verify`.
 
 The two experiments have different warmup schedules and sample orders. Compare results within each report. FPS here counts foreground animation callbacks in browser automation. Physical screens, mobile keyboards and input latency require separate device testing.

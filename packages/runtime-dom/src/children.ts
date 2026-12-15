@@ -1,4 +1,4 @@
-import { Cell, Reaction } from '@bingo/reactivity'
+import { type Cell, Reaction } from '@bingo/reactivity'
 
 export type Child =
   | Node
@@ -17,118 +17,121 @@ export class Block {
   constructor(readonly insert: (parent: Node, before: Node | null) => void) {}
 }
 
+export function scalar(value: Child) {
+  if (typeof value === 'string') return value
+  if (typeof value === 'number' || typeof value === 'bigint') return String(value)
+}
+
+// Preserve normal .value access on callable objects and short-circuited expressions.
+export function reader(source: { readonly value: Child }) {
+  return () => source.value
+}
+
 /** Share the same node/region update code between arbitrary expressions and compiled rows. */
-export abstract class Binding extends Reaction {
-  declare protected text?: Text
+export class Binding extends Reaction<Child> {
+  /** @internal A verified branch passes its model directly to a shared reader. */
+  declare input?: unknown
+  /** @internal The element helper creates this node directly for scalar signals. */
+  declare text?: Text
   declare protected startNode?: Comment
   declare private endNode?: Comment
-  declare protected initial?: Child
+  declare private read?: ((input: unknown) => Child) | false
 
-  insert(parent: Node, before: Node | null = null, sole = false) {
-    this.start()
-    const content = this.initial
-    this.initial = undefined
-    // Only a new element with one child can use textContent without disturbing siblings.
-    if (typeof content === 'string') {
-      if (sole && content && !this.firstDep) {
-        parent.textContent = content
-        return
-      }
-      append(parent, (this.text = document.createTextNode(content)), before)
-    } else if (Array.isArray(content)) {
-      // One fragment avoids repeated form owner bookkeeping for large sibling groups.
-      if (content.length >= 32) append(parent, fragment(content), before)
-      else
+  // A projected row passes false and belongs to the list. A direct scalar
+  // omits its reader and uses its first dependency as the only source.
+  constructor(read?: ((input: unknown) => Child) | false, input?: unknown) {
+    // Only expression readers need a parent link for detaching after setup.
+    super(read !== false, !!read)
+    if (read !== undefined) {
+      // Only compiled branches carry a model. Reserve a queue slot up front
+      // for other expressions and projected rows, which often update in bulk.
+      if (input !== undefined) this.input = input
+      else this.slot = undefined
+      this.read = read
+    }
+  }
+
+  insert(parent: Node, before: Node | null = null) {
+    const content = this.start()
+    // Small branches can write straight into the host. Keep the fragment path
+    // for large sibling groups to avoid repeated form-owner work.
+    if (Array.isArray(content)) {
+      if (content.length >= 32) parent.insertBefore(fragment(content), before)
+      else {
         for (const item of content) {
-          if (!before && item instanceof Node) parent.appendChild(item)
+          if (item instanceof Node) parent.insertBefore(item, before)
           else append(parent, item, before)
         }
+      }
+    } else if (typeof content === 'string') {
+      parent.insertBefore((this.text = document.createTextNode(content)), before)
     } else append(parent, content, before)
   }
-  protected renderValue(value: Child) {
-    const simple =
-      typeof value === 'string' || typeof value === 'number' || typeof value === 'bigint'
-    if (simple && !this.startNode) {
-      const next = String(value)
-      if (!this.text) this.initial = next
-      else if (this.text.data !== next) this.text.data = next
+  protected renderValue(value: Child): Child {
+    const text = this.text
+    const next = scalar(value)
+    if (next !== undefined && !this.startNode) {
+      if (!text) return next
+      if (text.data !== next) text.data = next
       return
     }
+    let initial: DocumentFragment | undefined
     if (!this.startNode) {
       this.startNode = document.createComment('')
       this.endNode = document.createComment('')
-      if (this.text) {
-        this.text.replaceWith(this.startNode, this.endNode)
+      if (text) {
+        text.replaceWith(this.startNode, this.endNode)
         this.text = undefined
-      } else this.initial = fragment([this.startNode, this.endNode])
+      } else initial = fragment([this.startNode, this.endNode])
     }
     const start = this.startNode,
       end = this.endNode!
     while (start.nextSibling && start.nextSibling !== end) start.nextSibling.remove()
     append(end.parentNode!, value, end)
+    return initial
   }
-}
 
-export class Expression extends Binding {
-  declare private getter?: () => Child
-  declare private source?: { readonly value: Child }
-  constructor(getter?: () => Child) {
-    super()
-    if (getter) this.getter = getter
-  }
-  // Keep the first signal text read off the general tracking path.
-  insertSource(parent: Node, source: { readonly value: Child }) {
-    this.source = source
-    if (source instanceof Cell) {
-      const value = source.peek()
-      if (typeof value === 'string' || typeof value === 'number') {
-        source.track(this)
-        this.text = parent.appendChild(document.createTextNode(String(value)))
-        return
-      }
-    }
-    this.insert(parent, null, true)
-  }
   override run() {
-    // A direct scalar binding cannot change its dependencies. Other
-    // values still need the ordinary region transition, tracking and cleanup.
-    if (this.text && this.source instanceof Cell) {
-      const value = this.source.peek()
-      if (typeof value === 'string' || typeof value === 'number') {
-        const next = String(value)
-        if (this.text.data !== next) this.text.data = next
+    // Keep the direct subscription for scalar edits. On the first structural
+    // change, retain a reader before the general path unlinks the old source.
+    if (this.read === undefined) {
+      const source = this.firstDep as Cell<Child>
+      const next = scalar(source.peek())
+      if (next !== undefined) {
+        this.renderValue(next)
         return
       }
+      this.read = reader(source)
     }
     super.run()
   }
   protected execute() {
-    const read = this.getter
-    const value = read ? read() : this.source!.value
+    const read = this.read as (input?: unknown) => Child
+    const value = this.input === undefined ? read() : read(this.input)
     if (this.firstDep || this.text || this.startNode) return this.renderValue(value)
     // A nonreactive result only needs its nested cleanup tasks. Avoid keeping
     // the getter and its input tree alive after the initial insertion.
-    this.initial = value
-    this.getter = undefined
-    this.source = undefined
+    this.input = this.read = undefined
     if (!this.tasks) this.stop()
+    // Static branches never rerun. Drop spare capacity in small cleanup lists
+    // while avoiding an extra full copy for wide sibling groups.
+    else if (Array.isArray(this.tasks) && this.tasks.length < 16) this.tasks = this.tasks.slice()
+    return value
   }
 }
 
 export function append(parent: Node, child: Child, before: Node | null = null) {
-  if (child == null || typeof child === 'boolean') return
-  if (typeof child === 'function') new Expression(child).insert(parent, before)
+  if (child instanceof Node) {
+    parent.insertBefore(child, before)
+  } else if (child == null || typeof child === 'boolean') return
+  else if (typeof child === 'function') new Binding(child).insert(parent, before)
   else if (child instanceof Block) child.insert(parent, before)
   else if (Array.isArray(child)) for (const item of child) append(parent, item, before)
-  else {
-    const node = child instanceof Node ? child : document.createTextNode(String(child))
-    if (before) parent.insertBefore(node, before)
-    else parent.appendChild(node)
-  }
+  else parent.insertBefore(document.createTextNode(String(child)), before)
 }
 
 export function fragment(children: Child[]) {
   const result = document.createDocumentFragment()
-  for (const child of children) append(result, child)
+  append(result, children)
   return result
 }

@@ -3,6 +3,93 @@ import { createStore, mutable, reactive } from '@bingo/store'
 import { describe, it, expect, vi } from 'vitest'
 
 describe('lazy deep reactive state', () => {
+  it('tracks nested reads that fill the primary slot during an accessor call', async () => {
+    const row = reactive({
+      enabled: true,
+      item: { count: 1 },
+      get current() {
+        return this.enabled ? this.item : null
+      },
+    })
+    const read = vi.fn(() => row.current?.count)
+    const stop = effect(read)
+    try {
+      const item = row.item
+      expect(row.current).toBe(item)
+      row.enabled = false
+      await nextTick()
+      expect(read).toHaveLastReturnedWith(undefined)
+      item.count++
+      row.item = { count: 3 }
+      await nextTick()
+      expect(read).toHaveBeenCalledTimes(2)
+      row.enabled = true
+      await nextTick()
+      expect(read).toHaveLastReturnedWith(3)
+      row.item.count++
+      await nextTick()
+      expect(read).toHaveLastReturnedWith(4)
+      expect(read).toHaveBeenCalledTimes(4)
+    } finally {
+      stop()
+    }
+  })
+  it('keeps an aliased proxy and native values distinct from a cached raw child', async () => {
+    const raw = { value: 1 }
+    const alias = reactive(raw)
+    const date = new Date(42)
+    const row = reactive<{ child: typeof raw | Date }>({ child: alias })
+    const read = vi.fn(() => {
+      const child = row.child
+      return child instanceof Date ? child.getTime() : child.value
+    })
+    const stop = effect(read)
+    try {
+      expect(row.child).toBe(alias)
+      expect(untrack(() => row.child)).toBe(alias)
+      row.child = date
+      await nextTick()
+      expect(row.child).toBe(date)
+      expect(read).toHaveLastReturnedWith(42)
+      alias.value++
+      await nextTick()
+      expect(read).toHaveBeenCalledTimes(2)
+      row.child = raw
+      await nextTick()
+      expect(row.child).toBe(alias)
+      expect(read).toHaveLastReturnedWith(2)
+      alias.value++
+      await nextTick()
+      expect(read).toHaveLastReturnedWith(3)
+    } finally {
+      stop()
+    }
+  })
+
+  it('uses the active field when two primary paths share the same child', async () => {
+    const child = { count: 0 }
+    const row = reactive({ left: child, right: child })
+    const chooseLeft = signal(true)
+    const chosen = vi.fn(() => (chooseLeft.value ? row.left : row.right).count)
+    const stop = effect(chosen)
+    try {
+      expect(row.left).toBe(row.right)
+      chooseLeft.value = false
+      await nextTick()
+      row.left = { count: 1 }
+      await nextTick()
+      expect(chosen).toHaveBeenCalledTimes(2)
+      row.right = { count: 2 }
+      await nextTick()
+      expect(chosen).toHaveLastReturnedWith(2)
+      row.right.count++
+      await nextTick()
+      expect(chosen).toHaveLastReturnedWith(3)
+    } finally {
+      stop()
+    }
+  })
+
   it('adds no metadata to sealed data and preserves read-only property invariants', async () => {
     const leaf = Object.seal({ count: 1 })
     const source = { leaf }
@@ -22,6 +109,54 @@ describe('lazy deep reactive state', () => {
     expect(Reflect.set(state, 'leaf', { count: 3 })).toBe(false)
     stop()
   })
+  it('invalidates a warmed object path when the raw target freezes or a proxy descriptor changes', () => {
+    const branch = { amount: 1 }
+    for (const freeze of [false, true]) {
+      const raw = { branch }
+      const row = reactive(raw)
+      const stop = effect(() => void row.branch.amount)
+      try {
+        const cached = row.branch
+        expect(cached).not.toBe(branch)
+        expect(row.branch).toBe(cached)
+        if (freeze) Object.freeze(raw)
+        else Object.defineProperty(row, 'branch', { configurable: false, writable: false })
+        expect(row.branch).toBe(branch)
+        expect(Reflect.set(row, 'branch', { amount: 2 })).toBe(false)
+      } finally {
+        stop()
+      }
+    }
+  })
+
+  it('keeps distinct getter receivers and native array methods after caching a sibling', async () => {
+    const list = reactive([1])
+    const row = reactive({
+      branch: { amount: 1 },
+      get child() {
+        return this.branch
+      },
+      list,
+    })
+    const report = vi.fn(() => row.child.amount + row.list.length)
+    const stop = effect(report)
+    try {
+      expect(row.branch).toBe(row.child)
+      expect(row.branch).toBe(row.child)
+      const sibling = Object.create(row)
+      Object.defineProperty(sibling, 'branch', { value: { amount: 9 } })
+      expect(sibling.child.amount).toBe(9)
+      list.push(2)
+      await nextTick()
+      expect(report).toHaveLastReturnedWith(3)
+      row.branch = { amount: 4 }
+      await nextTick()
+      expect(report).toHaveLastReturnedWith(6)
+    } finally {
+      stop()
+    }
+  })
+
   it('does not confuse a derived receiver with the proxy when reading or assigning', async () => {
     const parent = reactive({ count: 1 })
     const child = Object.create(parent)
@@ -131,6 +266,33 @@ describe('lazy deep reactive state', () => {
     await nextTick()
     expect(read).toHaveBeenCalledTimes(3)
     expect(read).toHaveLastReturnedWith('D')
+    stop()
+  })
+  it('retargets cached paths for multiple readers in a single batch', async () => {
+    const shared = { total: { value: 1 } }
+    const state = reactive({ current: shared, saved: shared })
+    const current = vi.fn(() => state.current.total.value)
+    const sum = vi.fn(() => state.current.total.value + state.saved.total.value)
+    const snapshot = vi.fn(() => untrack(() => state.current.total.value))
+    const stop = createRoot((dispose) => {
+      effect(current)
+      effect(sum)
+      effect(snapshot)
+      return dispose
+    })
+    state.current.total.value++
+    state.current = { total: { value: 3 } }
+    state.current.total.value++
+    await nextTick()
+    expect(current).toHaveBeenCalledTimes(2)
+    expect(current).toHaveLastReturnedWith(4)
+    expect(sum).toHaveBeenCalledTimes(2)
+    expect(sum).toHaveLastReturnedWith(6)
+    state.saved.total.value++
+    await nextTick()
+    expect(sum).toHaveLastReturnedWith(7)
+    expect(current).toHaveBeenCalledTimes(2)
+    expect(snapshot).toHaveBeenCalledOnce()
     stop()
   })
   it('switches cached paths without losing subscribers to an existing field', async () => {
@@ -414,6 +576,38 @@ describe('lazy deep reactive state', () => {
     expect(has).toHaveLastReturnedWith(true)
     expect(hasThird).toHaveLastReturnedWith(true)
     expect(primary).toHaveBeenCalledOnce()
+    stop()
+  })
+  it('keeps membership and shape independent when a secondary field changes keys', async () => {
+    const state = reactive<Record<string, number>>({ fixed: 1, price: 2, stock: 3 })
+    const key = signal('price')
+    const present = vi.fn(() => 'price' in state)
+    const shape = vi.fn(() => Object.keys(state))
+    const read = vi.fn(() => state[key.value])
+    const stop = createRoot((dispose) => {
+      effect(present)
+      effect(shape)
+      effect(() => state.fixed)
+      effect(read)
+      return dispose
+    })
+    state.price = 4
+    await nextTick()
+    expect(read).toHaveLastReturnedWith(4)
+    expect(present).toHaveBeenCalledOnce()
+    expect(shape).toHaveBeenCalledOnce()
+    key.value = 'stock'
+    await nextTick()
+    delete state.price
+    await nextTick()
+    expect(read).toHaveBeenCalledTimes(3)
+    expect(present).toHaveLastReturnedWith(false)
+    expect(shape).toHaveLastReturnedWith(['fixed', 'stock'])
+    state.stock = 5
+    await nextTick()
+    expect(read).toHaveLastReturnedWith(5)
+    expect(present).toHaveBeenCalledTimes(2)
+    expect(shape).toHaveBeenCalledTimes(2)
     stop()
   })
   it('reuses a single membership subscription when the query changes', async () => {

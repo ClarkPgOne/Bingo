@@ -1,7 +1,7 @@
 import { expect, it, vi } from 'vitest'
 import { createRoot, effect, flushSync, nextTick, onCleanup, signal } from '@bingo/core'
-import { Scope } from '@bingo/reactivity'
-import { queueJob } from '@bingo/scheduler'
+import { createDependency, Scope } from '@bingo/reactivity'
+import { cancelJob, queueJob } from '@bingo/scheduler'
 
 it('shares the scheduled drain across synchronous commits and settles every tick waiter', async () => {
   const jobs: number[] = []
@@ -82,14 +82,56 @@ it('indexes on early removal without losing repeated cleanups or reverse order',
   const repeated = () => log.push('duplicate')
   const discarded = () => log.push('discarded')
   scope.add(() => log.push('first'))
-  for (let i = 0; i < 23; i++) scope.add(repeated)
   scope.add(discarded)
+  for (let i = 0; i < 23; i++) scope.add(repeated)
   scope.delete(discarded)
   scope.add(repeated)
   scope.add(() => log.push('last'))
   scope.clear()
   scope.clear()
   expect(log).toEqual(['last', ...Array(24).fill('duplicate'), 'first'])
+})
+
+it('reuses a scope after removing tail registrations in reverse order', () => {
+  const scope = new Scope()
+  const old = vi.fn()
+  const current = vi.fn()
+  scope.add(old)
+  scope.add(old)
+  scope.delete(old)
+  scope.delete(old)
+  scope.add(current)
+  scope.clear()
+  expect(old).not.toHaveBeenCalled()
+  expect(current).toHaveBeenCalledOnce()
+})
+
+it('deduplicates reads and releases the last observer after sharing a dependency', () => {
+  const dep = createDependency()
+  const log: number[] = []
+  const observe = (id: number) =>
+    effect(() => {
+      dep.track()
+      dep.track()
+      log.push(id)
+    })
+  const first = observe(1)
+  const second = observe(2)
+  const third = observe(3)
+  second()
+  dep.notify()
+  first()
+  flushSync()
+  expect(log).toEqual([1, 2, 3, 3])
+  expect(dep.empty).toBe(false)
+  third()
+  expect(dep.empty).toBe(true)
+  const last = observe(4)
+  dep.notify()
+  flushSync()
+  last()
+  expect(log).toEqual([1, 2, 3, 3, 4, 4])
+  expect(dep.empty).toBe(true)
 })
 
 it('keeps surviving jobs when a wide set of live observers is pruned', () => {
@@ -111,4 +153,92 @@ it('keeps surviving jobs when a wide set of live observers is pruned', () => {
   v.value++
   flushSync()
   expect(log).toHaveLength(32)
+})
+
+it('deduplicates frozen callbacks, cancels them and allows requeueing without binding this', async () => {
+  const calls: unknown[] = []
+  const job = Object.freeze(function (this: unknown) {
+    calls.push(this)
+    queueJob(job)
+    cancelJob(job)
+  })
+  cancelJob(job)
+  queueJob(job)
+  queueJob(job)
+  cancelJob(job)
+  flushSync()
+  expect(calls).toEqual([])
+  queueJob(job)
+  queueJob(job)
+  await nextTick()
+  expect(calls).toEqual([undefined])
+})
+
+it.each([false, true])(
+  'limits reentrant callbacks to 100 executions (nested: %s)',
+  async (nested) => {
+    let runs = 0
+    const job = () => {
+      runs++
+      queueJob(job)
+    }
+    queueJob(nested ? () => queueJob(job) : job)
+    expect(flushSync).toThrow(/circular/)
+    expect(runs).toBe(100)
+    const after = vi.fn()
+    queueJob(after)
+    await nextTick()
+    expect(after).toHaveBeenCalledOnce()
+  },
+)
+
+it('reports a cleanup failure in a group after all tasks have run', () => {
+  const after = vi.fn()
+  const stop = createRoot((dispose) => {
+    onCleanup(after)
+    onCleanup(() => {
+      throw new Error('failed')
+    })
+    return dispose
+  })
+  expect(stop).toThrow(AggregateError)
+  expect(after).toHaveBeenCalledOnce()
+})
+
+it('keeps a pair inline across reruns and reuses its subscriber set after a third reader', () => {
+  const dep = createDependency()
+  const index = () => Object.values(dep).find((value) => value instanceof Set)
+  const log: number[] = []
+  const observe = (id: number) =>
+    effect(() => {
+      dep.track()
+      dep.track()
+      log.push(id)
+    })
+  const first = observe(1)
+  const second = observe(2)
+  dep.notify()
+  flushSync()
+  expect(index()).toBeUndefined()
+  expect(log.splice(0)).toEqual([1, 2, 1, 2])
+
+  first()
+  const replacement = observe(3)
+  dep.notify()
+  flushSync()
+  expect(log.splice(0)).toEqual([3, 2, 3])
+  expect(index()).toBeUndefined()
+
+  const third = observe(4)
+  const shared = index()
+  expect(shared?.size).toBe(3)
+  third()
+  dep.notify()
+  flushSync()
+  expect(log).toEqual([4, 2, 3])
+  expect(index()).toBe(shared)
+  second()
+  replacement()
+  expect(dep.empty).toBe(true)
+  expect(index()).toBeUndefined()
 })

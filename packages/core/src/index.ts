@@ -16,7 +16,7 @@ export type { Child, Component, DOMAttributes, ForProps } from '@bingo/runtime-d
 
 /** Compile-time macro: only valid as a component-level const initializer in JSX/TSX. */
 export function derived<T>(_read: () => T): T {
-  throw new Error('Bingo: derived() needs the Bingo compiler. Use computed() in plain TypeScript.')
+  throw new Error('Bingo: compile derived() or use computed()')
 }
 
 export { lazy } from './lazy.js'

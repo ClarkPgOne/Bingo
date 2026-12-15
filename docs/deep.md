@@ -59,7 +59,13 @@ import { mutable } from '@bingo/store'
 export function Stock() {
   const row = mutable({ product: { inventory: { count: 10 } } })
   return (
-    <button onClick={() => row.mutate(data => { data.product.inventory.count++ })}>
+    <button
+      onClick={() =>
+        row.mutate((data) => {
+          data.product.inventory.count++
+        })
+      }
+    >
       In stock: {row.value.product.inventory.count}
     </button>
   )
@@ -72,7 +78,11 @@ Reading `row.value` registers a subscription. A direct write such as `row.value.
 
 `reactive(row)` creates only the root proxy. Reading a path such as `row.account.profile` creates nested proxies on demand. The first read inside an effect also establishes dependencies at each level. Measuring only root proxy creation misses that work. The [cross-browser benchmarks](browser-performance.md) measure these stages separately and time the first mount of a complete component independently.
 
-The proxy handler doubles as the first observed field's subscription slot. The proxy waits for a second access before caching a child, saving space on paths that are read only once. A second field and a single membership check each fit in one additional entry. For example, a row that reads `item.name`, `item.price` and `'discount' in item` needs no lookup map. Reading a third value or checking a second key at the same time creates a map for that operation and preserves the existing subscribers. Changing a query after its previous subscriber has stopped can reuse the same entry.
+The proxy handler doubles as the first observed field's subscription slot. The first tracked read reserves a primary key. For a configurable data property, that same read caches its wrapped child in slots reserved when the handler was created. Subsequent reads use the original receiver and compare the returned object with the cached child before checking for array methods or other fields. A hit also checks extensibility and registers the current observer. Other accesses can reuse an existing proxy through the shared weak map before entering the code that creates a new proxy. The secondary table doubles as the second value slot and stores a single membership check independently. For example, a row that reads `item.name`, `item.price` and `'discount' in item` needs no lookup map. Reading a third value or checking a second key at the same time creates a map for that operation and preserves the existing subscribers. Changing a query after its previous subscriber has stopped can reuse the same entry.
+
+Run `npm run bench:cache` to compare retained heap after mounting 10,000 subscriptions with the same workload after two more reads of every path. The benchmark alternates the phases on fresh data and forces collection before sampling. Both phases check that updating one path leaves its neighbors unchanged. The local results are in `test-results/subscription-cache.json`. Each entry in `readings` includes the heap with raw rows (`base`), the heap after mounting (`mounted`) and their difference (`delta`) in bytes. The `samples` arrays keep the same deltas for comparison. If a large difference appears in a reused process, check both absolute readings. Changes in the pre-mount heap can affect the difference even when the mounted heap stays stable.
+
+Run `npm run bench:cache -- --fresh` for a second check with a new Node process per sample. This removes carryover from previous trials, including any retained proxy cache capacity. It also includes first-use allocations. Compare builds within the same mode. Results go to `test-results/subscription-cache-fresh.json`.
 
 ## Tracking scope and cost
 
@@ -80,7 +90,7 @@ The proxy handler doubles as the first observed field's subscription slot. The p
 - Read the full path in JSX, `computed` or `effect`. Saving `const address = cart.user.address` keeps a reference to the original address even if its parent property changes later. Destructured strings and numbers are snapshots too.
 - Writes to an existing data property skip notification if `Object.is` reports equality. Adding or deleting a key notifies `Object.keys(obj)` subscribers and readers of the corresponding `key in obj` expression. Reading a missing field subscribes to future writes to it.
 - Array indices and `length` have independent subscriptions. `push`, `splice`, writing past the end and shortening `length` notify the affected readers. `delete list[i]` leaves a hole and preserves the length.
-- The handler caches one frequently read data property. A cache hit still reads the property with the correct receiver and tracks the current subscriber. A read of the primary scalar or cached child skips the general descriptor and array checks when possible. Changing from an ordinary value to an accessor or a non-writable field uses the full descriptor path. Writes, deletion, truncation and descriptor changes through the proxy invalidate the entry. When a computed value becomes stale it releases its cached result and subscriptions immediately, including any references to cached children on a replaced branch. User cleanup callbacks still run on the next evaluation or disposal. Observers store their first two dependencies directly and pop any remaining entries on reset. A large spill array is released when the observer unsubscribes. Value and membership maps are allocated independently. A shape-only subscription needs neither map. Empty dynamic keys are periodically removed.
+- The handler caches one frequently read data property. A cache hit still reads the property with the correct receiver and tracks the current subscriber. A known primary scalar uses its dependency directly. Tracking still skips reads outside an observer. A cached child bypasses the general descriptor and array checks when possible. Changing from an ordinary value to an accessor or a non-writable field uses the full descriptor path. Writes, deletion, truncation and descriptor changes through the proxy invalidate the entry. When a computed value becomes stale it releases its cached result and subscriptions immediately, including any references to cached children on a replaced branch. User cleanup callbacks still run on the next evaluation or disposal. Observers store their first two dependencies directly and pop any remaining entries on reset. A large spill array is released when the observer unsubscribes. Value and membership maps are allocated independently. A shape-only subscription needs neither map. Empty dynamic keys are periodically removed.
 - Summing an entire array or serializing a complete object subscribes to every field read. For long lists, let rows read their own fields and calculate list-wide aggregates in a separate computed value.
 
 ## Limits

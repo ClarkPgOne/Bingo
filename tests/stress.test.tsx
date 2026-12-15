@@ -146,3 +146,24 @@ it('ignores resolutions after disposal and supports an error fallback', async ()
   expect(render).not.toHaveBeenCalled()
   dispose()
 })
+
+it('retries a failed lazy import without treating a callable component as a promise', async () => {
+  const host = document.createElement('main')
+  const then = vi.fn()
+  const view = Object.assign(() => <b>ready</b>, { then })
+  let attempts = 0
+  const Async = lazy(
+    async () => {
+      if (++attempts === 1) throw new Error('retry')
+      return { default: view }
+    },
+    { error: () => 'failed' },
+  )
+  mount(() => <Async />, host)
+  await vi.waitFor(() => expect(host.textContent).toBe('failed'))
+  const stop = mount(() => <Async />, host)
+  await vi.waitFor(() => expect(host.textContent).toBe('ready'))
+  expect(attempts).toBe(2)
+  expect(then).not.toHaveBeenCalled()
+  stop()
+})

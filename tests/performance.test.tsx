@@ -83,6 +83,114 @@ it('handles duplicate dense keys atomically and can continue after a failed pass
   stop()
 })
 
+it('tracks old positions across shrinking lists and rolls back duplicate insertions', async () => {
+  const ids = signal(Array.from({ length: 300 }, (_, i) => i - 10))
+  const host = document.createElement('main')
+  const stop = mount(
+    () => (
+      <ol>
+        <For each={ids.value} by={(id) => id}>
+          {(item, i) => <li>{i() + ':' + item()}</li>}
+        </For>
+      </ol>
+    ),
+    host,
+  )
+  try {
+    const last = host.querySelector('li:last-child')!
+    // The old index can exceed the length of the next list, even after
+    // migration from sequential keys to a map.
+    ids.value = [289, 900, 289]
+    await expect(nextTick()).rejects.toThrow(/duplicate/)
+    expect(host.querySelectorAll('li')).toHaveLength(300)
+    ids.value = [900, 289, 900]
+    await expect(nextTick()).rejects.toThrow(/duplicate/)
+    ids.value = [289, 900]
+    await nextTick()
+    expect(host.querySelector('li')).toBe(last)
+    expect(last.textContent).toBe('0:289')
+    expect(host.querySelector('li:last-child')!.textContent).toBe('1:900')
+    expect(host.querySelectorAll('li')).toHaveLength(2)
+  } finally {
+    stop()
+  }
+})
+
+it('finishes a shrinking pass when a removed row throws during cleanup', async () => {
+  const ids = signal([1, 2, 3, 4])
+  const host = document.createElement('main')
+  const cleaned: number[] = []
+  const stop = mount(
+    () => (
+      <ol>
+        <For each={ids.value} by={(id) => id}>
+          {(item) => {
+            const id = item()
+            onCleanup(() => {
+              cleaned.push(id)
+              if (id === 1) throw new Error('teardown')
+            })
+            return <li>{id}</li>
+          }}
+        </For>
+      </ol>
+    ),
+    host,
+  )
+  try {
+    const last = host.querySelector('li:last-child')
+    ids.value = [4, 3]
+    await expect(nextTick()).rejects.toThrow('teardown')
+    expect(cleaned).toEqual([1, 2])
+    expect(host.textContent).toBe('43')
+    ids.value = [3, 5, 4]
+    await nextTick()
+    expect(host.textContent).toBe('354')
+    expect(host.querySelector('li:last-child')).toBe(last)
+  } finally {
+    stop()
+  }
+})
+
+it('removes every tentative key when the first rollback cleanup throws', async () => {
+  const ids = signal([1])
+  const host = document.createElement('main')
+  const cleaned: number[] = []
+  const stop = mount(
+    () => (
+      <ol>
+        <For each={ids.value} by={(id) => id}>
+          {(item) => {
+            const id = item()
+            onCleanup(() => {
+              cleaned.push(id)
+              if (id === 2) throw new Error('rollback')
+            })
+            return <li>{id}</li>
+          }}
+        </For>
+      </ol>
+    ),
+    host,
+  )
+  try {
+    ids.value = [2, 3, 2]
+    await expect(nextTick()).rejects.toMatchObject({
+      errors: [
+        expect.objectContaining({ message: expect.stringContaining('duplicate') }),
+        new Error('rollback'),
+      ],
+    })
+    expect(cleaned).toEqual([2, 3])
+    expect(host.textContent).toBe('1')
+    ids.value = [3]
+    await nextTick()
+    expect(host.textContent).toBe('3')
+  } finally {
+    stop()
+  }
+})
+
 it('allows a projected slot to change between text, empty, elements and arrays', async () => {
   const content = signal<Child>('text')
   const host = document.createElement('div')

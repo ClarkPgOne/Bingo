@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 
-const load = (name) =>
-  JSON.parse(readFileSync('benchmarks/results/v1.0.0/' + name + '.json', 'utf8'))
+const runtime = process.argv.includes('--runtime')
+const folder = runtime ? 'test-results/bench/' : 'benchmarks/results/v1.0.0/'
+const ids = runtime ? ['native', 'bingo'] : ['native', 'bingo', 'react', 'vue', 'solid']
+const load = (name) => JSON.parse(readFileSync(folder + name + '.json', 'utf8'))
 const { meta, summary } = load('summary')
 const { meta: source, raw } = load('samples')
 assert.deepEqual(meta, source)
@@ -10,7 +12,8 @@ assert.deepEqual(meta.cases, [1000, 10000, '10000-string'])
 assert.equal(meta.rounds, 11)
 assert.equal(meta.memoryRounds, 5)
 for (const key of meta.cases) {
-  for (const id of ['native', 'bingo', 'react', 'vue', 'solid']) {
+  for (const set of [raw, summary]) assert.deepEqual(Object.keys(set[key]).sort(), [...ids].sort())
+  for (const id of ids) {
     const { timings, memory, moves } = raw[key][id]
     const row = summary[key][id]
     assert.equal(timings.length, meta.rounds)
@@ -37,4 +40,4 @@ for (const key of meta.cases) {
     }
   }
 }
-console.log('Verified 15 list comparisons from the 1.0 trials')
+console.log('Verified ' + ids.length * meta.cases.length + ' list comparisons')

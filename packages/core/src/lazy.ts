@@ -11,37 +11,34 @@ export function lazy<P extends object = object>(
   load: () => Promise<{ default: Component<P> }>,
   options: LazyOptions = {},
 ): Component<P> {
-  let pending: Promise<{ default: Component<P> }> | undefined
+  let pending: Promise<void> | undefined
   let loaded: Component<P> | undefined
   return (props) => {
     if (loaded) return component(loaded, props)
-    const content = signal<() => Child>(options.fallback ?? (() => null))
-    let disposed = false
+    const content = signal<(() => Child) | undefined>(options.fallback ?? (() => null))
     onCleanup(() => {
-      disposed = true
+      content.value = undefined
     })
     pending ??= Promise.resolve()
       .then(load)
-      .then((module) => {
-        if (typeof module.default !== 'function')
-          throw new Error('Bingo: lazy module needs a default component')
-        loaded = module.default
-        return module
+      .then(({ default: view }) => {
+        if (typeof view !== 'function') throw new Error('Bingo: missing default component')
+        loaded = view
       })
       .catch((error) => {
         pending = undefined
         throw error
       })
     pending.then(
-      (module) => {
-        if (!disposed) content.value = () => component(module.default, props)
+      () => {
+        if (content.value) content.value = () => component(loaded!, props)
       },
       (reason) => {
-        if (!disposed)
+        if (content.value)
           content.value = () =>
             options.error ? options.error(reason) : 'Bingo: component load failed'
       },
     )
-    return () => content.value()
+    return () => content.value?.()
   }
 }

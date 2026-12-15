@@ -321,7 +321,12 @@ function plugin({
         )
         const lists = planLists(program)
         keyedImport?.remove()
-        const projected = dynamicScope ? undefined : projectProps(program)
+        const projected = dynamicScope
+          ? undefined
+          : projectProps(
+              program,
+              !server && !hydrate && !hot && !debug && runtime === '@bingo/core',
+            )
         const lazy = (expr: t.Expression) => t.arrowFunctionExpression([], expr)
         const built = new WeakSet<t.Expression>()
         const hoisted: t.VariableDeclaration[] = []
@@ -567,12 +572,13 @@ function plugin({
             ) {
               const binding = path.scope.getBinding(member.object.name)
               if (
-                binding?.constant &&
-                binding.kind === 'const' &&
-                binding.path.isVariableDeclarator() &&
-                binding.path.node.end != null &&
-                node.start != null &&
-                binding.path.node.end < node.start
+                projected?.direct.has(member) ||
+                (binding?.constant &&
+                  binding.kind === 'const' &&
+                  binding.path.isVariableDeclarator() &&
+                  binding.path.node.end != null &&
+                  node.start != null &&
+                  binding.path.node.end < node.start)
               )
                 source = member.object
             }

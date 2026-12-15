@@ -139,6 +139,135 @@ async function check(browser, url, capture) {
   assert.deepEqual(errors, [])
 }
 
+// Offscreen content may skip layout. Check focus and identity without forcing
+// a layout pass over every descendant of the grid.
+async function checkWindowed(browser, url) {
+  const page = await browser.newPage({ viewport: { width: 390, height: 760 } })
+  const errors = []
+  page.on('pageerror', (error) => errors.push(error.message))
+  page.setDefaultTimeout(6000)
+  try {
+    await page.goto(url)
+    const grid = page.locator('.bingo-form-grid')
+    assert.ok(await grid.evaluate((el) => el.classList.contains('bingo-form-windowed')))
+    assert.equal(
+      await grid.evaluate((el) =>
+        getComputedStyle(el).getPropertyValue('--bingo-field-block-size').trim(),
+      ),
+      '36px',
+    )
+    const labels = grid.locator(':scope > label')
+    assert.equal(await labels.count(), 1000)
+    assert.ok(
+      await labels.first().evaluate((el) => {
+        const supported =
+          CSS.supports('content-visibility', 'auto') &&
+          CSS.supports('contain-intrinsic-block-size', 'auto 1.5rem')
+        return !supported || getComputedStyle(el).contentVisibility === 'auto'
+      }),
+    )
+    const first = page.locator('#A-001')
+    const last = page.locator('#J-100')
+    const identity = await first.elementHandle()
+    await first.fill('25')
+    await page.getByRole('button', { name: 'Jump to aisle J' }).click()
+    await page.waitForFunction(() => {
+      const input = document.activeElement
+      const box = input.getBoundingClientRect()
+      return input.id === 'J-001' && box.height > 0 && box.bottom <= innerHeight && box.top >= 0
+    })
+    await page.keyboard.press('Tab')
+    assert.equal(await page.evaluate(() => document.activeElement.id), 'J-002')
+    await last.focus()
+    await last.fill('invalid')
+    assert.equal(await last.getAttribute('aria-invalid'), 'true')
+    await page.getByRole('button', { name: 'Jump to aisle A' }).click()
+    await page.getByRole('button', { name: 'Next issue', exact: true }).click()
+    await page.waitForFunction(() => {
+      const field = document.activeElement
+      const box = field.getBoundingClientRect()
+      return field.id === 'J-100' && box.height > 0 && box.top >= 0 && box.bottom <= innerHeight
+    })
+    await first.focus()
+    assert.equal(await first.inputValue(), '25')
+    assert.ok(await identity.evaluate((el) => el === document.querySelector('#A-001')))
+    assert.equal(await grid.locator('input').count(), 1000)
+    await grid.evaluate((el) => el.classList.remove('bingo-form-windowed'))
+    assert.equal(
+      await labels
+        .first()
+        .evaluate((el) => getComputedStyle(el).getPropertyValue('content-visibility') || 'visible'),
+      'visible',
+    )
+    assert.equal(await first.inputValue(), '25')
+    assert.deepEqual(errors, [])
+  } finally {
+    await page.close()
+  }
+}
+
+// Exercise the package stylesheet independently of the playground's grid overrides.
+async function checkInline(browser) {
+  const page = await browser.newPage({ viewport: { width: 320, height: 640 } })
+  page.setDefaultTimeout(6000)
+  try {
+    await page.setContent(
+      '<!doctype html><form class="bingo-form-windowed">' +
+        '<label><input aria-label="Quantity"><span>Valid</span></label>'.repeat(1000) +
+        '</form>',
+    )
+    await page.addStyleTag({ path: 'packages/core/form.css' })
+    const form = page.locator('form')
+    const first = form.locator('input').first()
+    const last = form.locator('input').last()
+    const label = form.locator('label').first()
+    assert.equal(await label.evaluate((el) => getComputedStyle(el).display), 'inline')
+    await form.evaluate((el) => {
+      el.style.setProperty('--bingo-field-size', '24rem')
+      el.style.lineHeight = '20px'
+    })
+    for (const windowed of [false, true]) {
+      await form.evaluate((el, skip) => {
+        el.className = skip ? 'bingo-form-inline bingo-form-windowed' : 'bingo-form-inline'
+      }, windowed)
+      await first.fill('42')
+      assert.ok(
+        await label.evaluate((el, skip) => {
+          const supported =
+            CSS.supports('content-visibility', 'auto') &&
+            CSS.supports('contain-intrinsic-block-size', 'auto 1.5rem')
+          const style = getComputedStyle(el)
+          const visibility = style.getPropertyValue('content-visibility') || 'visible'
+          const status = el.querySelector('span')
+          status.textContent = 'Invalid'.repeat(20)
+          return (
+            style.display === 'inline-block' &&
+            visibility === (skip && supported ? 'auto' : 'visible') &&
+            status.offsetHeight > 20 &&
+            status.scrollWidth <= status.clientWidth + 1 &&
+            el.offsetWidth === el.parentElement.clientWidth &&
+            document.documentElement.scrollWidth <= innerWidth
+          )
+        }, windowed),
+        'An inline label must fit the narrow form and wrap long messages',
+      )
+      await page.keyboard.press('Tab')
+      assert.ok(
+        await form
+          .locator('input')
+          .nth(1)
+          .evaluate((el) => el === document.activeElement),
+      )
+      await last.fill('99')
+      assert.ok(await last.evaluate((el) => el === document.activeElement))
+      assert.equal(await first.inputValue(), '42')
+      assert.equal(await form.locator('input').count(), 1000)
+    }
+  } finally {
+    await page.close()
+  }
+}
+
 await mkdir('test-results', { recursive: true })
 const server = await preview({
   root: 'examples/playground',
@@ -150,8 +279,11 @@ try {
     const browser = await launch(engine)
     try {
       await check(browser, url, engine === chromium)
+      await checkWindowed(browser, url)
+      await checkInline(browser)
       console.log(
-        engine.name() + ' 1,000 mounted bins, validation, navigation, mobile layout and reset OK',
+        engine.name() +
+          ' 1,000 mounted bins, validation, navigation, windowed focus, inline labels, mobile layout and reset OK',
       )
     } finally {
       await browser.close()

@@ -9,7 +9,9 @@ import { firefox, webkit } from 'playwright'
 import { createBundler, median } from './bench-browser.mjs'
 
 const output = resolve('test-results/browsers')
-const file = resolve(output, 'form-grid.json')
+const windowed = process.argv.includes('--windowed')
+const reportName = windowed ? 'form-grid-windowed' : 'form-grid'
+const file = resolve(output, reportName + '.json')
 const variants = ['native', 'bingo', 'native-grid', 'bingo-grid']
 const orders = variants.map((_, i) => [0, 1, 3, 2].map((j) => variants[(i + j) % variants.length]))
 const browsers = { firefox, webkit }
@@ -17,7 +19,9 @@ const viewport = { width: 1280, height: 800 }
 const hash = (s) => createHash('sha256').update(s).digest('hex')
 const stylesheet = readFileSync('packages/core/form.css', 'utf8')
 // Apply the class rules to the fixture's form without changing any adapter.
-const rules = stylesheet.replaceAll('.bingo-form-grid', '#app form')
+const rules = (
+  windowed ? stylesheet.replaceAll('.bingo-form-grid.bingo-form-windowed', '#app form') : stylesheet
+).replaceAll('.bingo-form-grid', '#app form')
 const drivers = { native: 'native.js', bingo: 'bingo.jsx' }
 async function trial(browser, script, grid) {
   const page = await browser.newPage({ viewport })
@@ -46,15 +50,21 @@ async function trial(browser, script, grid) {
       suite.mount('form')
       const form = document.querySelector('form')
       const display = getComputedStyle(form).display
+      const visibility = getComputedStyle(form.querySelector('label')).contentVisibility
+      const supported =
+        CSS.supports('content-visibility: auto') &&
+        CSS.supports('contain-intrinsic-block-size: auto 1.5rem')
       const fields = form.querySelectorAll('input')
       const visible = Array.from(fields).filter((el) => el.getClientRects().length).length
-      const columns = new Set(Array.from(fields, (el) => el.offsetLeft)).size
+      // Layout containment can give each input a different offset parent.
+      // Count columns in viewport coordinates across all labels.
+      const columns = new Set(Array.from(fields, (el) => el.getBoundingClientRect().left)).size
       const overflow = document.documentElement.scrollWidth > innerWidth
       suite.dispose()
       await suite.warm('form', 320, 24)
       const frames = await suite.frames('form', 12, 90, 24)
       if (document.querySelector('#app').childNodes.length) throw Error('Form cleanup failed')
-      return { display, visible, columns, overflow, ...frames }
+      return { display, visibility, supported, visible, columns, overflow, ...frames }
     })
     assert.deepEqual(errors, [])
     return data
@@ -74,6 +84,7 @@ async function measure() {
     viewport,
     orders,
     stylesheet: hash(stylesheet),
+    windowed,
     bundles: { native: hash(scripts.native), bingo: hash(scripts.bingo) },
     browsers: {},
   }
@@ -103,13 +114,14 @@ async function measure() {
 const fps = (times) => (times.length * 1000) / times.reduce((a, b) => a + b, 0)
 
 function report(data) {
+  assert.equal(data.windowed ?? false, windowed)
   assert.deepEqual(data.orders, orders)
   assert.deepEqual(data.viewport, viewport)
   assert.equal(data.stylesheet, hash(stylesheet))
   for (const id of Object.keys(drivers)) assert.match(data.bundles[id], /^[a-f0-9]{64}$/)
   assert.notEqual(data.bundles.bingo, data.bundles.native)
   const lines = [
-    '# Optional form layout comparison',
+    windowed ? '# Optional grid with offscreen rendering' : '# Optional form layout comparison',
     '',
     data.date + ' · ' + data.cpu + ' · 1,280 × 800',
     '',
@@ -129,6 +141,9 @@ function report(data) {
       let slow = 0
       for (const run of runs) {
         const trial = run[id]
+        if (trial.supported) {
+          assert.equal(trial.visibility, windowed && id.endsWith('-grid') ? 'auto' : 'visible')
+        }
         assert.equal(trial.visible, 1000)
         assert.equal(trial.overflow, false)
         assert.equal(trial.display, id.endsWith('-grid') ? 'grid' : 'block')
@@ -160,7 +175,9 @@ function report(data) {
   }
   lines.push(
     '',
-    'This is a layout experiment. The grid changes field placement, wrapping and the number of visible rows. Results describe foreground callbacks in desktop automation. Device presentation and native keyboard handling remain unmeasured. See the [raw samples and bundle hashes](form-grid.json).',
+    'This is a layout experiment. The grid changes field placement, wrapping and the number of visible rows. Results describe foreground callbacks in desktop automation. Device presentation and native keyboard handling remain unmeasured. See the [raw samples and bundle hashes](' +
+      reportName +
+      '.json).',
     '',
   )
   return lines.join('\n')
@@ -170,5 +187,5 @@ const data = verify ? JSON.parse(readFileSync(file, 'utf8')) : await measure()
 const markdown = report(data)
 mkdirSync(output, { recursive: true })
 if (!verify) writeFileSync(file, JSON.stringify(data) + '\n')
-writeFileSync(resolve(output, 'form-grid.md'), markdown)
+writeFileSync(resolve(output, reportName + '.md'), markdown)
 console.log('Verified 2,880 loaded intervals across 32 form layout trials')

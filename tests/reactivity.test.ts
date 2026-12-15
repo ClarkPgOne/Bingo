@@ -296,3 +296,25 @@ it('returns the in-flight computed result when the read disposes its owner', () 
   expect(result.value).toBe('second')
   expect(cleanup).toHaveBeenCalledOnce()
 })
+
+it('keeps a sibling effect live when a computed detaches during notification', () => {
+  const source = signal(0)
+  const seen: number[] = []
+  const stop = createRoot((dispose) => {
+    const first = computed(() => source.value * 2)
+    expect(first.value).toBe(0)
+    effect(() => {
+      seen.push(source.value)
+    })
+    for (let i = 1; i <= 4; i++) {
+      source.value = i
+      expect(first.value).toBe(i * 2)
+      flushSync()
+    }
+    return dispose
+  })
+  stop()
+  source.value++
+  flushSync()
+  expect(seen).toEqual([0, 1, 2, 3, 4])
+})

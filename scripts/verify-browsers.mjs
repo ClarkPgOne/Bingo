@@ -2,7 +2,8 @@ import { readFileSync, writeFileSync } from 'node:fs'
 import assert from 'node:assert/strict'
 
 const archived = process.argv.includes('--v1')
-const current = archived || process.argv.includes('--current')
+const runtime = !archived && process.argv.includes('--runtime')
+const current = archived || runtime || process.argv.includes('--current')
 const folder = archived
   ? 'benchmarks/results/v1.0.0/'
   : current
@@ -21,14 +22,18 @@ for (const count of [
   meta.idleCount,
 ])
   assert.ok(Number.isInteger(count) && count > 0, 'invalid sample count')
-const ids = current
-  ? ['native', 'bingo', 'react', 'vue', 'solid']
-  : ['native', 'before', 'bingo', 'react', 'vue', 'solid']
+const ids = runtime
+  ? ['native', 'bingo']
+  : current
+    ? ['native', 'bingo', 'react', 'vue', 'solid']
+    : ['native', 'before', 'bingo', 'react', 'vue', 'solid']
 if (current) {
   // Reject abbreviated smoke runs. They write into the same scratch directory.
   assert.ok(
     meta.rounds >= 9 && meta.coldRounds >= 11 && meta.frameCount >= 90 && meta.memoryRounds >= 3,
-    'Run npm run bench:current for full samples',
+    runtime
+      ? 'Run npm run bench:runtime for full samples'
+      : 'Run npm run bench:current for full samples',
   )
 }
 const sum = (xs) => xs.reduce((s, x) => s + x, 0)

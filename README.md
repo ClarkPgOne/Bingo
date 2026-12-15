@@ -110,7 +110,7 @@ Read the [component and API guide](docs/guide.md), [compiler diagnostics and com
 | `npm run build:lib` | Generate ESM packages, declarations and source maps. |
 | `npm run build` / `npm run preview` | Build or preview the production playground. |
 | `npm run typecheck` / `npm test` | Check TypeScript or run Vitest. |
-| `npm run size` | Check the core bundle for external dependencies and enforce its 5 KiB gzip budget. |
+| `npm run size` | Check the core bundle for external dependencies and enforce its 4.5 KiB gzip budget. |
 | `npm run test:hot` | Check imported components, state, focus, selection and cleanup across live edits and verify the production bundle. |
 | `npm run test:debug` | Check the counter and deep cart traces in the browser. |
 | `npm run build:devtools` | Build the unpacked Chromium extension into `tools/devtools/dist`. |
@@ -126,6 +126,8 @@ Read the [component and API guide](docs/guide.md), [compiler diagnostics and com
 | `npm run bench:setup` | Time local component calls and single-signal effect creation in three browsers without DOM allocation. |
 | `npm run verify:setup` | Recompute setup medians for both builds from the alternating trials. |
 | `npm run bench:subscriptions` | Measure retained JS heap for 10,000 live proxy subscriptions under Node with forced collection. |
+| `npm run bench:readers` | Measure the retained heap of 10,000 signals with one, two or three effects per signal before and after updates. Writes to `test-results/signal-readers.json`. |
+| `npm run bench:cache` | Compare retained heap after the first subscription and two more reads of every deep record. Add `-- --fresh` to use a new process for each sample. Both modes write separate files under `test-results/`. |
 | `npm run verify:subscriptions` | Check retained heap medians for each subscription pattern. |
 | `npm run bench:tree` | Repeat cold mounts in 270 new documents, balancing all six orders of the two builds and native JS. |
 | `npm run verify:tree` | Verify the rotation, measurements, medians and ratios. |
@@ -135,6 +137,8 @@ Read the [component and API guide](docs/guide.md), [compiler diagnostics and com
 | `npm run verify:inputs` | Recompute paired input and initialization medians from the recorded samples. |
 | `npm run bench:templates` | Compare first and warm mounts of 1,000 inventory cards with three local components and two live fields each. |
 | `npm run bench:deep-updates` | Rotate three Bingo builds through a longer 50-record update test. |
+| `npm run bench:runtime` | Compare Bingo and native JS using the full tree, list and browser workloads. Replaces local samples in `test-results/bench` and `test-results/browsers`. The browser report and the five-way comparison share the same output path. |
+| `npm run report:runtime` | Check the local tree and list samples, then regenerate the two-way browser report from validated trials. |
 | `npm run bench:current` | Compare Bingo with native JS, React, Vue and Solid in all three browsers. Verify the fresh samples and save a local report in `test-results/browsers/report.md`. The archived results stay intact. |
 | `npm run report:current` | Recalculate and validate the local five-way report from its raw samples. A quick run or incomplete set is rejected. |
 | `npm run bench:browsers` | Run all three engines. Append `-- --quick` for a smoke test or `-- --resume` to continue a matching run. |
