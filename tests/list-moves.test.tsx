@@ -406,3 +406,254 @@ it('performs one live DOM read per edit in homogeneous text runs', async () => {
     dispose()
   }
 })
+
+it('keeps pending leaf edits on dense keys through sparse promotion and disposal', async () => {
+  const make = (id: number) => ({ id, name: signal('a') })
+  const original = Array.from({ length: 256 }, (_, i) => make(i + 17))
+  const rows = signal(original)
+  const host = document.createElement('main')
+  const dispose = mount(
+    () => (
+      <ul>
+        <For each={rows.value} by={(row) => row.id}>
+          {(row) => <li>{row().name.value}</li>}
+        </For>
+      </ul>
+    ),
+    host,
+  )
+  try {
+    const elements = [...host.querySelectorAll('li')]
+    const texts = elements.map((el) => el.firstChild)
+    rows.value = [make(400), ...original.slice(1).reverse()]
+    for (const row of original) {
+      row.name.value = 'b'
+      row.name.value = 'c'
+    }
+    await nextTick()
+    expect(elements[0].parentNode).toBeNull()
+    expect(elements[0].textContent).toBe('a')
+    expect(host.textContent).toBe('a' + 'c'.repeat(original.length - 1))
+    const reordered = [...host.querySelectorAll('li')]
+    for (let i = 1; i < original.length; i++) {
+      const old = original.length - i
+      expect(reordered[i]).toBe(elements[old])
+      expect(reordered[i].firstChild).toBe(texts[old])
+      original[i].name.value = 'pending'
+    }
+    dispose()
+    await nextTick()
+    expect(host.childNodes).toHaveLength(0)
+    expect(elements.slice(1).every((el) => el.textContent === 'c')).toBe(true)
+  } finally {
+    dispose()
+  }
+})
+
+it('keeps projected text regions live when a shared source loses sibling readers', async () => {
+  const shared = signal<string | readonly string[]>('a')
+  const rows = signal([1, 2, 3].map((id) => ({ id, shared })))
+  const host = document.createElement('main')
+  const dispose = mount(
+    () => (
+      <ol>
+        <For each={rows.value} by={(row) => row.id}>
+          {(row) => <li>{row().shared.value}</li>}
+        </For>
+      </ol>
+    ),
+    host,
+  )
+  const [first, middle, last] = [...host.querySelectorAll('li')]
+  try {
+    shared.value = ['b', 'c']
+    await nextTick()
+    expect(host.textContent).toBe('bcbcbc')
+    const suffix = document.createTextNode('!')
+    middle.appendChild(suffix)
+    rows.value = [rows.value[1]]
+    shared.value = 'de'
+    await nextTick()
+    expect([...host.querySelectorAll('li')]).toEqual([middle])
+    expect([first.textContent, middle.textContent, last.textContent]).toEqual(['bc', 'de!', 'bc'])
+    shared.value = 'fg'
+    await nextTick()
+    expect(middle.textContent).toBe('fg!')
+    expect(middle.lastChild).toBe(suffix)
+  } finally {
+    dispose()
+  }
+  shared.value = 'hi'
+  await nextTick()
+  expect(middle.textContent).toBe('fg!')
+})
+
+it('retains empty projected text and inserts fresh ranges inside a refilled list', async () => {
+  type Value = string | number | bigint | null | readonly string[]
+  const make = (id: number, value: Value) => ({ id, label: signal<Value>(value) })
+  const first = make(5, '')
+  const second = make(6, ['A', 'B'])
+  const rows = signal([first, second, make(7, null)])
+  const host = document.createElement('main')
+  const dispose = mount(
+    () => (
+      <section>
+        <i>before</i>
+        <For each={rows.value} by={(row) => row.id}>
+          {(row) => <b class="label">{row().label.value}</b>}
+        </For>
+        <i>after</i>
+      </section>
+    ),
+    host,
+  )
+  try {
+    const [empty, range] = host.querySelectorAll('b.label')
+    const text = empty.firstChild
+    expect(text?.nodeType).toBe(Node.TEXT_NODE)
+    expect(host.textContent).toBe('beforeABafter')
+    first.label.value = 0
+    second.label.value = 17n
+    rows.value = [second, first]
+    await nextTick()
+    expect(host.textContent).toBe('before170after')
+    expect(host.querySelector('b.label')).toBe(range)
+    expect(empty.firstChild).toBe(text)
+    rows.value = []
+    await nextTick()
+    rows.value = [make(20, 3n), make(21, ['C', 'D'])]
+    await nextTick()
+    expect(host.textContent).toBe('before3CDafter')
+  } finally {
+    dispose()
+  }
+})
+
+it('distinguishes a same-length replacement with two displaced rows from a pure swap', async () => {
+  const host = document.createElement('main')
+  const ids = signal([0, 1, 2, 3])
+  const dispose = mount(
+    () => (
+      <ol>
+        <For each={ids.value} by={(id) => id}>
+          {(id, index) => <li>{id() + ':' + index()}</li>}
+        </For>
+      </ol>
+    ),
+    host,
+  )
+  const list = host.querySelector('ol')!
+  const [, one, two, three] = list.children
+  const insert = vi.spyOn(list, 'insertBefore')
+  try {
+    // The retained rows are in order. Only the new row needs to be inserted.
+    ids.value = [1, 2, 4, 3]
+    await nextTick()
+    expect(insert).toHaveBeenCalledTimes(1)
+    const four = list.children[2]
+    expect([...list.children]).toEqual([one, two, four, three])
+    insert.mockClear()
+
+    ids.value = [3, 2, 4, 1]
+    await nextTick()
+    expect(insert).toHaveBeenCalledTimes(2)
+    const expected = [three, two, four, one]
+    expected.forEach((node, i) => {
+      expect(list.children[i]).toBe(node)
+      expect(node.textContent).toBe(ids.value[i] + ':' + i)
+    })
+  } finally {
+    insert.mockRestore()
+    dispose()
+  }
+})
+
+it('promotes negative dense keys once without aliasing fractions or numeric strings', async () => {
+  const ids = signal<PropertyKey[]>([-2, -1, 0, 1])
+  const by = vi.fn((id: PropertyKey) => id)
+  const host = document.createElement('main')
+  const dispose = mount(
+    () => (
+      <ol>
+        <For each={ids.value} by={by}>
+          {(id, index) => <li>{index() + ':' + String(id())}</li>}
+        </For>
+      </ol>
+    ),
+    host,
+  )
+  const list = host.querySelector('ol')!
+  const [first, second, third, fourth] = list.children
+  try {
+    by.mockClear()
+    ids.value = [1, -1, -0, -2]
+    await nextTick()
+    expect(by.mock.calls).toEqual(ids.value.map((id) => [id]))
+    expect(list.children[2]).toBe(third)
+    expect(list.lastElementChild).toBe(first)
+
+    by.mockClear()
+    ids.value = [1, -0.5, '0', 1]
+    await expect(nextTick()).rejects.toThrow(/duplicate/)
+    expect(by.mock.calls).toEqual(ids.value.map((id) => [id]))
+    const old = [fourth, second, third, first]
+    old.forEach((node, i) => expect(list.children[i]).toBe(node))
+
+    by.mockClear()
+    ids.value = [1, -0.5, '0', -1]
+    await nextTick()
+    expect(by.mock.calls).toEqual(ids.value.map((id) => [id]))
+    expect(list.children[0]).toBe(fourth)
+    expect(list.children[2]).not.toBe(third)
+    expect(list.children[3]).toBe(second)
+    expect([...list.children].map((row) => row.textContent)).toEqual([
+      '0:1',
+      '1:-0.5',
+      '2:0',
+      '3:-1',
+    ])
+  } finally {
+    dispose()
+  }
+})
+
+it('moves fragment rows inside live boundaries and updates stationary items during swaps', async () => {
+  const rows = signal(['a', 'b', 'c', 'd'].map((id) => ({ id, label: id })))
+  const host = document.createElement('main')
+  const dispose = mount(
+    () => (
+      <section>
+        <i>before</i>
+        <For each={rows.value} by={(item) => item.id}>
+          {(item, index) => (
+            <>
+              <b>{item().label}</b>
+              <em>{index()}</em>
+            </>
+          )}
+        </For>
+        <i>after</i>
+      </section>
+    ),
+    host,
+  )
+  try {
+    const labels = [...host.querySelectorAll('b')]
+    const positions = [...host.querySelectorAll('em')]
+    for (const order of ['dbca', 'dcba', 'acbd', 'abcd']) {
+      rows.value = [...order].map((id) => ({ id, label: id + order }))
+      await nextTick()
+      const nodes = [...host.querySelectorAll('b,em')]
+      let text = 'before'
+      rows.value.forEach(({ id, label }, index) => {
+        const previous = 'abcd'.indexOf(id)
+        expect(nodes[index * 2]).toBe(labels[previous])
+        expect(nodes[index * 2 + 1]).toBe(positions[previous])
+        text += label + index
+      })
+      expect(host.textContent).toBe(text + 'after')
+    }
+  } finally {
+    dispose()
+  }
+})

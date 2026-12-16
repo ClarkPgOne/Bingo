@@ -426,3 +426,132 @@ it('keeps a direct string subscription through edits and releases it on transiti
   expect(last.textContent).toBe('after')
   expect(host.childNodes).toHaveLength(0)
 })
+
+it('continues a shared text batch after one DOM write fails and retries on the next change', async () => {
+  const source = signal('aa')
+  render(() => (
+    <section>
+      <span>{source.value}</span>
+      <strong>{source.value}</strong>
+      <em>{source.value}</em>
+    </section>
+  ))
+  const text = ['span', 'strong', 'em'].map((tag) => find(tag).firstChild as Text)
+  const write = vi.spyOn(text[0], 'data', 'set').mockImplementationOnce(() => {
+    throw new Error('intercepted write')
+  })
+  try {
+    source.value = 'ab'
+    await expect(nextTick()).rejects.toThrow('intercepted write')
+    expect(text.map((node) => node.data)).toEqual(['aa', 'ab', 'ab'])
+    // The live DOM can differ from the last successful write in the batch.
+    text[1].data = 'ac'
+    const alreadyCurrent = vi.spyOn(text[1], 'data', 'set')
+    try {
+      source.value = 'ac'
+      await nextTick()
+      expect(text.map((node) => node.data)).toEqual(['ac', 'ac', 'ac'])
+      expect(alreadyCurrent).not.toHaveBeenCalled()
+      expect(write).toHaveBeenCalledTimes(2)
+    } finally {
+      alreadyCurrent.mockRestore()
+    }
+    source.value = 'ad'
+    dispose!()
+    await nextTick()
+    expect(text.map((node) => node.data)).toEqual(['ac', 'ac', 'ac'])
+  } finally {
+    write.mockRestore()
+  }
+})
+
+it('unlinks a projected row before a getter changes the same signal it is about to read', async () => {
+  const source = signal('aa')
+  const read = vi.fn(() => source)
+  const row = {
+    get title() {
+      return read()
+    },
+  }
+  render(() => (
+    <ol>
+      <For each={[row]} by={() => 1}>
+        {(item) => <li>{item().title.value}</li>}
+      </For>
+    </ol>
+  ))
+  const text = find('li').firstChild!
+  read.mockClear()
+  read.mockImplementationOnce(() => {
+    source.value = 'ac'
+    return source
+  })
+  source.value = 'ab'
+  await nextTick()
+  expect(text.textContent).toBe('ac')
+  expect(read).toHaveBeenCalledOnce()
+  source.value = 'ad'
+  await nextTick()
+  expect(read).toHaveBeenCalledTimes(2)
+  expect(find('li').firstChild).toBe(text)
+  expect(text.textContent).toBe('ad')
+})
+
+it('reads intercepted scalar expressions through the signal receiver', async () => {
+  const source = signal('original')
+  const proxy = new Proxy(signal('hidden'), {
+    get(target, key, receiver) {
+      return key === 'value' ? source.value : Reflect.get(target, key, receiver)
+    },
+  })
+  const named = signal('hidden')
+  Object.defineProperty(named, 'value', {
+    get() {
+      expect(this).toBe(named)
+      return source.value
+    },
+  })
+  render(() => (
+    <section>
+      <span>{proxy.value}</span>
+      <em>{named.value}</em>
+    </section>
+  ))
+  expect(host.textContent).toBe('originaloriginal')
+  source.value = 'visible'
+  await nextTick()
+  expect(host.textContent).toBe('visiblevisible')
+})
+
+it('tracks a forwarding signal proxy alongside the direct reader and releases both', async () => {
+  const source = signal('aa')
+  let reads = 0
+  const proxy = new Proxy(source, {
+    get(target, key, receiver) {
+      if (key === 'value') reads++
+      return Reflect.get(target, key, receiver)
+    },
+  })
+  render(() => (
+    <section>
+      <span>{proxy.value}</span>
+      <em>{source.value}</em>
+    </section>
+  ))
+  expect(reads).toBe(1)
+  expect(host.textContent).toBe('aaaa')
+  source.value = 'ab'
+  await nextTick()
+  expect(reads).toBe(2)
+  expect(host.textContent).toBe('abab')
+  proxy.value = 'ac'
+  await nextTick()
+  expect(reads).toBe(3)
+  expect(host.textContent).toBe('acac')
+  const text = find('span').firstChild!
+  source.value = 'ad'
+  dispose!()
+  await nextTick()
+  expect(reads).toBe(3)
+  expect(text.textContent).toBe('ac')
+})

@@ -25,18 +25,16 @@ export function lazy<P extends object = object>(
         if (typeof view !== 'function') throw new Error('Bingo: missing default component')
         loaded = view
       })
-      .catch((error) => {
+      .finally(() => {
         pending = undefined
-        throw error
       })
     pending.then(
       () => {
-        if (content.value) content.value = () => component(loaded!, props)
+        content.value &&= () => component(loaded!, props)
       },
       (reason) => {
-        if (content.value)
-          content.value = () =>
-            options.error ? options.error(reason) : 'Bingo: component load failed'
+        content.value &&= () =>
+          options.error ? options.error(reason) : 'Bingo: component load failed'
       },
     )
     return () => content.value?.()

@@ -318,3 +318,31 @@ it('keeps a sibling effect live when a computed detaches during notification', (
   flushSync()
   expect(seen).toEqual([0, 1, 2, 3, 4])
 })
+
+it('resets a scope after removing its sole pending task and preserves later cleanup order', async () => {
+  const log: string[] = []
+  const revision = signal(0)
+  const stop = createRoot((dispose) => {
+    const remove = effect(() => {
+      void revision.value
+      onCleanup(() => log.push('detached'))
+    })
+    revision.value++
+    remove()
+    const shared = () => log.push('shared')
+    onCleanup(shared)
+    const nested = createRoot((release) => {
+      onCleanup(() => log.push('nested'))
+      return release
+    })
+    onCleanup(() => log.push('last'))
+    nested()
+    onCleanup(shared)
+    return dispose
+  })
+  await nextTick()
+  expect(log).toEqual(['detached', 'nested'])
+  stop()
+  stop()
+  expect(log).toEqual(['detached', 'nested', 'shared', 'last', 'shared'])
+})

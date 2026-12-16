@@ -242,3 +242,25 @@ it('keeps a pair inline across reruns and reuses its subscriber set after a thir
   expect(dep.empty).toBe(true)
   expect(index()).toBeUndefined()
 })
+
+it('deduplicates, cancels and requeues both ends of a wide job queue', async () => {
+  const order: number[] = []
+  const jobs = Array.from({ length: 1024 }, (_, i) => ({ run: () => order.push(i) }))
+  for (const job of jobs) {
+    queueJob(job)
+    queueJob(job)
+  }
+  cancelJob(jobs[0])
+  cancelJob(jobs[1023])
+  queueJob(jobs[1023])
+  queueJob(jobs[0])
+  cancelJob(jobs[1023])
+  flushSync()
+  expect(order).toEqual([...Array.from({ length: 1022 }, (_, i) => i + 1), 0])
+  order.length = 0
+  queueJob(jobs[1023])
+  queueJob(jobs[0])
+  cancelJob(jobs[0])
+  await nextTick()
+  expect(order).toEqual([1023])
+})

@@ -167,3 +167,42 @@ it('retries a failed lazy import without treating a callable component as a prom
   expect(then).not.toHaveBeenCalled()
   stop()
 })
+
+it('shares a lazy retry after rejection and keeps a loaded view across remounts', async () => {
+  const reason = new Error('offline')
+  const error = vi.fn((cause: unknown) => (cause === reason ? 'offline' : 'unexpected'))
+  const load = vi.fn(async () => {
+    if (load.mock.calls.length === 1) throw reason
+    return { default: () => <b>ready</b> }
+  })
+  const Async = lazy(load, { fallback: () => 'waiting', error })
+  const a = document.createElement('main')
+  const b = document.createElement('main')
+  const render = () => <Async />
+  const disposeA = mount(render, a)
+  const disposeB = mount(render, b)
+  disposeA()
+  try {
+    await vi.waitFor(() => expect(b.textContent).toBe('offline'))
+    expect(error).toHaveBeenCalledTimes(1)
+    expect(a.childNodes).toHaveLength(0)
+  } finally {
+    disposeB()
+  }
+  const retryA = mount(render, a)
+  const retryB = mount(render, b)
+  try {
+    expect(a.textContent).toBe('waiting')
+    await vi.waitFor(() => expect([a.textContent, b.textContent]).toEqual(['ready', 'ready']))
+  } finally {
+    retryB()
+    retryA()
+  }
+  const cached = mount(render, a)
+  try {
+    expect(a.textContent).toBe('ready')
+    expect(load).toHaveBeenCalledTimes(2)
+  } finally {
+    cached()
+  }
+})

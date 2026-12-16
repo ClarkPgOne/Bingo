@@ -42,14 +42,21 @@ export function disposeTask(task: Task, errors: unknown[]) {
 export class Scope {
   declare protected tasks?: Task[] | Set<Task>
   add(fn: Task) {
-    const tasks = (this.tasks ??= [])
+    const tasks = this.tasks
+    if (!tasks) {
+      // Start small scopes with a short buffer instead of copying each
+      // completed branch. Only populated entries participate in teardown.
+      const entries = (this.tasks = new Array<Task>(4))
+      entries[0] = fn
+      entries.length = 1
+      return
+    }
     // Preserve duplicate cleanup calls when switching to indexed removal.
     if (Array.isArray(tasks)) tasks.push(fn)
     else tasks.add(tasks.has(fn) ? invoke.bind(null, fn) : fn)
   }
   delete(fn: Task) {
     let tasks = this.tasks
-    if (!tasks) return
     if (Array.isArray(tasks)) {
       // A just-created observer can detach in constant time. Only an out-of-order
       // removal needs a membership index for the remaining siblings.
@@ -62,7 +69,7 @@ export class Scope {
       this.tasks = tasks = new Set()
       for (const task of list) this.add(task)
     }
-    tasks.delete(fn)
+    tasks?.delete(fn)
   }
   clear() {
     const tasks = this.tasks
@@ -138,8 +145,14 @@ export class Dependency {
   track(observer = active) {
     if (!observer) return
     const current = this.first
-    if (!current) this.first = observer
-    else if (observer === current || observer === this.second) return
+    if (!current) {
+      // A new leaf and its first source need only the two inline links.
+      this.first = observer
+      if (!observer.firstDep) {
+        observer.firstDep = this
+        return
+      }
+    } else if (observer === current || observer === this.second) return
     else if (current instanceof Set) {
       if (current.has(observer)) return
       current.add(observer)
@@ -155,12 +168,15 @@ export class Dependency {
     const current = this.first
     if (current === sub || (current instanceof Set && current.delete(sub) && !current.size)) {
       this.first = this.second
-      if (this.second) this.second = undefined
+      if (this.first) this.second = undefined
     } else if (this.second === sub) this.second = undefined
   }
   notify(except?: Reaction) {
     const current = this.first
-    if (current instanceof Set) {
+    // A single reader needs no snapshot of a sibling before invalidation.
+    if (current instanceof Reaction && !this.second) {
+      if (current !== except) current.invalidate()
+    } else if (current instanceof Set) {
       for (const sub of current) if (sub !== except) sub.invalidate()
     } else {
       // Invalidating a computed can detach it and promote the second reader.
@@ -172,6 +188,12 @@ export class Dependency {
 }
 
 export class Cell<T> extends Dependency implements Signal<T> {
+  // A proxy can intercept .value without changing the target descriptor.
+  // Check the private brand without invoking proxy traps or retaining a registry.
+  static plain(value: object): value is Cell<unknown> {
+    return #brand in value && !Object.hasOwn(value, 'value')
+  }
+  #brand() {}
   peek() {
     return this.current
   }
@@ -184,7 +206,7 @@ export class Cell<T> extends Dependency implements Signal<T> {
     this.first = undefined
   }
   get value() {
-    this.track()
+    if (active) this.track(active)
     return this.current
   }
   set value(next: T) {
@@ -228,8 +250,7 @@ export abstract class Reaction<Result = unknown> extends Scope {
     this.firstDep?.remove(this)
     this.firstDep = undefined
     // Avoid materializing an unused second slot on single-source rows.
-    if (!this.secondDep) return
-    this.unlinkMore()
+    if (this.secondDep) this.unlinkMore()
   }
   private unlinkMore() {
     this.secondDep!.remove(this)
@@ -290,7 +311,7 @@ export abstract class Reaction<Result = unknown> extends Scope {
 
 class Effect extends Reaction {
   // Effects commonly rerun. Reserve the slot so the first write keeps the same shape.
-  override slot?: number = undefined
+  override slot = 0
   constructor(private fn: (() => void) | undefined) {
     super()
   }

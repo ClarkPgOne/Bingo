@@ -46,13 +46,38 @@ function oneProperty(pattern: t.ObjectPattern) {
 type Site = [t.JSXElement, t.Expression]
 type View = t.FunctionDeclaration | t.ArrowFunctionExpression
 
-// Match only a projected snapshot, a leaf guard and an exact self-map. Leave both
-// reads of the branch property in place: its getter may be reactive or have effects.
+// Raw JavaScript recursion must keep the original callback. In particular,
+// map(View) receives the same function on every call and setup still runs
+// in its caller's tracking context. JSX recursion keeps component isolation.
+type SelfSites = Site[] | Set<t.Node>
+
+function selfMap(fn: t.Node, sites: SelfSites, patterns: boolean) {
+  if (sites instanceof Set && sites.has(fn)) return true
+  if (
+    !t.isArrowFunctionExpression(fn) &&
+    !(patterns && t.isFunctionExpression(fn) && !fn.generator && !fn.id)
+  )
+    return false
+  const child = fn.params[0]
+  if (fn.async || fn.params.length !== 1 || !t.isIdentifier(child)) return false
+  const body = t.isBlockStatement(fn.body) && patterns ? returned(fn.body)?.argument : fn.body
+  if (sites instanceof Set)
+    return (
+      t.isCallExpression(body) &&
+      sites.has(body.callee) &&
+      body.arguments.length === 1 &&
+      t.isIdentifier(body.arguments[0], { name: child.name })
+    )
+  const site = sites.find(([element]) => element === body)
+  return t.isIdentifier(site?.[1], { name: child.name })
+}
+
+// Preserve the exact number and tracking context of branch reads. A list
+// captured in setup must never be read a second time in the map observer.
 function recursiveRenderer(
   host: NodePath,
   view: View,
-  name: string,
-  sites: Site[],
+  sites: SelfSites,
   direct: WeakSet<t.JSXElement | t.JSXFragment>,
   patterns: boolean,
   projectedKey?: string,
@@ -62,15 +87,25 @@ function recursiveRenderer(
   const destructured = t.isObjectPattern(param)
   const decl = body[0]
   const target =
-    projectedKey !== undefined || destructured
+    projectedKey !== undefined || destructured || sites instanceof Set
       ? param
       : t.isVariableDeclaration(decl) && decl.declarations.length === 1 && decl.declarations[0].id
   if (!target) return
   const local = t.isObjectPattern(target) ? oneProperty(target)?.value : target
   if (!local || !t.isIdentifier(local)) return
   const nameOfInput = local.name
-  const snapshot = !destructured && projectedKey === undefined
-  const statements = snapshot ? body.slice(1) : body
+  const snapshot = !destructured && projectedKey === undefined && Array.isArray(sites)
+  let offset = snapshot ? 1 : 0
+  const selection = body[offset]
+  let list: string | undefined
+  if (patterns && Array.isArray(sites) && t.isVariableDeclaration(selection, { kind: 'const' })) {
+    const [field] = selection.declarations
+    if (selection.declarations.length !== 1 || !t.isIdentifier(field.id) || !rootRead(field.init))
+      return
+    list = field.id.name
+    offset++
+  }
+  const statements = body.slice(offset)
   // Accept both leaf-first and branch-first tests. Keep the original condition
   // and its evaluation order, including accessors on the branch key.
   const first = statements[0]
@@ -112,8 +147,7 @@ function recursiveRenderer(
   const leafHost = branchFirst ? no : yes
   const leaf = childExpression(leafHost, patterns)
   const map = childExpression(branch, patterns)
-  function memberOf(expr: t.Node | undefined): expr is t.MemberExpression {
-    if (!t.isMemberExpression(expr) || expr.computed || !t.isIdentifier(expr.property)) return false
+  function memberOf(expr: t.MemberExpression) {
     let receiver = expr.object
     if (projectedKey !== undefined) {
       if (
@@ -126,85 +160,97 @@ function recursiveRenderer(
     }
     return t.isIdentifier(receiver, { name: nameOfInput })
   }
-  if (!memberOf(leaf)) return
-  // A direct props.node.length is itself a valid member, so peel the outer
-  // length check only when the inner object is another verified model read.
+  // Only the projected prop is inert. Keep every subsequent property read
+  // in its original expression so nested getters and signals stay live.
+  function rootRead(path: t.Node | null | undefined) {
+    while (t.isMemberExpression(path) && !path.computed && t.isIdentifier(path.property)) {
+      if (memberOf(path)) return path
+      if (!patterns) break
+      path = path.object
+    }
+  }
+  if (!t.isMemberExpression(leaf)) return
+  const leafRoot = rootRead(leaf)
+  if (!leafRoot) return
+  // Optional length tests keep their short-circuiting behavior.
   const tested =
     patterns &&
-    (t.isMemberExpression(test) || t.isOptionalMemberExpression(test)) &&
+    t.isOptionalMemberExpression(test) &&
     !test.computed &&
-    t.isIdentifier(test.property, { name: 'length' }) &&
-    memberOf(test.object)
+    t.isIdentifier(test.property, { name: 'length' })
       ? test.object
       : test
-  if (!memberOf(tested)) return
   if (
     !t.isCallExpression(map) ||
     map.arguments.length !== 1 ||
     !t.isMemberExpression(map.callee) ||
     map.callee.computed ||
-    !t.isIdentifier(map.callee.property, { name: 'map' }) ||
-    !memberOf(map.callee.object)
+    !t.isIdentifier(map.callee.property, { name: 'map' })
   )
     return
-  const fn = map.arguments[0]
-  if (
-    !t.isArrowFunctionExpression(fn) &&
-    !(patterns && t.isFunctionExpression(fn) && !fn.generator && !fn.id)
-  )
-    return
-  const childView = t.isBlockStatement(fn.body) && patterns ? returned(fn.body)?.argument : fn.body
-  if (
-    fn.async ||
-    fn.params.length !== 1 ||
-    !t.isJSXElement(childView) ||
-    !t.isJSXIdentifier(childView.openingElement.name, { name })
-  )
-    return
-  const child = fn.params[0]
-
-  const site = sites.find(([element]) => element === childView)
-  if (!t.isIdentifier(child) || !t.isIdentifier(site?.[1], { name: child.name })) return
-
-  // Rewrite only after validating every read and the recursive call. All three
-  // member accesses originally read the same inert, projected prop.
-  if (projectedKey !== undefined) {
-    for (const member of [tested, leaf, map.callee.object])
-      member.object = t.identifier(nameOfInput)
+  if (!selfMap(map.arguments[0], sites, patterns)) return
+  if (list) {
+    const base =
+      t.isMemberExpression(tested) &&
+      !tested.computed &&
+      t.isIdentifier(tested.property, { name: 'length' })
+        ? tested.object
+        : tested
+    if (
+      projectedKey !== undefined ||
+      !t.isIdentifier(base, { name: list }) ||
+      !t.isIdentifier(map.callee.object, { name: list })
+    )
+      return
+  } else {
+    const guardRoot = rootRead(tested)
+    const listRoot = rootRead(map.callee.object)
+    if (!guardRoot || !listRoot) return
+    // Rewrite only after validating all reads of the same inert, projected prop.
+    if (projectedKey !== undefined) {
+      for (const member of [guardRoot, leafRoot, listRoot])
+        member.object = t.identifier(nameOfInput)
+    }
   }
   // Both hosts have one verified child. Any literal attributes can stay
   // on a cloned shell while the runtime receives the model directly.
   if (patterns) {
-    direct.add(yes.argument)
-    direct.add(no.argument)
+    // A plain function can receive a proxy around a signal. Keep the leaf
+    // access inside a reader so the proxy can intercept the value property.
+    direct.add(branchFirst ? yes.argument : no.argument)
+    if (Array.isArray(sites)) direct.add(branchFirst ? no.argument : yes.argument)
   }
   const guard = t.ifStatement(condition, yes)
   const normalized = [guard, no]
-  if (t.isBlockStatement(view.body))
-    view.body.body.splice(snapshot ? 1 : 0, statements.length, ...normalized)
+  if (t.isBlockStatement(view.body)) view.body.body.splice(offset, statements.length, ...normalized)
   else {
     view.body = t.blockStatement(normalized)
     if (t.isArrowFunctionExpression(view)) view.expression = false
   }
   return () => {
     if (!t.isCallExpression(branch.argument)) return
-    view.params = [t.identifier(local.name)]
+    if (Array.isArray(sites)) view.params = [t.identifier(local.name)]
     if (snapshot) body.shift()
 
     // A shared reader gets the model at runtime. The map call still receives
-    // its original receiver and a fresh callback on each tracked execution.
-    const define = (hint: string, expression: t.Expression) => {
+    // its original receiver and the callback expression from the source.
+    const define = (hint: string, expression: t.Expression, input: string) => {
       const id = host.scope.generateUidIdentifier(hint)
       host.insertAfter(
         t.functionDeclaration(
           t.cloneNode(id),
-          [t.identifier(local.name)],
+          [t.identifier(input)],
           t.blockStatement([t.returnStatement(expression)]),
         ),
       )
       return id
     }
-    const share = (call: t.CallExpression, expression: t.Expression, hint: string) => {
+    const share = (
+      call: t.CallExpression,
+      expression: t.Expression,
+      hint: string,
+      input: string,
+    ) => {
       const args = call.arguments
       const reader = args[2]
       if (
@@ -216,17 +262,19 @@ function recursiveRenderer(
         reader.body !== expression
       )
         return false
-      args[1] = t.identifier(local.name)
+      args[1] = t.identifier(input)
       args[2] = t.nullLiteral()
-      args.push(define(hint, expression))
+      args.push(define(hint, expression, input))
       return true
     }
     // Ordinary leaf fields such as item.title use one shared getter. A direct
     // .value leaf already has its source in the second slot and needs no reader.
-    if (t.isCallExpression(leafHost.argument)) share(leafHost.argument, leaf, 'readLeaf')
-    if (!share(branch.argument, map, 'renderBranch')) {
-      const render = define('renderBranch', branch.argument)
-      branch.argument = t.callExpression(render, [t.identifier(local.name)])
+    if (t.isCallExpression(leafHost.argument))
+      share(leafHost.argument, leaf, 'readLeaf', nameOfInput)
+    const input = list ?? nameOfInput
+    if (!share(branch.argument, map, 'renderBranch', input)) {
+      const render = define('renderBranch', branch.argument, input)
+      branch.argument = t.callExpression(render, [t.identifier(input)])
     }
   }
 }
@@ -287,6 +335,16 @@ export function projectProps(program: NodePath<t.Program>, patterns: boolean) {
       // the guard, leaf and list are the only reads of this single prop.
       const argument = scope.getBinding(param.name)
       if (!argument?.constant || argument.referencePaths.length !== 3) return
+      // Recognize only calls that resolve to the current declaration. A
+      // parameter or nested function may shadow its name inside the map.
+      if (view.referencePaths.some((ref) => ref.isIdentifier())) {
+        const refs = new Set(view.referencePaths.map((ref) => ref.node))
+        const render = recursiveRenderer(host, fn, refs, direct, patterns)
+        if (render) {
+          renderers.push(render)
+          return
+        }
+      }
       const field = argument.referencePaths[0].parentPath
       if (
         !field?.isMemberExpression() ||
@@ -347,7 +405,7 @@ export function projectProps(program: NodePath<t.Program>, patterns: boolean) {
     }
     if (usesArguments(body)) return
 
-    const render = recursiveRenderer(host, fn, id.name, sites, direct, patterns, projectedKey)
+    const render = recursiveRenderer(host, fn, sites, direct, patterns, projectedKey)
     // Only the recursive renderer can remove a local destructuring statement.
     if (
       !render &&

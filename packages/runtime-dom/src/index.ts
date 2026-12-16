@@ -25,9 +25,8 @@ export function mount(view: () => Child, target: string | Element) {
   mounts.get(host)?.()
   return createRoot((dispose) => {
     const result = view()
-    const content = result instanceof Node ? result : fragment([result])
     // The hydration entry returns the existing host after claiming its children.
-    if (content !== host) host.replaceChildren(content)
+    if (result !== host) host.replaceChildren(result instanceof Node ? result : fragment([result]))
     mounts.set(host, dispose)
     onCleanup(() => {
       if (mounts.get(host) === dispose) {
@@ -49,7 +48,7 @@ function attribute(node: Element, key: string, value: unknown) {
     const style = (node as HTMLElement).style
     style.cssText = ''
     for (const [name, v] of Object.entries(value)) {
-      if (name.includes('-')) style.setProperty(name, String(v))
+      if (/-/.test(name)) style.setProperty(name, String(v))
       else (style as unknown as Record<string, unknown>)[name] = v
     }
     return
@@ -57,9 +56,10 @@ function attribute(node: Element, key: string, value: unknown) {
   if ((key === 'value' || key === 'checked' || key === 'selected') && key in node) {
     return setControl(node, key, value)
   }
-  const literal = /^(?:aria-|data-|contenteditable$|draggable$)/.test(key)
-  if (value == null || (value === false && !literal)) node.removeAttribute(key)
-  else node.setAttribute(key, value === true && !literal ? '' : String(value))
+  if (typeof value === 'boolean' && !/^(aria-|data-|contenteditable$|draggable$)/.test(key))
+    value = value ? '' : null
+  if (value == null) node.removeAttribute(key)
+  else node.setAttribute(key, String(value))
 }
 
 function setControl(node: Element, key: string, value: unknown) {
@@ -135,7 +135,7 @@ export function element(
   tag: string | HTMLElement,
   data: unknown,
   children: Child[] | (() => Child) | null,
-  mode: boolean | ((input: unknown) => Child) = false,
+  mode?: boolean | ((input: unknown) => Child),
 ) {
   const node =
     typeof tag !== 'string'
@@ -144,22 +144,23 @@ export function element(
         ? document.createElementNS('http://www.w3.org/2000/svg', tag)
         : document.createElement(tag)
   if (children === null) {
-    if (typeof mode === 'function') {
-      new Binding(mode, data).insert(node)
-      return node
-    }
-    // A direct scalar source owns the only child of its host. Subscribe once and keep
-    // the exact text node so later writes leave manually inserted siblings intact.
-    if (data instanceof Cell) {
-      const value = scalar(data.peek())
-      if (value !== undefined) {
-        const binding = new Binding()
-        data.track(binding)
-        binding.text = node.appendChild(document.createTextNode(value))
-        return node
+    if (typeof mode === 'function') new Binding(mode, data).insert(node)
+    else {
+      // A direct scalar source owns the only child of its host. Subscribe once and keep
+      // the exact text node so later writes leave manually inserted siblings intact.
+      if (data && typeof data === 'object' && Cell.plain(data)) {
+        const value = scalar(data.peek() as Child)
+        if (value !== undefined) {
+          const binding = new Binding()
+          data.track(binding)
+          binding.text = node.appendChild(document.createTextNode(value))
+          return node
+        }
       }
+      // Keep the fallback property read separate from compiled branch readers.
+      // Accessors must run with their original receiver on every tracked read.
+      new Binding(() => reader(data)).insert(node)
     }
-    new Binding(reader(data as { readonly value: Child })).insert(node)
     return node
   }
   append(node, children)
@@ -169,29 +170,29 @@ export function element(
 
 function bindProps(node: Element, props: Props) {
   for (const key in props) {
-    if (!Object.hasOwn(props, key)) continue
-    const value = props[key]
-    if (key.startsWith('bind:')) {
-      new FieldBinding(
-        node as HTMLInputElement,
-        key.slice(5) as 'checked' | 'value',
-        value as FieldSource,
-      )
-    } else if (/^on[A-Z]/.test(key)) {
-      const event = key === 'onDoubleClick' ? 'dblclick' : key.slice(2).toLowerCase()
-      const dispatch = (e: Event) => {
-        const handler = (value as () => EventListener)()
-        if (handler) handler.call(node, e)
+    if (Object.hasOwn(props, key)) {
+      const value = props[key]
+      if (/^bind:/.test(key)) {
+        new FieldBinding(
+          node as HTMLInputElement,
+          key.slice(5) as 'checked' | 'value',
+          value as FieldSource,
+        )
+      } else if (/^on[A-Z]/.test(key)) {
+        const event = key === 'onDoubleClick' ? 'dblclick' : key.slice(2).toLowerCase()
+        const dispatch = (e: Event) => {
+          const handler = (value as () => EventListener)()
+          if (handler) handler.call(node, e)
+        }
+        node.addEventListener(event, dispatch)
+        onCleanup(() => node.removeEventListener(event, dispatch))
+      } else if (key === 'ref') {
+        untrack((value as () => (el: Element) => void)(), node)
+      } else if (typeof value === 'function') {
+        effect(() => attribute(node, key, value()))
+      } else {
+        attribute(node, key, value)
       }
-      node.addEventListener(event, dispatch)
-      onCleanup(() => node.removeEventListener(event, dispatch))
-    } else if (key === 'ref') {
-      const callback = (value as () => (el: Element) => void)()
-      untrack(callback, node)
-    } else if (typeof value === 'function') {
-      effect(() => attribute(node, key, value()))
-    } else {
-      attribute(node, key, value)
     }
   }
 }

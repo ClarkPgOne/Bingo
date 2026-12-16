@@ -1,4 +1,6 @@
 type Callback = () => void
+// Positive slots store the one-based queue position returned by push.
+// Idle jobs use zero, or omit the slot until their first scheduled update.
 type Job = { run(): void; slot?: number }
 
 const queue: (Job | undefined)[] = []
@@ -25,16 +27,17 @@ export function cancelJob(job: Job | Callback) {
 
 /** @internal Used directly by reactive bindings. */
 export function enqueue(job: Job) {
-  if (job.slot !== undefined) return
-  job.slot = queue.push(job) - 1
-  pending ??= resolved.then(drain)
+  if (job.slot) return
+  job.slot = queue.push(job)
+  // The first slot schedules the drain, even when that job is later cancelled.
+  if (job.slot === 1) pending ??= resolved.then(drain)
 }
 
 /** @internal */
 export function cancel(job: Job) {
-  if (job.slot !== undefined) {
-    queue[job.slot] = undefined
-    job.slot = undefined
+  if (job.slot) {
+    queue[job.slot - 1] = undefined
+    job.slot = 0
   }
 }
 
@@ -63,7 +66,7 @@ function flush() {
     for (; i < queue.length; i++) {
       const job = queue[i]
       if (!job) continue
-      job.slot = undefined
+      job.slot = 0
       // All initial entries are unique. Track run counts only when a job schedules more work.
       if (i >= initial) {
         runs ??= new Map()
@@ -84,7 +87,7 @@ function flush() {
   } finally {
     for (; i < queue.length; i++) {
       const job = queue[i]
-      if (job) job.slot = undefined
+      if (job) job.slot = 0
     }
     queue.length = 0
     flushing = false

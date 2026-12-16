@@ -1179,3 +1179,458 @@ it('shares a direct leaf across three independent roots and recycles the empty s
     for (const stop of stops) stop()
   }
 })
+
+it('replaces mixed static, proxy and cleanup leaves without retaining detached readers', async () => {
+  const updates = signal('A')
+  const log: string[] = []
+  let reads = 0
+  // The value seen through a proxy can differ from its own data descriptor.
+  const proxied = new Proxy(
+    { value: 'unused' },
+    {
+      get(target, key, receiver) {
+        if (key !== 'value') return Reflect.get(target, key, receiver)
+        reads++
+        return updates.value
+      },
+    },
+  )
+  const trackedCleanup = {
+    get value() {
+      expect(this).toBe(trackedCleanup)
+      onCleanup(() => log.push('old'))
+      return '!'
+    },
+  }
+  const cells = signal<Item[]>([{ value: 'a' }, trackedCleanup, proxied, { value: 'b' }])
+  const branch = {
+    get children() {
+      return cells.value
+    },
+  }
+  const host = document.createElement('main')
+  const stop = mount(() => <Tree node={branch} />, host)
+  try {
+    const group = host.firstElementChild!
+    const detached = group.children[2]
+    expect(group.textContent).toBe('a!Ab')
+    cells.value = [{ value: 'new' }, { value: ' leaves' }]
+    updates.value = 'queued'
+    await nextTick()
+    expect(host.firstElementChild).toBe(group)
+    expect(group.textContent).toBe('new leaves')
+    expect(detached.textContent).toBe('A')
+    expect(log).toEqual(['old'])
+    expect(reads).toBe(1)
+
+    cells.value = [proxied, trackedCleanup]
+    await nextTick()
+    expect(group.textContent).toBe('queued!')
+    updates.value = 'updated'
+    await nextTick()
+    expect(group.textContent).toBe('updated!')
+    expect(reads).toBe(3)
+  } finally {
+    stop()
+  }
+  expect(log).toEqual(['old', 'old'])
+})
+
+it('shares nested readers without moving property accesses out of the tracked expression', () => {
+  const source = `
+    const Outline = props => props.item.nodes.value?.length
+      ? <section>{props.item.nodes.value.map(item => <Outline item={item}/>)}</section>
+      : <span class="title">{props.item.meta.label.value}</span>
+    function Page(root) { return <Outline item={root}/> }
+  `
+  const { code } = compile(source)
+  expect(code).toContain('function _readLeaf(props)')
+  expect(code).toContain('return props.meta.label.value')
+  expect(code).toContain('props.nodes.value?.length')
+  expect(code).toContain('return props.nodes.value.map(')
+  expect(code).not.toContain('props.item')
+  for (const changed of [
+    source.replace('props.item.meta', 'props.other.meta'),
+    source.replace('meta.label', 'meta[field]'),
+    source.replace('meta.label', 'meta().label'),
+    source.replace('nodes.value.map', 'nodes[key].map'),
+    source.replace('props.item.nodes.value.map', 'props.other.nodes.value.map'),
+    source.replace('nodes.value?.length', 'nodes[gate]?.length'),
+  ]) {
+    const compiled = compile(changed).code
+    expect(compiled, changed).not.toContain('_renderBranch')
+    expect(compiled, changed).not.toContain('_readLeaf')
+  }
+  for (const mode of [
+    { hot: true },
+    { debug: true },
+    { server: true },
+    { hydrate: true },
+    { runtime: 'custom' },
+  ]) {
+    expect(compile(source, mode).code).not.toContain('_readLeaf')
+  }
+})
+
+it('tracks nested signal replacements and releases the detached leaves', async () => {
+  type Entry =
+    | { nodes: { value: Entry[] }; meta?: never }
+    | { nodes?: never; meta: { label: { value: string } } }
+  function Outline({ item }: { item: Entry }): JSX.Element {
+    if (!item.nodes) return <span>{item.meta.label.value}</span>
+    return (
+      <section>
+        {item.nodes.value.map((child) => (
+          <Outline item={child} />
+        ))}
+      </section>
+    )
+  }
+  const first = signal('A')
+  const second = signal('B')
+  const selected = signal(first)
+  const model = {
+    get label() {
+      expect(this).toBe(model)
+      return selected.value
+    },
+  }
+  const nodes = signal<Entry[]>([{ meta: model }])
+  const root = { nodes }
+  const host = document.createElement('main')
+  const stop = mount(() => <Outline item={root} />, host)
+  try {
+    const group = host.firstElementChild!
+    const text = group.firstElementChild!.firstChild!
+    expect(text.textContent).toBe('A')
+    selected.value = second
+    await nextTick()
+    expect(text.textContent).toBe('B')
+    first.value = 'ignored'
+    second.value = 'live'
+    await nextTick()
+    expect(group.firstElementChild!.firstChild).toBe(text)
+    expect(text.textContent).toBe('live')
+    nodes.value = [{ meta: { label: first } }]
+    second.value = 'stale'
+    await nextTick()
+    expect(host.firstElementChild).toBe(group)
+    expect(text.textContent).toBe('live')
+    expect(group.textContent).toBe('ignored')
+  } finally {
+    stop()
+  }
+})
+
+it('specializes plain recursive functions without rewriting their caller or map callback', () => {
+  const source = `
+    function Render(node: Item) {
+      if (!node.children) return <span>{node.value}</span>
+      return <div>{node.children.map(Render)}</div>
+    }
+    function Page(root) { return Render(root) }
+  `
+  for (const cb of ['Render', 'child => Render(child)', 'function (x) { return Render(x) }']) {
+    const { code } = compile(source.replace('map(Render)', 'map(' + cb + ')'))
+    expect(code).toContain('function Render(node: Item)')
+    expect(code).toContain('return Render(root)')
+    expect(code).toContain('("span", node, null, _readLeaf)')
+    expect(code).toContain('("div", node, null, _renderBranch)')
+    expect(code).toContain('return node.children.map(')
+    expect(code).not.toContain('_bg_component')
+  }
+  const arrow = `const Render = n => n.kids
+    ? <div>{n.kids.map(Render)}</div>
+    : <span>{n.label.text}</span>`
+  expect(compile(arrow).code).toContain('n.kids.map(Render)')
+  expect(compile(arrow).code).toContain('function _readLeaf(n)')
+  for (const cb of [
+    'External',
+    'Render => Render(Render)',
+    'child => Render(child.item)',
+    'child => Render(child, false)',
+    'async child => Render(child)',
+    'function* (child) { return Render(child) }',
+  ]) {
+    expect(compile(source.replace('map(Render)', 'map(' + cb + ')')).code, cb).not.toContain(
+      '_renderBranch',
+    )
+  }
+  for (const mode of [
+    { server: true },
+    { hydrate: true },
+    { debug: true },
+    { hot: true },
+    { runtime: 'other' },
+  ])
+    expect(compile(source, mode).code).not.toContain('_renderBranch')
+})
+
+it('keeps plain map callbacks stable and tracks child setup in the current branch', async () => {
+  function Render(node: Item): JSX.Element {
+    if (!node.children) return <span>{node.value}</span>
+    return <section>{node.children.map(Render)}</section>
+  }
+  const host = document.createElement('main')
+  const version = signal(0)
+  const label = signal('before')
+  let reads = 0
+  const items: Item[] = [
+    {
+      get children() {
+        reads++
+        void version.value
+        return undefined
+      },
+      get value() {
+        return label.value
+      },
+    },
+  ]
+  let calls = 0
+  Object.defineProperty(items, 'map', {
+    value(this: Item[], render: typeof Render) {
+      calls++
+      expect(this).toBe(items)
+      expect(render).toBe(Render)
+      return [render(this[0])]
+    },
+  })
+  const stop = mount(() => Render({ children: items }), host)
+  try {
+    const first = host.querySelector('span')!
+    label.value = 'edited'
+    await nextTick()
+    expect(first.textContent).toBe('edited')
+    expect(calls).toBe(1)
+    version.value++
+    await nextTick()
+    expect(calls).toBe(2)
+    expect(reads).toBe(2)
+    expect(host.querySelector('span')).not.toBe(first)
+    label.value = 'current'
+    await nextTick()
+    expect(first.textContent).toBe('edited')
+    expect(host.textContent).toBe('current')
+  } finally {
+    stop()
+  }
+  version.value++
+  await nextTick()
+  expect(calls).toBe(2)
+  expect(host.childNodes.length).toBe(0)
+})
+
+it('reads an intercepted signal property inside a plain recursive leaf', async () => {
+  function Render(node: Item): JSX.Element {
+    if (!node.children) return <span>{node.value}</span>
+    return <section>{node.children.map(Render)}</section>
+  }
+  const label = signal('visible')
+  const leaf = new Proxy(signal('hidden'), {
+    get(target, key, receiver) {
+      return key === 'value' ? label.value : Reflect.get(target, key, receiver)
+    },
+  })
+  const host = document.createElement('main')
+  const stop = mount(() => Render({ children: [leaf] }), host)
+  try {
+    expect(host.textContent).toBe('visible')
+    label.value = 'updated'
+    await nextTick()
+    expect(host.textContent).toBe('updated')
+  } finally {
+    stop()
+  }
+})
+
+it('inserts siblings even when a form control shadows appendChild', () => {
+  const form = document.createElement('form')
+  const input = document.createElement('input')
+  input.name = 'appendChild'
+  const label = document.createElement('label')
+  // Simulate named access in DOM implementations without it.
+  Object.defineProperty(form, input.name, { value: input })
+  element(form, null, [input, label])
+  expect([...form.children]).toEqual([input, label])
+})
+
+it('retains empty and shared text leaves through sibling insertion and branch disposal', async () => {
+  const value = signal('')
+  const kids = signal<Item[]>([value, value, value])
+  const parent = {
+    get children() {
+      return kids.value
+    },
+  }
+  const host = document.createElement('main')
+  const stop = mount(() => <Tree node={parent} />, host)
+  try {
+    const leaves = [...host.querySelectorAll('span')]
+    const texts = leaves.map((leaf) => leaf.firstChild!)
+    expect(texts.map((node) => node.nodeType)).toEqual([3, 3, 3])
+    leaves[1].prepend('before')
+    leaves[1].append('after')
+    value.value = 'A'
+    await nextTick()
+    expect(host.textContent).toBe('AbeforeAafterA')
+    expect(leaves[1].childNodes[1]).toBe(texts[1])
+    kids.value = [value]
+    value.value = 'B'
+    await nextTick()
+    expect(host.textContent).toBe('B')
+    expect(texts.map((node) => node.textContent)).toEqual(['A', 'A', 'A'])
+    const last = host.querySelector('span')!
+    value.value = 'pending'
+    stop()
+    await nextTick()
+    expect(last.textContent).toBe('B')
+  } finally {
+    stop()
+  }
+})
+
+it('allows a named form control to precede nodes inside a dynamic child array', () => {
+  const form = document.createElement('form')
+  const input = document.createElement('input')
+  input.name = 'appendChild'
+  const sibling = document.createElement('label')
+  Object.defineProperty(form, input.name, { value: input })
+  element(form, null, () => [input, sibling])
+  expect([...form.children]).toEqual([input, sibling])
+})
+
+it('passes a captured child list to the branch reader without rereading the model', () => {
+  const source = `
+    function Folder(props) {
+      const node = props.node
+      const entries = node.group.children
+      if (!entries?.length) return <b>{node.title}</b>
+      return <section>{entries.map(item => <Folder node={item}/>)}</section>
+    }
+    function Page(root) { return <Folder node={root}/> }
+  `
+  for (const header of [
+    'function Folder(props) { const node = props.node',
+    'function Folder(props) { const {node} = props',
+    'const Folder = ({node}) => {',
+  ]) {
+    for (const guard of ['!entries', 'entries.length === 0', '!entries?.length']) {
+      const { code } = compile(
+        source
+          .replace(/function Folder.*\s+const node = props.node/, header)
+          .replace('!entries?.length', guard),
+      )
+      expect(code).toContain('function _renderBranch(entries)')
+      expect(code).toContain('entries, null, _renderBranch)')
+      expect(code).toContain('return entries.map(item => _bg_component(Folder, item))')
+      expect(code).toContain('function _readLeaf(node)')
+      expect(code.match(/node\.group\.children/g)).toHaveLength(1)
+    }
+  }
+  for (const altered of [
+    source.replace('node.group.children', 'select(node)'),
+    source.replace('const entries =', 'let entries ='),
+    source.replace('node.group.children', 'node.group[key]'),
+    source.replace('!entries?.length', '!node.children'),
+    source.replace('item => <Folder node={item}', 'Folder => <Folder node={Folder}'),
+    source.replaceAll('entries', 'Folder'),
+    source.replace('entries.map', 'node.children.map'),
+    source.replace('const entries =', 'const extra = 1, entries ='),
+  ])
+    expect(compile(altered).code, altered).not.toContain('_renderBranch')
+  for (const mode of [
+    { hot: true },
+    { hydrate: true },
+    { server: true },
+    { debug: true },
+    { runtime: 'custom' },
+  ])
+    expect(compile(source, mode).code).not.toContain('_renderBranch')
+})
+
+it('keeps an aliased list snapshot local and preserves the arrow declaration order', () => {
+  const { code } = compile(`
+    const data = {}
+    const early = () => <Folder node={data} />
+    const Folder = ({node: model}) => {
+      const _renderBranch = model.items
+      return _renderBranch
+        ? <ul>{_renderBranch.map(item => <Folder node={item}/>)}</ul>
+        : <li>{model.title}</li>
+    }
+    function Inner(Folder, item) { return <Folder node={item}/> }
+  `)
+  expect(code.indexOf('const early =')).toBeLessThan(code.indexOf('const Folder ='))
+  expect(code).toContain('const Folder = model =>')
+  expect(code).toContain('const _renderBranch = model.items')
+  expect(code).toContain('function _renderBranch2(_renderBranch)')
+  expect(code).toContain('"node": item')
+})
+
+it('isolates a captured child getter while tracking its custom map and disposing old leaves', async () => {
+  type Entry = {
+    title?: string
+    children?: { map: (render: (entry: Entry) => JSX.Element) => JSX.Element[] }
+  }
+  function Folder({ node }: { node: Entry }): JSX.Element {
+    const entries = node.children
+    if (!entries) return <b>{node.title}</b>
+    return (
+      <section>
+        {entries.map((item) => (
+          <Folder node={item} />
+        ))}
+      </section>
+    )
+  }
+  const change = signal(0)
+  const title = signal('first')
+  const items = signal<Entry[]>([
+    {
+      get title() {
+        return title.value
+      },
+    },
+  ])
+  const callbacks = new Set<unknown>()
+  const list = {
+    map(render: (entry: Entry) => JSX.Element) {
+      expect(this).toBe(list)
+      callbacks.add(render)
+      return items.value.map(render)
+    },
+  }
+  let reads = 0
+  const root = {
+    get children() {
+      reads++
+      void change.value
+      return list
+    },
+  }
+  const host = document.createElement('main')
+  const stop = mount(() => <Folder node={root} />, host)
+  try {
+    const original = host.querySelector('b')!
+    expect(original.textContent).toBe('first')
+    change.value++
+    title.value = 'current'
+    await nextTick()
+    expect(original.textContent).toBe('current')
+    expect(callbacks.size).toBe(1)
+    items.value = [{ title: 'next' }]
+    await nextTick()
+    expect(host.textContent).toBe('next')
+    expect(callbacks.size).toBe(2)
+    expect(reads).toBe(1)
+    title.value = 'stale'
+    await nextTick()
+    expect(original.textContent).toBe('current')
+  } finally {
+    stop()
+  }
+  items.value = []
+  await nextTick()
+  expect(callbacks.size).toBe(2)
+})

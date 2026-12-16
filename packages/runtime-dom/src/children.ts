@@ -22,9 +22,9 @@ export function scalar(value: Child) {
   if (typeof value === 'number' || typeof value === 'bigint') return String(value)
 }
 
-// Preserve normal .value access on callable objects and short-circuited expressions.
-export function reader(source: { readonly value: Child }) {
-  return () => source.value
+// A shared reader preserves the receiver for accessors and callable sources.
+export function reader(source: unknown): Child {
+  return (source as { readonly value: Child }).value
 }
 
 // Sequential scalar writes often share an edit format. After a same-width
@@ -48,46 +48,40 @@ export class Binding extends Reaction<Child> {
     // Only expression readers need a parent link for detaching after setup.
     super(read !== false, !!read)
     if (read !== undefined) {
-      // Only compiled branches carry a model. Reserve a queue slot up front
+      // Compiled branches and shared property readers carry an input. Reserve a queue slot up front
       // for other expressions and projected rows, which often update in bulk.
       if (input !== undefined) this.input = input
-      else this.slot = undefined
+      else this.slot = 0
       this.read = read
     }
   }
 
   insert(parent: Node, before: Node | null = null) {
     const content = this.start()
-    // Small branches can write straight into the host. Keep the fragment path
-    // for large sibling groups to avoid repeated form-owner work.
-    if (Array.isArray(content)) {
-      if (content.length >= 32) parent.insertBefore(fragment(content), before)
-      else {
-        for (const item of content) {
-          if (!before && item instanceof Node) parent.appendChild(item)
-          else append(parent, item, before)
-        }
-      }
-    } else if (typeof content === 'string') {
-      parent.insertBefore((this.text = document.createTextNode(content)), before)
-    } else append(parent, content, before)
+    // Link initial text directly, including empty strings. A fragment limits
+    // repeated form-owner work when a branch has many children.
+    if (typeof content === 'string')
+      this.text = parent.insertBefore(document.createTextNode(content), before)
+    else
+      append(
+        parent,
+        Array.isArray(content) && content.length >= 32 ? fragment(content) : content,
+        before,
+      )
   }
   protected renderValue(value: Child): Child {
     const next = scalar(value)
     const text = this.text
-    if (next !== undefined && (text || !this.startNode)) {
-      if (!text) return next
-      // Avoid two DOM reads during an equal-length run. A length mismatch
-      // alone proves that a growing or shrinking string needs a write.
-      if (sameWidth || text.length === next.length) {
-        const old = text.data
-        sameWidth = old.length === next.length
-        if (old === next) return
-      }
-      text.data = next
-      return
+    if (next === undefined || this.startNode) return this.region(value, text)
+    if (!text) return next
+    // Avoid two DOM reads during an equal-length run. A length mismatch
+    // alone proves that a growing or shrinking string needs a write.
+    if (sameWidth || text.length === next.length) {
+      const old = text.data
+      sameWidth = old.length === next.length
+      if (old === next) return
     }
-    return this.region(value, text)
+    text.data = next
   }
   // Keep comment creation and range replacement off the scalar update path.
   private region(value: Child, text?: Text) {
@@ -117,32 +111,30 @@ export class Binding extends Reaction<Child> {
         this.renderValue(next)
         return
       }
-      this.read = reader(source)
+      this.input = source
+      this.read = reader
     }
     super.run()
   }
   protected execute() {
     const read = this.read as (input?: unknown) => Child
-    const value = this.input === undefined ? read() : read(this.input)
+    const value = this.input !== undefined ? read(this.input) : read()
     if (this.firstDep || this.text || this.startNode) return this.renderValue(value)
     // A nonreactive result only needs its nested cleanup tasks. Avoid keeping
     // the getter and its input tree alive after the initial insertion.
-    this.input = this.read = undefined
-    if (!this.tasks) this.stop()
-    // Static branches never rerun. Drop spare capacity in small cleanup lists
-    // while avoiding an extra full copy for wide sibling groups.
-    else if (Array.isArray(this.tasks) && this.tasks.length < 16) this.tasks = this.tasks.slice()
+    if (this.tasks) this.input = this.read = undefined
+    else this.parent?.delete(this)
     return value
   }
 }
 
 export function append(parent: Node, child: Child, before: Node | null = null) {
-  if (child instanceof Node) {
+  if (Array.isArray(child)) for (const item of child) append(parent, item, before)
+  else if (child instanceof Node) {
     parent.insertBefore(child, before)
   } else if (child == null || typeof child === 'boolean') return
   else if (typeof child === 'function') new Binding(child).insert(parent, before)
   else if (child instanceof Block) child.insert(parent, before)
-  else if (Array.isArray(child)) for (const item of child) append(parent, item, before)
   else parent.insertBefore(document.createTextNode(String(child)), before)
 }
 
