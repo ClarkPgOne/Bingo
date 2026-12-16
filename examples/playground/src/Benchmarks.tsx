@@ -1,4 +1,4 @@
-import { onCleanup } from '@bingo/core'
+import { onCleanup } from 'bingox'
 import { runSuite, scenarios, type Result } from '../../../benchmarks/list'
 import { Icon } from './ui'
 import { Comparison } from './Comparison'
@@ -34,7 +34,7 @@ function Quick() {
   return (
     <>
       <div class="quick-tools">
-        <p>Compare Bingo and vanilla JS on a detached DOM tree in this browser.</p>
+        <p>Compare BingoX and vanilla JS on a detached DOM tree in this browser.</p>
         <div class="bench-tools">
           <select
             aria-label="Row count"
@@ -73,7 +73,7 @@ function Quick() {
         <div class="result labels">
           <span>Operation</span>
           <span>
-            <i></i>Bingo
+            <i></i>BingoX
           </span>
           <span>
             <i></i>Vanilla JS
@@ -111,7 +111,7 @@ function Quick() {
         <p>
           After one warm-up, the two implementations alternate for five timed runs. Each value is
           the median time for that operation. Lower is faster. Both implementations create the full
-          list and verify the updated content and row reuse. Bingo’s times include setting up and
+          list and verify the updated content and row reuse. BingoX’s times include setting up and
           cleaning up reactive dependencies.
         </p>
         <p>

@@ -1,7 +1,7 @@
 import { expect, it, vi } from 'vitest'
-import { createRoot, effect, element, flushSync, nextTick, onCleanup, signal } from '@bingo/core'
-import { createDependency, Scope } from '@bingo/reactivity'
-import { cancelJob, queueJob } from '@bingo/scheduler'
+import { createRoot, effect, element, flushSync, nextTick, onCleanup, signal } from 'bingox'
+import { createDependency, Scope } from '@bingox/reactivity'
+import { cancelJob, queueJob } from '@bingox/scheduler'
 
 it('shares the scheduled drain across synchronous commits and settles every tick waiter', async () => {
   const jobs: number[] = []

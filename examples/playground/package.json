@@ -1,5 +1,5 @@
 {
-  "name": "bingo-playground",
+  "name": "bingox-playground",
   "version": "1.1.0",
   "private": true,
   "license": "MIT",
@@ -9,12 +9,12 @@
     "build": "vite build"
   },
   "dependencies": {
-    "@bingo/core": "workspace:*",
-    "@bingo/router": "workspace:*",
-    "@bingo/store": "workspace:*"
+    "bingox": "workspace:*",
+    "@bingox/router": "workspace:*",
+    "@bingox/store": "workspace:*"
   },
   "devDependencies": {
-    "@bingo/vite-plugin": "workspace:*",
+    "@bingox/vite-plugin": "workspace:*",
     "vite": "7.3.7"
   }
 }

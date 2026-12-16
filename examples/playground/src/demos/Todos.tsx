@@ -1,4 +1,4 @@
-import { For, derived } from '@bingo/core'
+import { For, derived } from 'bingox'
 
 export default function Todos() {
   let text = ''

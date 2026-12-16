@@ -1,5 +1,5 @@
 export function Quantity(props: { active: boolean }) {
-  'use bingo'
+  'use bingox'
   let count = 1
   let message = ''
   const total = count * 18

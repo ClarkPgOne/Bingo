@@ -1,5 +1,5 @@
-import { For, mount, signal } from '@bingo/core'
-import '@bingo/core/form.css'
+import { For, mount, signal } from 'bingox'
+import 'bingox/form.css'
 import './grid.css'
 
 const aisles = Array.from('ABCDEFGHIJ')
@@ -113,8 +113,8 @@ function StockCount() {
       <header id="top">
         <div class="container">
           <div class="brand">
-            <img alt="" width="30" height="30" src="./bingo.svg" />
-            Bingo
+            <img alt="" width="30" height="30" src="./bingox.svg" />
+            BingoX
           </div>
           <span>Large form</span>
           <a href="./">

@@ -1,12 +1,12 @@
-# Bingo DevTools
+# BingoX DevTools
 
-The experimental Chromium extension adds a **Bingo** panel to Developer Tools. The panel is written in Bingo. It inspects an application that explicitly publishes [trace events](debug.md). The workspace keeps this entry separate from the main runtime.
+The experimental Chromium extension adds a **BingoX** panel to Developer Tools. The panel is written in BingoX. It inspects an application that explicitly publishes [trace events](debug.md). The workspace keeps this entry separate from the main runtime.
 
 ## Try it locally
 
 1. Run `npm run build:devtools` in the repository root.
 2. Open `chrome://extensions` in a Chromium browser that allows unpacked extensions. Enable **Developer mode**, choose **Load unpacked**, then select `tools/devtools/dist` in this repository.
-3. Run `npm run dev` and open the playground URL. Open Developer Tools on that tab and choose **Bingo**. Look in the panel overflow menu on a narrow screen.
+3. Run `npm run dev` and open the playground URL. Open Developer Tools on that tab and choose **BingoX**. Look in the panel overflow menu on a narrow screen.
 4. Choose **Cart**. Change the notebook quantity from 1 to 2. Select **subtotal** to see the change from 20 to 32. Its inputs include `items[0].quantity` and `items[0].price`. The shipping charge drops to zero and the order total changes from 23 to 32.
 
 ## Inspect a connection
@@ -24,15 +24,17 @@ A disconnected panel means the active page has no compatible connection. In the 
 Enable compiler instrumentation on specific files in the Vite development build.
 
 ```ts
-bingo({ debug: (file) => file.endsWith('/Cart.tsx') })
+import bingox from '@bingox/vite-plugin'
+
+bingox({ debug: (file) => file.endsWith('/Cart.tsx') })
 ```
 
 Create the connection inside the owner that renders the component. The example uses an enclosing root so the inspected component can stay in its own file.
 
 ```tsx
-import { mount } from '@bingo/core'
-import { trace } from '@bingo/core/debug'
-import { connectDevtools } from '@bingo/core/devtools'
+import { mount } from 'bingox'
+import { trace } from 'bingox/debug'
+import { connectDevtools } from 'bingox/devtools'
 import Cart from './Cart'
 
 function App() {
@@ -63,4 +65,4 @@ The extension declares no host permissions, background worker or content script.
 
 Run `npm run test:devtools` to check the built panel with a real playground and a test adapter for Chromium's Developer Tools transport. Unit tests cover snapshot limits, redaction and cleanup.
 
-For a full end-to-end check, install the full Chromium build for this workspace with `pnpm exec playwright install --no-shell chromium` and run `npm run test:extension`. Alternatively, set `BINGO_TEST_CHROMIUM` to the matching Chromium executable. The check loads the unpacked extension in a temporary browser profile, opens the Bingo tab and verifies two subtotal changes, their nested input path and the connection filter. Switching to Counter verifies removal of the old cart events. Only this test relies on the pinned Chromium version's internal tab selector. The extension uses the public DevTools APIs.
+For a full end-to-end check, install the full Chromium build for this workspace with `pnpm exec playwright install --no-shell chromium` and run `npm run test:extension`. Alternatively, set `BINGO_TEST_CHROMIUM` to the matching Chromium executable. The check loads the unpacked extension in a temporary browser profile, opens the BingoX tab and verifies two subtotal changes, their nested input path and the connection filter. Switching to Counter verifies removal of the old cart events. Only this test relies on the pinned Chromium version's internal tab selector. The extension uses the public DevTools APIs.

@@ -8,8 +8,8 @@ const { outputFiles } = await build({
   stdin: {
     resolveDir: process.cwd(),
     contents: `
-      import { mount, element, signal, onCleanup, flushSync } from '@bingo/core'
-      import { scheduleFrames } from '@bingo/core/frame'
+      import { mount, element, signal, onCleanup, flushSync } from 'bingox'
+      import { scheduleFrames } from 'bingox/frame'
 
       const nextFrame = () => new Promise(resolve => requestAnimationFrame(resolve))
       export async function check(mode) {

@@ -1,4 +1,4 @@
-import { hydrate } from '@bingo/core/hydrate'
+import { hydrate } from 'bingox/hydrate'
 import { Quantity } from './Quantity'
 
 export default function activate(host: Element) {

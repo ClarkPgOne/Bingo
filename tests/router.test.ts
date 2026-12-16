@@ -1,6 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest'
-import { createRoot, effect, flushSync } from '@bingo/core'
-import { createRouter, matchRoute, type RouterOptions, type Routes } from '@bingo/router'
+import { createRoot, effect, flushSync } from 'bingox'
+import { createRouter, matchRoute, type RouterOptions, type Routes } from '@bingox/router'
 
 const routes: Routes = {
   '/': () => 'Home',
@@ -116,7 +116,7 @@ it('confines navigation to the application base and yields to unrelated history 
     'relative',
     '/a#b',
   ]) {
-    expect(() => router.navigate(bad)).toThrow(/Bingo router/)
+    expect(() => router.navigate(bad)).toThrow(/BingoX router/)
   }
   expect(location.pathname).toBe('/shopper')
   router.navigate('/', true)

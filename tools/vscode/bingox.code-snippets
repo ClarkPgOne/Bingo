@@ -1,5 +1,5 @@
 {
-  "Bingo counter": {
+  "BingoX counter": {
     "scope": "javascriptreact,typescriptreact",
     "prefix": "bg-counter",
     "description": "Start a component with local state and a button.",
@@ -11,13 +11,13 @@
       "$0"
     ]
   },
-  "Bingo automatic list": {
+  "BingoX automatic list": {
     "scope": "javascriptreact,typescriptreact",
     "prefix": "bg-list",
     "description": "Use automatic deep state and a stable key for each row.",
     "body": [
       "export function ${1:Items}() {",
-      "  'use bingo'",
+      "  'use bingox'",
       "  const ${2:rows} = [{ id: 1, title: 'First' }, { id: 2, title: 'Second' }]",
       "  return (",
       "    <section>",
@@ -29,12 +29,12 @@
       "$0"
     ]
   },
-  "Bingo derived state": {
+  "BingoX derived state": {
     "scope": "javascriptreact,typescriptreact",
     "prefix": "bg-derived",
     "description": "Derive a total from a numeric input.",
     "body": [
-      "import { derived } from '@bingo/core'",
+      "import { derived } from 'bingox'",
       "",
       "export function ${1:Total}() {",
       "  let ${2:quantity} = 1",
@@ -44,7 +44,7 @@
       "$0"
     ]
   },
-  "Bingo form": {
+  "BingoX form": {
     "scope": "javascriptreact,typescriptreact",
     "prefix": "bg-form",
     "description": "Bind committed text and a multiple selection.",
@@ -69,12 +69,12 @@
       "$0"
     ]
   },
-  "Bingo router": {
+  "BingoX router": {
     "scope": "javascriptreact,typescriptreact",
     "prefix": "bg-router",
     "description": "Create hash routes with a parameter and a fallback.",
     "body": [
-      "import { createRouter } from '@bingo/router'",
+      "import { createRouter } from '@bingox/router'",
       "",
       "export function ${1:App}() {",
       "  const router = createRouter({",
@@ -92,12 +92,12 @@
       "$0"
     ]
   },
-  "Bingo server render": {
+  "BingoX server render": {
     "scope": "javascriptreact,typescriptreact",
     "prefix": "bg-ssr",
     "description": "Return escaped HTML from a server entry compiled in SSR mode.",
     "body": [
-      "import { renderToString } from '@bingo/core/server'",
+      "import { renderToString } from 'bingox/server'",
       "",
       "export function ${1:render}(name = '${2:World}') {",
       "  return renderToString(() => <main>Hello {name}</main>)",
@@ -105,12 +105,12 @@
       "$0"
     ]
   },
-  "Bingo cleanup": {
+  "BingoX cleanup": {
     "scope": "javascriptreact,typescriptreact",
     "prefix": "bg-cleanup",
     "description": "Release a browser timer when its component is disposed.",
     "body": [
-      "import { onCleanup } from '@bingo/core'",
+      "import { onCleanup } from 'bingox'",
       "",
       "export function ${1:Clock}() {",
       "  let seconds = 0",

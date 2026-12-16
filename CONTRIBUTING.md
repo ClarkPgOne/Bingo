@@ -1,12 +1,12 @@
-# Contributing to Bingo
+# Contributing to BingoX
 
-Bingo is a public project under the MIT License. To report a suspected vulnerability, follow [SECURITY.md](SECURITY.md) before posting details publicly.
+BingoX is a public project under the MIT License. To report a suspected vulnerability, follow [SECURITY.md](SECURITY.md) before posting details publicly.
 
 ## Propose a change
 
-1. Fork [ClarkPgOne/Bingo](https://github.com/ClarkPgOne/Bingo), clone your fork and create a branch from `main`.
+1. Fork [ClarkPgOne/bingox](https://github.com/ClarkPgOne/bingox), clone your fork and create a branch from `main`.
 2. Keep the change focused. Use English for code comments, examples and documentation. For a bug fix, include a test that reproduces the problem when practical.
-3. Push the branch to your fork and open a pull request against `ClarkPgOne/Bingo` on `main`. Describe the change and how you verified it.
+3. Push the branch to your fork and open a pull request against `ClarkPgOne/bingox` on `main`. Describe the change and how you verified it.
 
 External contributors submit changes through forks and do not receive write access to the upstream repository. The owner, [@ClarkPgOne](https://github.com/ClarkPgOne), reviews pull requests and merges accepted changes.
 

@@ -1,10 +1,10 @@
 import { it, expect, vi } from 'vitest'
-import { For, signal, effect, mount, nextTick, onCleanup, type Child } from '@bingo/core'
-import { compile } from '@bingo/compiler'
-import { queueJob, cancelJob } from '@bingo/scheduler'
+import { For, signal, effect, mount, nextTick, onCleanup, type Child } from 'bingox'
+import { compile } from '@bingox/compiler'
+import { queueJob, cancelJob } from '@bingox/scheduler'
 
 it('folds only safe native rows, including aliased imports, into shared reads', () => {
-  const header = "import {For as Rows} from '@bingo/core';"
+  const header = "import {For as Rows} from 'bingox';"
   const source = (body: string) =>
     header + 'const View=()=> <ul><Rows each={data} by={x=>x.id}>{row=>' + body + '}</Rows></ul>'
   const fast = compile(source('<li class="cell">{row().name}</li>')).code

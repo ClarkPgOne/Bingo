@@ -1,9 +1,9 @@
 # Compiler diagnostics
 
-The compiler throws on the first failure. A build tool or editor can use `toDiagnostic` from `@bingo/compiler` to show a concise message and a repair hint. Use the stable `code` for program logic. Message wording can change.
+The compiler throws on the first failure. A build tool or editor can use `toDiagnostic` from `@bingox/compiler` to show a concise message and a repair hint. Use the stable `code` for program logic. Message wording can change.
 
 ```ts
-import { compile, toDiagnostic } from '@bingo/compiler'
+import { compile, toDiagnostic } from '@bingox/compiler'
 
 try {
   compile('function Page() { const n = 0; return <input bind:value={n}/> }', {
@@ -51,7 +51,7 @@ These codes cover compilation. A runtime exception from a component, a failed re
 Use `describeComponents` in editors, documentation generators or coding assistants. It parses a JSX or TSX source string without evaluating the module, following imports or loading Babel configuration.
 
 ```ts
-import { describeComponents } from '@bingo/compiler'
+import { describeComponents } from '@bingox/compiler'
 
 const source = `export function Badge(p: { name: string, count?: number }) {
   return <strong>{p.name} {p.count}</strong>
@@ -70,7 +70,7 @@ When you already have a TypeScript project, pass its program and matching TypeSc
 
 ```ts
 import * as ts from 'typescript'
-import { describeComponents } from '@bingo/compiler'
+import { describeComponents } from '@bingox/compiler'
 
 const config = ts.readConfigFile('tsconfig.json', ts.sys.readFile)
 if (config.error) throw new Error('Cannot read tsconfig.json')

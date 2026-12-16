@@ -274,7 +274,7 @@ function rowSite(node: t.CallExpression, path: NodePath, helpers: Helpers) {
       binding?.isImportSpecifier() &&
       t.isIdentifier(binding.node.imported, { name: 'For' }) &&
       binding.parentPath.isImportDeclaration() &&
-      binding.parentPath.node.source.value === '@bingo/core'
+      binding.parentPath.node.source.value === 'bingox'
     )
       props = second
   }

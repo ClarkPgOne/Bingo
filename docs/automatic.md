@@ -1,12 +1,12 @@
 # Automatic mode
 
-Put `'use bingo'` at the beginning of a component body or before the imports in a JSX or TSX module. To enable it across your app, use `bingo({ automatic: true })` in Vite or pass `{ automatic: true }` to `compile`. Existing apps keep shallow `let` bindings and explicit `derived` by default.
+Put `'use bingox'` at the beginning of a component body or before the imports in a JSX or TSX module. The compiler also accepts `'use bingo'` as a compatibility alias. To enable automatic mode across your app, pass `{ automatic: true }` to the Vite plugin or to `compile`. Existing apps keep shallow `let` bindings and explicit `derived` by default.
 
 ## A small order
 
 ```tsx
 export default function Order() {
-  'use bingo'
+  'use bingox'
 
   let products = [{ id: 1, price: 8, quantity: 1 }]
   let nextId = 2
@@ -47,7 +47,7 @@ Open **Cart** in the playground to try [a complete example](../examples/playgrou
 
 These rules apply to simple declarations directly inside a capitalized or default-exported component. Module variables, destructuring and declarations inside ordinary event callbacks keep their normal behavior. The directive also applies to nested components and JSX row callbacks. A factory call such as `let rows = loadRows()` starts shallow. Use [explicit deep state](deep.md) for data received from elsewhere. Keep writes on the proxy, since a raw reference bypasses tracking.
 
-Inference requires a known earlier state binding. It can also follow explicit `.value` reads from a local `const` created with a named import of `signal` or `computed` from `@bingo/core` or `deepSignal` from `@bingo/store`. Renamed imports work. A shadowed factory, a method call such as `peek()`, or a bare handle does not qualify. It supports simple arithmetic, comparisons, conditional and logical expressions, template strings, member reads and chains of inferred or explicit derived values. Calls to arbitrary functions, mutations, unknown bindings and forward references stay in setup. Use the named `derived` import from `@bingo/core` when in doubt. **Compiled** shows what was inferred.
+Inference requires a known earlier state binding. It can also follow explicit `.value` reads from a local `const` created with a named import of `signal` or `computed` from `bingox` or `deepSignal` from `@bingox/store`. Renamed imports work. A shadowed factory, a method call such as `peek()`, or a bare handle does not qualify. It supports simple arithmetic, comparisons, conditional and logical expressions, template strings, member reads and chains of inferred or explicit derived values. Calls to arbitrary functions, mutations, unknown bindings and forward references stay in setup. Use the named `derived` import from `bingox` when in doubt. **Compiled** shows what was inferred.
 
 ## Live array calculations
 
@@ -55,7 +55,7 @@ Local array literals and named array calculations support `filter`, `map`, `slic
 
 ```tsx
 function Search() {
-  'use bingo'
+  'use bingox'
   const names = ['Amir', 'Bea', 'Cam']
   let offset = 0
   const visible = names.slice(offset, offset + 2)
@@ -68,7 +68,7 @@ Writing to a recognized method or an unknown computed key disables inference for
 
 ```tsx
 function Stock() {
-  'use bingo'
+  'use bingox'
   const rows = [{ units: 2 }, { units: 7 }]
   let minimum = 3
   const total = rows

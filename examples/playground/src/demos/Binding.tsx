@@ -1,7 +1,7 @@
-import { derived } from '@bingo/core'
+import { derived } from 'bingox'
 
 export default function Binding() {
-  let name = 'Bingo'
+  let name = 'BingoX'
   const greeting = derived(() => name.trim() || 'friend')
 
   return (

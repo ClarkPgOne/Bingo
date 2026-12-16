@@ -1,4 +1,4 @@
-import { Dependency, createDependency, isTracking, untrack } from '@bingo/core'
+import { Dependency, createDependency, isTracking, untrack } from 'bingox'
 
 type Key = string | symbol
 type Dep = ReturnType<typeof createDependency>

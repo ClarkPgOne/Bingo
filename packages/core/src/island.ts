@@ -133,7 +133,7 @@ export function activateWhenVisible(host: Element, load: Loader, options?: Islan
       takeEvents = undefined
       const stop = mount(target)
       if (typeof stop !== 'function')
-        throw new TypeError('Bingo: island mount must return a disposer')
+        throw new TypeError('BingoX: island mount must return a disposer')
       // A mount callback can dispose its own island before returning.
       if (!target) stop()
       else {
@@ -155,7 +155,7 @@ export function activateWhenVisible(host: Element, load: Loader, options?: Islan
       try {
         stop?.()
       } catch (cleanup) {
-        reject(new AggregateError([error, cleanup], 'Bingo: island activation and cleanup failed'))
+        reject(new AggregateError([error, cleanup], 'BingoX: island activation and cleanup failed'))
         return
       }
       reject(error)

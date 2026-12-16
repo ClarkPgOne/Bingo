@@ -1,4 +1,4 @@
-import { component, onCleanup, signal, untrack, type Child, type Signal } from '@bingo/core'
+import { component, onCleanup, signal, untrack, type Child, type Signal } from 'bingox'
 import {
   createMatcher,
   localURL,
@@ -107,9 +107,9 @@ export function createRouter(
 export function createRouter(routes: RouteTree, options?: RouterOptions): Router
 export function createRouter(routes: RouteTree, options: RouterOptions = {}): Router {
   const { mode = 'hash', base = '/', beforeEach } = options
-  if (mode !== 'hash' && mode !== 'history') throw new Error('Bingo router: unknown mode')
+  if (mode !== 'hash' && mode !== 'history') throw new Error('BingoX router: unknown mode')
   if (base.includes('?') || (mode === 'hash' && base !== '/')) {
-    throw new Error('Bingo router: base requires a history path without a query')
+    throw new Error('BingoX router: base requires a history path without a query')
   }
   const resolve = createMatcher(routes)
   const prefix = localURL(base).replace(/\/+$/, '')
@@ -160,12 +160,12 @@ export function createRouter(routes: RouteTree, options: RouterOptions = {}): Ro
     const seen = new Set<string>()
     const from = previous === null ? null : resolve(previous)
     function step(url: string): Target | Promise<Target> {
-      if (seen.has(url) || seen.size >= 16) throw new Error('Bingo router: redirect loop')
+      if (seen.has(url) || seen.size >= 16) throw new Error('BingoX router: redirect loop')
       seen.add(url)
       const decide = (action: GuardDecision): Target | Promise<Target> => {
         if (abort.aborted || action === false) return null
         if (action === true || action === undefined) return url
-        if (typeof action !== 'string') throw new Error('Bingo router: invalid guard decision')
+        if (typeof action !== 'string') throw new Error('BingoX router: invalid guard decision')
         return step(localURL(action))
       }
       evaluating = true
@@ -267,7 +267,7 @@ export function createRouter(routes: RouteTree, options: RouterOptions = {}): Ro
   }
 
   function start(request: Target, replace: boolean, external: boolean) {
-    if (evaluating) throw new Error('Bingo router: return a redirect instead of calling navigate')
+    if (evaluating) throw new Error('BingoX router: return a redirect instead of calling navigate')
     // Aborting the preceding guard can synchronously start another navigation.
     // Only the newest call may publish its completion promise.
     const id = ++sequence

@@ -35,7 +35,7 @@ function committed(node: HTMLInputElement | HTMLTextAreaElement, binding: Bindin
   })
   effect(() => {
     const value = read(binding)
-    if (typeof value !== 'string') throw new TypeError('Bingo: bind:committed expects a string')
+    if (typeof value !== 'string') throw new TypeError('BingoX: bind:committed expects a string')
     if (!composing && node.value !== value) node.value = value
   })
 }
@@ -43,12 +43,12 @@ function committed(node: HTMLInputElement | HTMLTextAreaElement, binding: Bindin
 function values(binding: Binding) {
   const current = read(binding)
   if (!Array.isArray(current) || current.some((v) => typeof v !== 'string'))
-    throw new TypeError('Bingo: bind:values expects an array of strings')
+    throw new TypeError('BingoX: bind:values expects an array of strings')
   return new Set<string>(current)
 }
 
 function multiple(node: HTMLSelectElement, binding: Binding, draft?: Set<string>) {
-  if (!node.multiple) throw new TypeError('Bingo: bind:values requires a multiple select')
+  if (!node.multiple) throw new TypeError('BingoX: bind:values requires a multiple select')
   function commit(selected?: Set<string>) {
     const previous = values(binding)
     const next = new Set<string>()
@@ -92,13 +92,13 @@ export function formElement(
   props: Props,
   children: Child[],
   draft?: Set<string>,
-) {
+): HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement {
   const { 'bind:values': choices, 'bind:committed': text, ref, ...ordinary } = props
   const node = element(tag, ordinary, children)
   if (choices && node instanceof HTMLSelectElement) multiple(node, choices as Binding, draft)
   else if (text && (node instanceof HTMLInputElement || node instanceof HTMLTextAreaElement))
     committed(node, text as Binding)
-  else throw new TypeError('Bingo: incompatible form control')
+  else throw new TypeError('BingoX: incompatible form control')
   if (ref) {
     const callback = (ref as () => (element: Element) => void)()
     untrack(callback, node)

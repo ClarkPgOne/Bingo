@@ -1,5 +1,5 @@
-import { mount, signal, flushSync } from '@bingo/core'
-import { mutable, reactive } from '@bingo/store'
+import { mount, signal, flushSync } from 'bingox'
+import { mutable, reactive } from '@bingox/store'
 import {
   FIELD_COUNT,
   tree,

@@ -1,5 +1,5 @@
-import { onCleanup, type Signal } from '@bingo/core'
-import { captureStore, signal } from '@bingo/core/debug'
+import { onCleanup, type Signal } from 'bingox'
+import { captureStore, signal } from 'bingox/debug'
 import { deepSignal as plainSignal, reactive as wrap } from './index.js'
 import { Handler, handlerOf, RAW } from './deep.js'
 

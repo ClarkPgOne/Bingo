@@ -20,7 +20,7 @@ assert.deepEqual(
 assert.throws(() => render('[ref](absent.md)', 'README.md', new Map()), /Missing page/)
 
 const root = 'dist/site/'
-assert.match(await readFile(root + 'llms.txt', 'utf8'), /^# Bingo/)
+assert.match(await readFile(root + 'llms.txt', 'utf8'), /^# BingoX/)
 const docs = new Map()
 for (const file of await readdir(root)) {
   if (!file.endsWith('.html')) continue
@@ -46,10 +46,10 @@ for (const [file, document] of docs) {
 console.log('Verified links and anchors in ' + docs.size + ' HTML pages')
 
 await mkdir('test-results', { recursive: true })
-const server = await start(0, '/Bingo/')
+const server = await start(0, '/bingox/')
 try {
   const origin = server.resolvedUrls.local[0]
-  assert.ok(origin.endsWith('/Bingo/'))
+  assert.ok(origin.endsWith('/bingox/'))
   const chrome = existsSync('/Applications/Google Chrome.app/Contents/MacOS/Google Chrome')
   const browser = await chromium.launch(chrome ? { channel: 'chrome' } : {})
   try {

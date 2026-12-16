@@ -20,10 +20,10 @@ export function scheduleFrames(
 ): FrameTask {
   const budget = options.budgetMs ?? 4
   if (!Number.isSafeInteger(count) || count < 0)
-    throw new RangeError('Bingo: count must be a non-negative safe integer')
+    throw new RangeError('BingoX: count must be a non-negative safe integer')
   if (!Number.isFinite(budget) || budget <= 0)
-    throw new RangeError('Bingo: budgetMs must be positive and finite')
-  if (typeof work !== 'function') throw new TypeError('Bingo: work must be a function')
+    throw new RangeError('BingoX: budgetMs must be positive and finite')
+  if (typeof work !== 'function') throw new TypeError('BingoX: work must be a function')
 
   let resolve!: (status: 'completed' | 'cancelled') => void
   let reject!: (reason: unknown) => void
@@ -78,7 +78,7 @@ export function scheduleFrames(
         if (result && typeof (result as PromiseLike<unknown>).then === 'function') {
           // The caller may have passed an async function to a void-returning callback.
           Promise.resolve(result).catch(() => {})
-          throw new TypeError('Bingo: frame work must be synchronous')
+          throw new TypeError('BingoX: frame work must be synchronous')
         }
       } while (!cancelled && index < count && performance.now() < deadline)
     } catch (error) {
@@ -94,7 +94,7 @@ export function scheduleFrames(
     if (errors.length)
       finish(
         'failed',
-        errors.length === 1 ? errors[0] : new AggregateError(errors, 'Bingo: frame failed'),
+        errors.length === 1 ? errors[0] : new AggregateError(errors, 'BingoX: frame failed'),
       )
     else if (cancelled) finish('cancelled')
     else if (index === count) finish('completed')

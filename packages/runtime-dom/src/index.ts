@@ -1,4 +1,4 @@
-import { createRoot, effect, onCleanup, Reaction, untrack, type Signal } from '@bingo/reactivity'
+import { createRoot, effect, onCleanup, Reaction, untrack, type Signal } from '@bingox/reactivity'
 
 import { append, Binding, fragment, type Child } from './children.js'
 export { For, listBlock } from './list.js'
@@ -13,7 +13,7 @@ const mounts = new WeakMap<Element, () => void>()
 /** Mount owns the target's contents. Replacing a root disposes the old one first. */
 export function mount(view: () => Child, target: string | Element) {
   const host = typeof target === 'string' ? document.querySelector(target) : target
-  if (!host) throw new Error('Bingo: missing mount target ' + target)
+  if (!host) throw new Error('BingoX: missing mount target ' + target)
   mounts.get(host)?.()
   return createRoot((dispose) => {
     const result = view()

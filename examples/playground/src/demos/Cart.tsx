@@ -1,5 +1,5 @@
 export default function Cart() {
-  'use bingo'
+  'use bingox'
 
   let items = [
     { id: 1, name: 'Notebook', price: 12, quantity: 1 },

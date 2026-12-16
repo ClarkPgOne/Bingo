@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { describeComponents, toDiagnostic } from '@bingo/compiler'
+import { describeComponents, toDiagnostic } from '@bingox/compiler'
 
 it('describes exported functions and arrows from source without loading or running the module', () => {
   const source = `throw new Error('must not execute')

@@ -1,4 +1,4 @@
-import { cancel, enqueue, reportErrors } from '@bingo/scheduler'
+import { cancel, enqueue, reportErrors } from '@bingox/scheduler'
 
 export interface ReadonlySignal<T> {
   readonly value: T
@@ -94,7 +94,7 @@ export class Scope {
 }
 
 export function onCleanup(dispose: Cleanup) {
-  if (!owner) throw new Error('Bingo: onCleanup needs a root or effect')
+  if (!owner) throw new Error('BingoX: onCleanup needs a root or effect')
   owner.add(dispose)
 }
 
@@ -351,7 +351,7 @@ class Computed<T> extends Reaction implements ReadonlySignal<T> {
   }
   get value() {
     if (this.stopped) return untrack(this.read)
-    if (this.#dirty === null) throw new Error('Bingo: circular computed value')
+    if (this.#dirty === null) throw new Error('BingoX: circular computed value')
     this.#dep.track()
     if (this.#dirty) this.run()
     // The read itself may dispose its owner. Return that result without retaining it.

@@ -6,6 +6,7 @@ import {
   automaticMode,
   collection,
   inferCalculation,
+  isAutomaticDirective,
   signalHandle,
   type AutomaticSource,
 } from './automatic.js'
@@ -97,7 +98,7 @@ function transformState(
           imported?.isImportSpecifier() &&
           t.isIdentifier(imported.node.imported, { name: 'derived' }) &&
           imported.parentPath.isImportDeclaration() &&
-          imported.parentPath.node.source.value === '@bingo/core'
+          imported.parentPath.node.source.value === 'bingox'
         if (!macro) {
           if (auto && signalHandle(path, init.callee)) sources.set(id, 'handle')
           return
@@ -114,6 +115,10 @@ function transformState(
     },
   })
   program.traverse({
+    // Keyed maps and state discovery have both consumed module and function directives.
+    Directive(path) {
+      if (isAutomaticDirective(path.node)) path.remove()
+    },
     Identifier(path) {
       const binding = path.scope.getBinding(path.node.name)
       if (!binding || !tracked.has(binding.identifier)) return
@@ -204,7 +209,7 @@ function planLists(program: NodePath<t.Program>) {
         !binding?.isImportSpecifier() ||
         !t.isIdentifier(binding.node.imported, { name: 'For' }) ||
         !binding.parentPath.isImportDeclaration() ||
-        binding.parentPath.node.source.value !== '@bingo/core'
+        binding.parentPath.node.source.value !== 'bingox'
       )
         return
       const slots = path
@@ -304,8 +309,8 @@ function plugin({
   server = false,
   debug = false,
   hydrate = false,
-  runtime = server ? '@bingo/core/server' : hydrate ? '@bingo/core/hydrate' : '@bingo/core',
-  store = '@bingo/store',
+  runtime = server ? 'bingox/server' : hydrate ? 'bingox/hydrate' : 'bingox',
+  store = '@bingox/store',
   automatic = false,
   hot = false,
   hotRuntime,
@@ -329,19 +334,13 @@ function plugin({
         const keyedImport = lowerKeyedMaps(program, enabled)
         if (!dynamicScope) inlineComponents(program)
         const trace = debug && !server
-        const debugStore = trace && store === '@bingo/store'
+        const debugStore = trace && store === '@bingox/store'
         const tracked = transformState(program, helper, enabled, trace, debugStore)
-        program.node.directives = program.node.directives.filter(
-          (d) => d.value.value !== 'use bingo',
-        )
         const lists = planLists(program)
         keyedImport?.remove()
         const projected = dynamicScope
           ? undefined
-          : projectProps(
-              program,
-              !server && !hydrate && !hot && !debug && runtime === '@bingo/core',
-            )
+          : projectProps(program, !server && !hydrate && !hot && !debug && runtime === 'bingox')
         const lazy = (expr: t.Expression) => t.arrowFunctionExpression([], expr)
         const built = new WeakSet<t.Expression>()
         const hoisted: t.VariableDeclaration[] = []
@@ -683,13 +682,13 @@ function plugin({
         for (const [key, id] of helpers) {
           const source =
             key === 'formElement'
-              ? '@bingo/core/forms'
+              ? 'bingox/forms'
               : key === 'deepSignal' || key === 'reactive'
                 ? debugStore
-                  ? '@bingo/store/debug'
+                  ? '@bingox/store/debug'
                   : store
                 : trace && (key === 'signal' || key === 'computed')
-                  ? '@bingo/core/debug'
+                  ? 'bingox/debug'
                   : runtime
           const specifiers = imports.get(source) ?? []
           specifiers.push(t.importSpecifier(id, t.identifier(key)))
@@ -716,7 +715,7 @@ export function compile(source: string, options: CompileOptions = {}) {
       parserOpts: { plugins: ['jsx', 'typescript'] },
       plugins: [plugin(options)],
     })
-    if (result?.code == null) throw new Error('Bingo: failed to compile ' + filename)
+    if (result?.code == null) throw new Error('BingoX: failed to compile ' + filename)
     return { code: result.code, map: result.map ?? null }
   } catch (error) {
     throw withDiagnostic(error, filename)

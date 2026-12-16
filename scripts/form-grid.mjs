@@ -160,7 +160,7 @@ function report(data) {
         slow += trial.times.filter((t) => t > budget).length
       }
       const label =
-        (id.startsWith('native') ? 'Native JS' : 'Bingo') + (id.endsWith('-grid') ? ' + grid' : '')
+        (id.startsWith('native') ? 'Native JS' : 'BingoX') + (id.endsWith('-grid') ? ' + grid' : '')
       const row = [
         (name === 'webkit' ? 'WebKit ' : 'Firefox ') + version,
         label,

@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict'
 import { setImmediate } from 'node:timers/promises'
-import * as current from '@bingo/core'
+import * as current from 'bingox'
 import * as before from '../benchmarks/complex/before-core.js'
-import { reactive } from '@bingo/store'
+import { reactive } from '@bingox/store'
 
 if (!global.gc) throw Error('Run with node --expose-gc')
 const count = 1000
@@ -171,7 +171,7 @@ assert.equal(stillLive, 0)
 shrink.dispose()
 
 // Keep the debug cells alive, but release the listener and its captured data.
-const debug = await import('@bingo/core/debug')
+const debug = await import('bingox/debug')
 function stoppedTrace() {
   const log = []
   const cell = debug.trace(
@@ -195,7 +195,7 @@ for (const { cell } of traces) cell.value++
 
 // Retain a live parent and its trace while replacing nested reactive branches.
 // A debug path must never become a strong reference to an old record.
-const debugStore = await import('@bingo/store/debug')
+const debugStore = await import('@bingox/store/debug')
 function traceReplacements() {
   return current.createRoot((dispose) =>
     debug.trace(
@@ -221,8 +221,8 @@ deep.dispose()
 
 // Exercise the optional DOM entries after the isolated reactive checks above.
 const { JSDOM } = await import('jsdom')
-const { hydrate, listBlock, element } = await import('@bingo/core/hydrate')
-const { embed } = await import('@bingo/core/embed')
+const { hydrate, listBlock, element } = await import('bingox/hydrate')
+const { embed } = await import('bingox/embed')
 const { window } = new JSDOM()
 for (const name of [
   'document',

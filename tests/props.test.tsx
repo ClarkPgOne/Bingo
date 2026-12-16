@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest'
-import { compile } from '@bingo/compiler'
-import { mount, signal, nextTick } from '@bingo/core'
+import { compile } from '@bingox/compiler'
+import { mount, signal, nextTick } from 'bingox'
 
 it('passes a stable input through a private component without materializing props', () => {
   const { code } = compile(`

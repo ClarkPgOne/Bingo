@@ -1,4 +1,4 @@
-import { flushSync, mount, signal } from '@bingo/core'
+import { flushSync, mount, signal } from 'bingox'
 import { tree } from './model.js'
 
 function editable(children) {

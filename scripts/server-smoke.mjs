@@ -38,7 +38,7 @@ try {
     const html = snapshots[i]
     assert.ok(html.includes('<header data-finish="' + finish + '">'))
     assert.ok(html.includes('<output aria-live="polite">$18</output>'))
-    assert.doesNotMatch(html, /onclick|@bingo\/core\/server|\skey=/i)
+    assert.doesNotMatch(html, /onclick|bingox\/server|\skey=/i)
   }
   const chrome = existsSync('/Applications/Google Chrome.app/Contents/MacOS/Google Chrome')
   for (const engine of [chromium, firefox, webkit]) {
@@ -108,7 +108,7 @@ try {
       await page.goto(origin + '?finish=ink')
       const input = await page.locator('input[name="inscription"]').elementHandle()
       await input.evaluate((field) => {
-        field.value = 'Bingo'
+        field.value = 'Draft'
         field.focus({ preventScroll: true })
         field.setSelectionRange(1, 4, 'backward')
         document.querySelector('.quantity strong').replaceWith(document.createElement('s'))
@@ -122,7 +122,7 @@ try {
           field.selectionStart,
           field.selectionEnd,
         ]),
-        [true, 'Bingo', 1, 4],
+        [true, 'Draft', 1, 4],
       )
       assert.equal(await page.locator('.quantity strong').textContent(), '1')
       assert.equal(await page.locator('.quantity s').count(), 0)

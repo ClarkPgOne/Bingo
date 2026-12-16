@@ -1,6 +1,6 @@
-import { createRoot } from '@bingo/core'
-import { signal, trace } from '@bingo/core/debug'
-import { connectDevtools } from '@bingo/core/devtools'
+import { createRoot } from 'bingox'
+import { signal, trace } from 'bingox/debug'
+import { connectDevtools } from 'bingox/devtools'
 import { expect, it, onTestFinished, vi } from 'vitest'
 import { createFeed } from '../tools/devtools/src/feed'
 

@@ -5,7 +5,8 @@ import { cpus } from 'node:os'
 import { resolve } from 'node:path'
 import { build } from 'esbuild'
 import { chromium, firefox, webkit } from 'playwright'
-import { compile } from '@bingo/compiler'
+import { compile } from '@bingox/compiler'
+import { legacyImports } from './bench-imports.mjs'
 import { compile as baseline } from '../benchmarks/browsers/baseline-compiler.js'
 import { median } from './bench-browser.mjs'
 
@@ -15,7 +16,7 @@ const rounds = 11
 const warmups = 3
 const viewport = { width: 1280, height: 800 }
 const source = `
-  import { mount, signal, flushSync } from '@bingo/core'
+  import { mount, signal, flushSync } from 'bingox'
   export { flushSync }
 
   function Category() {
@@ -61,7 +62,7 @@ const source = `
 async function bundle(frozen) {
   const filename = 'inventory.jsx'
   const transform = frozen ? baseline : compile
-  const { code } = transform(source, { filename })
+  const { code } = transform(frozen ? legacyImports(source) : source, { filename })
   const result = await build({
     stdin: { contents: code, resolveDir: root, sourcefile: filename },
     alias: frozen

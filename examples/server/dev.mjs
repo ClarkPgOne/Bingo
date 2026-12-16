@@ -2,7 +2,7 @@ import { respond } from './respond.mjs'
 import { readFile } from 'node:fs/promises'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { createServer } from 'vite'
-import bingo from '@bingo/vite-plugin'
+import bingox from '@bingox/vite-plugin'
 
 /** Local development example. Keep Vite's module loader on the loopback interface. */
 export async function start(port = 5174) {
@@ -13,7 +13,7 @@ export async function start(port = 5174) {
     appType: 'custom',
     server: { host: '127.0.0.1', port, strictPort: port !== 0 },
     plugins: [
-      bingo({ server: true, hydrate: true }),
+      bingox({ server: true, hydrate: true }),
       {
         name: 'paper-trail',
         configureServer(server) {

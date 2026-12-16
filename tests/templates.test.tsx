@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
-import { compile } from '@bingo/compiler'
-import { mount, nextTick, onCleanup, signal, type Signal } from '@bingo/core'
+import { compile } from '@bingox/compiler'
+import { mount, nextTick, onCleanup, signal, type Signal } from 'bingox'
 
 describe('compiled HTML templates', () => {
   it('hoists one static skeleton, leaving all reads inside the component', () => {

@@ -1,5 +1,5 @@
 import type { Plugin } from 'vite'
-import { compile, toDiagnostic } from '@bingo/compiler'
+import { compile, toDiagnostic } from '@bingox/compiler'
 import { hotId, hotSource } from './hot.js'
 
 /** Run before Vite's TS transform. Preserve raw imports for source viewers. */

@@ -13,11 +13,11 @@ The subtotal reads the array, its length, and each row's price and quantity. The
 Use the Vite plugin in the application that compiles the component.
 
 ```ts
-import bingo from '@bingo/vite-plugin'
+import bingox from '@bingox/vite-plugin'
 
 export default {
   plugins: [
-    bingo({ debug: (file) => file.endsWith('/Counter.tsx') || file.endsWith('/Cart.tsx') }),
+    bingox({ debug: (file) => file.endsWith('/Counter.tsx') || file.endsWith('/Cart.tsx') }),
   ],
 }
 ```
@@ -25,8 +25,8 @@ export default {
 Wrap the synchronous setup that creates the cells you want to observe.
 
 ```ts
-import { mount } from '@bingo/core'
-import { trace } from '@bingo/core/debug'
+import { mount } from 'bingox'
+import { trace } from 'bingox/debug'
 import Counter from './Counter'
 
 const dispose = import.meta.env.DEV
@@ -41,13 +41,13 @@ The plugin instruments matching client modules only in development. The producti
 
 ## Trace deep state
 
-In [automatic mode](automatic.md), the compiler routes object and array declarations through `@bingo/store/debug` for matching development modules. A `const` collection uses `reactive`. A replaceable `let` collection uses `deepSignal`. Both reuse the store's existing proxies. The ordinary production store keeps its normal read and write paths.
+In [automatic mode](automatic.md), the compiler routes object and array declarations through `@bingox/store/debug` for matching development modules. A `const` collection uses `reactive`. A replaceable `let` collection uses `deepSignal`. Both reuse the store's existing proxies. The ordinary production store keeps its normal read and write paths.
 
 For an instrumented component such as this one, a click records a write to `cart.item.quantity` and then a change to `total` when the text binding reads it.
 
 ```tsx
 export default function Cart() {
-  'use bingo'
+  'use bingox'
   const cart = { item: { price: 12, quantity: 1 } }
   const total = cart.item.price * cart.item.quantity
   return <button onClick={() => cart.item.quantity++}>Total ${total}</button>

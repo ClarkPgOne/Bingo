@@ -13,10 +13,10 @@ The build writes a client manifest and hashed browser assets under `examples/ser
 
 ## Generate HTML
 
-Use `bingo({ server: true, hydrate: true })` for an app with separate client and SSR entries. Vite selects the string renderer during SSR. The matching browser transform emits hydration helpers. You can limit `hydrate` to matching filenames with a predicate. Include every JSX module in the interactive subtree. For direct compilation use `compile(source, { server: true })` on the server and `compile(source, { hydrate: true })` on the client.
+Pass `{ server: true, hydrate: true }` to the Vite plugin for an app with separate client and SSR entries. Vite selects the string renderer during SSR. The matching browser transform emits hydration helpers. You can limit `hydrate` to matching filenames with a predicate. Include every JSX module in the interactive subtree. For direct compilation use `compile(source, { server: true })` on the server and `compile(source, { hydrate: true })` on the client.
 
 ```tsx
-import { renderToString } from '@bingo/core/server'
+import { renderToString } from 'bingox/server'
 
 export function render(name: string) {
   return renderToString(() => <main><h1>{name}</h1></main>)
@@ -32,7 +32,7 @@ The synchronous renderer rejects deferred children. Both renderers reject raw pr
 Use `asyncComponent(load, view)` in a server JSX module. The loader receives props and the request signal. Once its promise resolves, the synchronous view receives the data and props in a new reactive scope. Use `renderToStringAsync` to await the finished HTML.
 
 ```tsx
-import { asyncComponent, renderToStringAsync } from '@bingo/core/server'
+import { asyncComponent, renderToStringAsync } from 'bingox/server'
 
 const Stock = asyncComponent(
   async (props: { sku: string }, signal) => {
@@ -84,7 +84,7 @@ function Editor() {
 ## Stream independent sections
 
 ```tsx
-import { defer, renderToStream } from '@bingo/core/server'
+import { defer, renderToStream } from 'bingox/server'
 
 export function stream(signal: AbortSignal) {
   return renderToStream(
@@ -114,10 +114,10 @@ The example sends the product and estimate as two sections. Its [HTTP adapter](.
 
 ## Reuse a region
 
-The [browser entry](../examples/server/src/boot.ts) observes the host with `activateWhenVisible` from `@bingo/core/island`. The [loaded module](../examples/server/src/activate.tsx) uses the same [quantity component](../examples/server/src/Quantity.tsx) as the server.
+The [browser entry](../examples/server/src/boot.ts) observes the host with `activateWhenVisible` from `bingox/island`. The [loaded module](../examples/server/src/activate.tsx) uses the same [quantity component](../examples/server/src/Quantity.tsx) as the server.
 
 ```tsx
-import { hydrate } from '@bingo/core/hydrate'
+import { hydrate } from 'bingox/hydrate'
 import { Quantity } from './Quantity'
 
 export default function activate(host: Element) {
@@ -141,7 +141,7 @@ export default function activate(host: Element) {
 Pass `{ replay: true }` to activate an island on the first eligible interaction or when it enters the viewport, whichever happens first. Start this small observer as soon as the host exists. Nothing can capture events before it runs.
 
 ```ts
-import { activateWhenVisible } from '@bingo/core/island'
+import { activateWhenVisible } from 'bingox/island'
 
 const host = document.querySelector('#cart')!
 const cart = activateWhenVisible(host, () => import('./activate-cart'), { replay: true })

@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest'
-import { compile } from '@bingo/compiler'
-import { element, mount, nextTick, signal, onCleanup, type Child } from '@bingo/core'
-import { reactive } from '@bingo/store'
+import { compile } from '@bingox/compiler'
+import { element, mount, nextTick, signal, onCleanup, type Child } from 'bingox'
+import { reactive } from '@bingox/store'
 
 type Item = { value?: string; children?: Item[] }
 

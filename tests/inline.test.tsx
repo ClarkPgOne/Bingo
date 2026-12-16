@@ -1,5 +1,5 @@
-import { compile } from '@bingo/compiler'
-import { derived, mount, nextTick, signal } from '@bingo/core'
+import { compile } from '@bingox/compiler'
+import { derived, mount, nextTick, signal } from 'bingox'
 import { describe, expect, it, vi } from 'vitest'
 
 describe('local JSX component inlining', () => {

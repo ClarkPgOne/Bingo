@@ -87,7 +87,7 @@ try {
     const html = await response.text()
     assert.ok(html.includes('<header data-finish="' + id + '">'))
     assert.ok(html.includes('<output aria-live="polite">$18</output>'))
-    assert.doesNotMatch(html, /<!--page-->|\?finish=|@bingo\/core\/server|\s(?:href|src)="\//)
+    assert.doesNotMatch(html, /<!--page-->|\?finish=|bingox\/server|\s(?:href|src)="\//)
   }
   for (const path of [
     'missing.html',

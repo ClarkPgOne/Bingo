@@ -1,5 +1,5 @@
-import { effect, createRoot, flushSync } from '@bingo/core'
-import { reactive } from '@bingo/store'
+import { effect, createRoot, flushSync } from 'bingox'
+import { reactive } from '@bingox/store'
 import { records, readRecord, writeRecord } from '../complex/model.js'
 
 // Measure general reactive(), independently of DOM creation and data generation.

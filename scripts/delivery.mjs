@@ -15,7 +15,7 @@ import { join, resolve } from 'node:path'
 
 const { version } = JSON.parse(readFileSync('package.json', 'utf8'))
 assert.match(version, /^\d+\.\d+\.\d+$/)
-const name = 'Bingo-' + version
+const name = 'BingoX-' + version
 const staging = mkdtempSync(join(tmpdir(), 'bingo-delivery-'))
 const folder = join(staging, name)
 const output = resolve('dist', name + '.tar.gz')
@@ -45,11 +45,11 @@ try {
     })
   }
   const notes = readFileSync('docs/release.md', 'utf8')
-  assert.ok(notes.startsWith('# Bingo ' + version + '\n'))
+  assert.ok(notes.startsWith('# BingoX ' + version + '\n'))
   writeFileSync(
     join(folder, 'README.md'),
     notes.split('## What changed')[0] +
-      '## Explore Bingo\n\nOpen site/index.html for the guides. Serve the site directory with a static HTTP server to run its playground. The static directory holds the pre-rendered example. The devtools directory contains the unpacked Chromium panel. The editor directory provides code snippets.\n',
+      '## Explore BingoX\n\nOpen site/index.html for the guides. Serve the site directory with a static HTTP server to run its playground. The static directory holds the pre-rendered example. The devtools directory contains the unpacked Chromium panel. The editor directory provides code snippets.\n',
   )
   execFileSync('tar', ['-czf', output, '-C', staging, name], {
     env: { ...process.env, COPYFILE_DISABLE: '1' },

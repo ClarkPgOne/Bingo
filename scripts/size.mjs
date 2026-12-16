@@ -21,9 +21,9 @@ const target = 4.5 * 1024
 const budget = 5 * 1024
 const size = gzipSync(code, { level: 9 }).byteLength
 await mkdir('dist', { recursive: true })
-await writeFile('dist/bingo.min.js', code)
+await writeFile('dist/bingox.min.js', code)
 console.log(
-  'Full @bingo/core  |  ' +
+  'Full bingox  |  ' +
     code.byteLength +
     ' B minified  |  ' +
     size +
@@ -33,5 +33,5 @@ console.log(
     budget +
     ' B',
 )
-if (size > budget) throw new Error('Bingo runtime exceeds 5 KiB gzip')
+if (size > budget) throw new Error('BingoX runtime exceeds 5 KiB gzip')
 if (size > target) console.warn('Core exceeds the 4.5 KiB target. Review the measured tradeoff.')

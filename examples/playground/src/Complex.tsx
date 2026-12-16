@@ -14,8 +14,8 @@ const cases = {
 }
 const names = {
   native: 'Vanilla JS',
-  bingo: 'Bingo',
-  before: 'Bingo',
+  bingo: 'BingoX',
+  before: 'BingoX',
   react: 'React',
   vue: 'Vue',
   solid: 'Solid',
@@ -140,7 +140,7 @@ function matrix(scene: Scene, mode: Mode, phase: Phase) {
             <tr class={'impl-' + id}>
               <th scope="row">
                 <i />
-                {id === 'record' ? 'Bingo' : names[id]}
+                {id === 'record' ? 'BingoX' : names[id]}
                 <small>
                   {id === 'record'
                     ? 'Per record'
@@ -172,7 +172,7 @@ function deltas(scene: Test, record = false) {
   return (
     <section class="panel gain">
       <h3>
-        Bingo before and after{' '}
+        BingoX before and after{' '}
         <small>
           {scenes[scene]}
           {scene === 'deep' ? (record ? ' (per record)' : ' (per field)') : ''} · A decrease means
@@ -233,7 +233,7 @@ function plot(other: Id, phase: Phase) {
   return (
     <>
       <div class="stability-key">
-        <span>Bingo after</span>
+        <span>BingoX after</span>
         <span>{label(other)}</span>
       </div>
       <div class="stability-plot">
@@ -247,7 +247,7 @@ function plot(other: Id, phase: Phase) {
           preserveAspectRatio="none"
           role="img"
           aria-label={
-            'Bingo and ' + label(other) + ' JS heap change after each garbage collection, in KiB'
+            'BingoX and ' + label(other) + ' JS heap change after each garbage collection, in KiB'
           }
         >
           <line
@@ -455,8 +455,9 @@ export function Complex() {
         )}
         {scene === 'deep' && (
           <p>
-            The earlier version of Bingo copied the changed path. The reactive API tracks individual
-            fields, while mutable tracks whole records. All three update the same 50 leaves.
+            The earlier version of BingoX copied the changed path. The reactive API tracks
+            individual fields, while mutable tracks whole records. All three update the same 50
+            leaves.
           </p>
         )}
         <Command />

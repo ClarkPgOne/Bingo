@@ -1,6 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest'
-import { effect, flushSync, mount, nextTick, signal } from '@bingo/core'
-import { scheduleFrames, type FrameTask } from '@bingo/core/frame'
+import { effect, flushSync, mount, nextTick, signal } from 'bingox'
+import { scheduleFrames, type FrameTask } from 'bingox/frame'
 
 afterEach(() => {
   vi.unstubAllGlobals()

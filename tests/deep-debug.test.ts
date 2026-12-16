@@ -1,8 +1,8 @@
 import { expect, it, vi } from 'vitest'
-import { createRoot, effect, nextTick, untrack } from '@bingo/core'
-import { computed, trace, type TraceEvent } from '@bingo/core/debug'
-import { reactive as plain } from '@bingo/store'
-import { deepSignal, reactive } from '@bingo/store/debug'
+import { createRoot, effect, nextTick, untrack } from 'bingox'
+import { computed, trace, type TraceEvent } from 'bingox/debug'
+import { reactive as plain } from '@bingox/store'
+import { deepSignal, reactive } from '@bingox/store/debug'
 
 function capture<T>(setup: () => T) {
   const events: TraceEvent[] = []

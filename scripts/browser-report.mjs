@@ -1,10 +1,3 @@
-const labels = {
-  native: 'Native JS',
-  bingo: '**Bingo**',
-  react: 'React',
-  vue: 'Vue',
-  solid: 'Solid',
-}
 const mib = (bytes) => (bytes === null ? '—' : (bytes / 1048576).toFixed(2))
 const ms = (n) => n.toFixed(3)
 const rate = (n) => n.toFixed(1)
@@ -22,13 +15,20 @@ const workloads = {
 }
 
 // Only invoked once all summaries have been independently checked against the raw trials.
-export function browserReport(meta, browsers, ids) {
+export function browserReport(meta, browsers, ids, brand = 'BingoX') {
+  const labels = {
+    native: 'Native JS',
+    bingo: '**' + brand + '**',
+    react: 'React',
+    vue: 'Vue',
+    solid: 'Solid',
+  }
   const engines = [browsers.chrome, browsers.firefox, browsers.webkit]
   const v = meta.versions
   const runtime = ids.length === 2
   const command = runtime ? 'runtime' : 'current'
   const lines = [
-    '# Bingo browser comparison',
+    `# ${brand} browser comparison`,
     '',
     meta.date +
       ' · ' +
@@ -56,7 +56,7 @@ export function browserReport(meta, browsers, ids) {
     '',
     'This target covers a fresh document through DOM commit. Bundle loading, layout and paint are outside the timer. Ratios use the stored measurements before rounding for display.',
     '',
-    '| Browser | Native ms | Bingo ms | Bingo / native | 1.5× limit ms | Within limit |',
+    `| Browser | Native ms | ${brand} ms | ${brand} / native | 1.5× limit ms | Within limit |`,
     '| --- | ---: | ---: | ---: | ---: | --- |',
   ]
   const row = (...values) => lines.push('| ' + values.join(' | ') + ' |')

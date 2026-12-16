@@ -7,7 +7,7 @@ import {
   signal,
   untrack,
   type Signal,
-} from '@bingo/reactivity'
+} from '@bingox/reactivity'
 import { Binding, Block, fragment, type Child } from './children.js'
 import { element } from './index.js'
 
@@ -243,7 +243,7 @@ export function listBlock<T>(
               const position = row.position
               // Only an unseen old row has a zero slot. Fresh and tentative rows
               // are outside the table, so reusing their keys also fails this check.
-              if (seen[position] !== 0) throw new Error('Bingo: duplicate key in <For>')
+              if (seen[position] !== 0) throw new Error('BingoX: duplicate key in <For>')
               seen[position] = 1
               if (position !== i) displaced++
               reordered ||= position < previous

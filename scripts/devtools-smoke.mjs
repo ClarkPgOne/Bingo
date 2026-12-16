@@ -66,7 +66,7 @@ try {
   })
   await tool.goto(origin + manifest.devtools_page)
   assert.deepEqual(await tool.evaluate(() => window.panelInfo), {
-    title: 'Bingo',
+    title: 'BingoX',
     icon: '',
     url: 'index.html',
   })

@@ -1,11 +1,11 @@
 import { expect, it } from 'vitest'
-import { compile } from '@bingo/compiler'
-import bingo from '@bingo/vite-plugin'
-import * as core from '@bingo/core'
-import * as store from '@bingo/store'
+import { compile } from '@bingox/compiler'
+import bingo from '@bingox/vite-plugin'
+import * as core from 'bingox'
+import * as store from '@bingox/store'
 
 const entry = `
-import {mount as start} from '@bingo/core'
+import {mount as start} from 'bingox'
 function Child() { let count = 1; return <b>{count}</b> }
 function App() {
   let count = 1, name = '', enabled = false
@@ -67,7 +67,7 @@ it('never indexes state by list position, conditional branch or ambiguous invoca
     '<Child />{[Child].length}',
     '<For each={values} by={v => v}>{() => <Child/>}</For>',
   ]) {
-    const source = "import { For } from '@bingo/core';" + entry.replace('<Child />', child)
+    const source = "import { For } from 'bingox';" + entry.replace('<Child />', child)
     expect(compile(source, { hot: true }).code.match(/= _bg_restore\(/g), child).toHaveLength(3)
   }
   for (const source of [
@@ -83,7 +83,7 @@ it('never indexes state by list position, conditional branch or ambiguous invoca
 
 it('leaves library exports, custom mounts, side effects and ambiguous instances alone', () => {
   for (const source of [
-    entry.replace('@bingo/core', 'somewhere-else'),
+    entry.replace('bingox', 'somewhere-else'),
     entry.replace('function App', 'export function App'),
     entry.replace('function App', 'log(); function App'),
     entry.replace('function App', 'eval("App"); function App'),
@@ -133,7 +133,7 @@ function devTransform() {
 it('routes an imported root and direct children through the entry without accepting stale exports', () => {
   const dev = devTransform()
   const main = dev(
-    "import {mount} from '@bingo/core'; import App from './App'; mount(App,'#app')",
+    "import {mount} from 'bingox'; import App from './App'; mount(App,'#app')",
     '/main.tsx',
   )
   expect(main).toContain('import.meta.hot.accept()')
@@ -169,7 +169,7 @@ it('skips cross-module handoff for ambiguous, conditional, dynamic or shadowed c
   const page = (body: string, imports = "import Child from './Child'") =>
     dev(
       imports +
-        "; import {mount} from '@bingo/core'; function App(){return <div>" +
+        "; import {mount} from 'bingox'; function App(){return <div>" +
         body +
         "</div>} mount(App,'#app')",
     )
@@ -298,9 +298,11 @@ function edits() {
     stop()
     const js = compile(source, { hot: true, automatic })
       .code.replace(
-        /import \{([^}]+)\} from ["']@bingo\/(core|store)["'];/g,
-        (_, fields: string, library: string) =>
-          'const {' + fields.replaceAll(' as ', ':') + '}=' + library + ';',
+        /import \{([^}]+)\} from ["'](bingox|@bingox\/store)["'];/g,
+        (_, fields: string, library: string) => {
+          const local = library === 'bingox' ? 'core' : 'store'
+          return 'const {' + fields.replaceAll(' as ', ':') + '}=' + local + ';'
+        },
       )
       .replaceAll('import.meta.hot', 'hot')
     new Function('hot', 'core', 'store', 'rows', js)(hot, core, store, rows)
@@ -316,7 +318,7 @@ function typeInto(input: HTMLInputElement, text: string) {
   input.dispatchEvent(new Event('input', { bubbles: true }))
 }
 
-const dynamic = `import {For, mount} from '@bingo/core'
+const dynamic = `import {For, mount} from 'bingox'
 function Draft(props){let text='';return <input bind:value={text}/>}
 function App(){return <section>{rows.map(row=><Draft key={row.id} />)}</section>}
 mount(App,'#app')`
@@ -419,7 +421,7 @@ it('uses the actual For key once and preserves the owner through nested branches
 })
 
 it('scopes repeated leaf keys by the entire recursive parent chain', () => {
-  const source = `import {mount} from '@bingo/core'
+  const source = `import {mount} from 'bingox'
  function Tree(props){
    let value=''
    return <section><input bind:value={value}/>

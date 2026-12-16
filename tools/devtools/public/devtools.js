@@ -1,4 +1,4 @@
-chrome.devtools.panels.create('Bingo', '', 'index.html', (panel) => {
+chrome.devtools.panels.create('BingoX', '', 'index.html', (panel) => {
   let frame
   function visible(shown) {
     if (!frame || frame.closed) return

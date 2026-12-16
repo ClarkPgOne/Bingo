@@ -1,5 +1,5 @@
-import { mount, nextTick, onCleanup, signal, type Signal } from '@bingo/core'
-import { reactive } from '@bingo/store'
+import { mount, nextTick, onCleanup, signal, type Signal } from 'bingox'
+import { reactive } from '@bingox/store'
 import { expect, it, vi } from 'vitest'
 
 it('isolates leaf writes across six levels of recursive components', async () => {

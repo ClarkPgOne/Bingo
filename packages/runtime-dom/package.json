@@ -1,5 +1,5 @@
 {
-  "name": "@bingo/runtime-dom",
+  "name": "@bingox/runtime-dom",
   "version": "1.1.0",
   "type": "module",
   "private": true,
@@ -15,6 +15,6 @@
     "dist"
   ],
   "dependencies": {
-    "@bingo/reactivity": "workspace:*"
+    "@bingox/reactivity": "workspace:*"
   }
 }

@@ -1,10 +1,10 @@
-# Embed a Bingo component
+# Embed a BingoX component
 
-Use `embed` from `@bingo/core/embed` to put a compiled Bingo component inside a dedicated HTML element. The host owns that element. Bingo owns its children and removes any existing content on mount. Only the host application needs React or Vue.
+Use `embed` from `bingox/embed` to put a compiled BingoX component inside a dedicated HTML element. The host owns that element. BingoX owns its children and removes any existing content on mount. Only the host application needs React or Vue.
 
 ## Compile the widget separately
 
-Keep the widget in a Bingo project with the Bingo Vite plugin. For example, save this as `src/Counter.tsx`.
+Keep the widget in a BingoX project with the BingoX Vite plugin. For example, save this as `src/Counter.tsx`.
 
 ```tsx
 export interface CounterProps {
@@ -32,25 +32,25 @@ To produce an ES module, use a library build in the widget project.
 ```ts
 // vite.config.ts
 import { defineConfig } from 'vite'
-import bingo from '@bingo/vite-plugin'
+import bingox from '@bingox/vite-plugin'
 
 export default defineConfig({
-  plugins: [bingo()],
+  plugins: [bingox()],
   build: {
     lib: { entry: 'src/Counter.tsx', formats: ['es'], fileName: () => 'counter.js' },
-    rollupOptions: { external: ['@bingo/core'] },
+    rollupOptions: { external: ['bingox'] },
   },
 })
 ```
 
-Run `vite build` in the widget project and copy `dist/counter.js` next to the host modules below. Use the same installation of `@bingo/core` for the compiled module and the embed helper so subscriptions and cleanup share one runtime. The host bundler resolves the imports. Keep the host's usual React JSX or Vue transform. The Bingo plugin processes JSX and TSX files in its project, so enabling it across React source would also transform React components.
+Run `vite build` in the widget project and copy `dist/counter.js` next to the host modules below. Use the same installation of `bingox` for the compiled module and the embed helper so subscriptions and cleanup share one runtime. The host bundler resolves the imports. Keep the host's usual React JSX or Vue transform. The BingoX plugin processes JSX and TSX files in its project, so enabling it across React source would also transform React components.
 
 ## Ordinary HTML
 
 Give the page a `<div id="counter"></div>` and a `<button id="rename">Rename</button>`. Run this module after those elements exist.
 
 ```js
-import { embed } from '@bingo/core/embed'
+import { embed } from 'bingox/embed'
 import { Counter } from './counter.js'
 
 const onCount = (count) => console.log(count)
@@ -68,8 +68,8 @@ Call `teardown()` before removing the container. In TypeScript, `embed(view, tar
 
 - `update(next)` replaces the complete set of own enumerable props. Include callbacks you want to keep. Omitting an optional property removes it.
 - Read `props.label` directly in JSX. Destructuring during setup captures only the first value. The props object is read-only and shallow. Replace nested objects or arrays when they change.
-- Updates preserve local state and use Bingo's normal queue. Await `nextTick()` from `@bingo/core` before reading updated DOM.
-- `dispose()` releases listeners and effects, runs cleanup and clears the container. Further updates and repeated disposal are harmless. Mounting another Bingo root into that container also disposes the old root.
+- Updates preserve local state and use BingoX's normal queue. Await `nextTick()` from `bingox` before reading updated DOM.
+- `dispose()` releases listeners and effects, runs cleanup and clears the container. Further updates and repeated disposal are harmless. Mounting another BingoX root into that container also disposes the old root.
 
 ## React
 
@@ -77,10 +77,10 @@ Use an empty ref container. Forward the current props after each commit and clea
 
 ```jsx
 import { useLayoutEffect, useRef } from 'react'
-import { embed } from '@bingo/core/embed'
+import { embed } from 'bingox/embed'
 import { Counter } from './counter.js'
 
-export function BingoCounter(props) {
+export function BingoXCounter(props) {
   const host = useRef(null)
   const widget = useRef(null)
 
@@ -101,7 +101,7 @@ export function BingoCounter(props) {
 }
 ```
 
-Render `<BingoCounter label="Votes" onCount={setVotes} />` from a React component.
+Render `<BingoXCounter label="Votes" onCount={setVotes} />` from a React component.
 
 ## Vue
 
@@ -110,7 +110,7 @@ Use a template ref and forward the widget's callback as a Vue event.
 ```vue
 <script setup>
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { embed } from '@bingo/core/embed'
+import { embed } from 'bingox/embed'
 import { Counter } from './counter.js'
 
 const props = defineProps({ label: { type: String, required: true } })
@@ -134,4 +134,4 @@ onBeforeUnmount(() => widget?.dispose())
 </template>
 ```
 
-Render `<BingoCounter label="Votes" @count="setVotes" />` from a Vue parent.
+Render `<BingoXCounter label="Votes" @count="setVotes" />` from a Vue parent.

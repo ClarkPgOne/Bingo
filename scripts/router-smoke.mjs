@@ -2,12 +2,12 @@ import assert from 'node:assert/strict'
 import { existsSync } from 'node:fs'
 import { build } from 'esbuild'
 import { chromium, firefox, webkit } from 'playwright'
-import { compile } from '@bingo/compiler'
+import { compile } from '@bingox/compiler'
 
 // Exercise production JSX, the packaged router and the actual browser history stack.
 const example = `
-  import { mount, onCleanup } from '@bingo/core'
-  import { createRouter } from '@bingo/router'
+  import { mount, onCleanup } from 'bingox'
+  import { createRouter } from '@bingox/router'
 
   let router, resume, attempt
   const audit = { guards: 0, aborted: 0, disposed: 0 }

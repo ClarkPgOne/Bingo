@@ -1,10 +1,10 @@
 import { createRequire } from 'node:module'
 import { expect, it, vi } from 'vitest'
 import { createApp, h, nextTick as vueTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { effect, nextTick, onCleanup } from '@bingo/core'
-import { embed, type Embedded } from '@bingo/core/embed'
+import { effect, nextTick, onCleanup } from 'bingox'
+import { embed, type Embedded } from 'bingox/embed'
 
-// Keep this TSX file on Bingo's JSX transform. The React host uses its own element factory.
+// Keep this TSX file on BingoX's JSX transform. The React host uses its own element factory.
 const require = createRequire(import.meta.url)
 const { createElement, useLayoutEffect, useRef } = require('react')
 const { createRoot } = require('react-dom/client')
@@ -106,7 +106,7 @@ it('stops the previous handle when another mount takes over the container', asyn
   expect(cleanup).toHaveBeenCalledTimes(2)
 })
 
-it('keeps Bingo state across React commits and disposes on React unmount', async () => {
+it('keeps BingoX state across React commits and disposes on React unmount', async () => {
   const cleanup = vi.fn()
   function Host(props: Props) {
     const host = useRef(null)

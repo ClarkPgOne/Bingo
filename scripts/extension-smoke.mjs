@@ -82,7 +82,7 @@ try {
   const tools = await target((url) => url.startsWith('devtools:'), 'DevTools window')
   const registration = await target(
     (url) => url.startsWith('chrome-extension://') && url.endsWith('/devtools.html'),
-    'Bingo DevTools registration',
+    'BingoX DevTools registration',
   )
   // This internal tab selector is specific to the pinned Chromium test build.
   await waitFor(
@@ -93,15 +93,15 @@ try {
         `(async ()=>{
     const UI=await import('./ui/legacy/legacy.js')
     const tabs=UI.InspectorView.InspectorView.instance().tabbedPane
-    const id=tabs.tabIds().find(id=>id.includes('extension')||id.includes('Bingo'))
+    const id=tabs.tabIds().find(id=>id.includes('extension')||id.includes('BingoX'))
     if(id)tabs.selectTab(id,true)
     return id
   })()`,
       ),
-    'Bingo tab',
+    'BingoX tab',
   )
   const panelURL = new URL('index.html', registration.url).href
-  const panel = await target((url) => url === panelURL, 'Bingo panel')
+  const panel = await target((url) => url === panelURL, 'BingoX panel')
   async function checkSubtotal(before, after) {
     const details = await waitFor(async () => {
       const values = await evaluate(

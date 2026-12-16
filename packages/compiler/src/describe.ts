@@ -81,7 +81,7 @@ interface Project {
 function projectContracts({ ts, program }: Project, filename: string, source: string) {
   const file = program.getSourceFile(filename)
   if (!file || file.text !== source) {
-    throw new Error('Bingo: provide a TypeScript program with the current source for ' + filename)
+    throw new Error('BingoX: provide a TypeScript program with the current source for ' + filename)
   }
   const checker = program.getTypeChecker()
   const module = checker.getSymbolAtLocation(file)
@@ -132,7 +132,7 @@ export function describeComponents(
       babelrc: false,
       parserOpts: { plugins: ['jsx', 'typescript'] },
     })
-    if (!ast) throw new Error('Bingo: failed to parse ' + filename)
+    if (!ast) throw new Error('BingoX: failed to parse ' + filename)
     const resolve = options.project && projectContracts(options.project, filename, source)
     const shapes: Shapes = new Map()
     const locals = new Map<string, { name: string; fn: View; location: t.Node }>()

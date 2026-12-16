@@ -1,5 +1,5 @@
-import { signal, onCleanup } from '@bingo/reactivity'
-import { component, type Child, type Component } from '@bingo/runtime-dom'
+import { signal, onCleanup } from '@bingox/reactivity'
+import { component, type Child, type Component } from '@bingox/runtime-dom'
 
 export interface LazyOptions {
   fallback?: () => Child
@@ -22,7 +22,7 @@ export function lazy<P extends object = object>(
     pending ??= Promise.resolve()
       .then(load)
       .then(({ default: view }) => {
-        if (typeof view !== 'function') throw new Error('Bingo: missing default component')
+        if (typeof view !== 'function') throw new Error('BingoX: missing default component')
         loaded = view
       })
       .finally(() => {
@@ -34,7 +34,7 @@ export function lazy<P extends object = object>(
       },
       (reason) => {
         content.value &&= () =>
-          options.error ? options.error(reason) : 'Bingo: component load failed'
+          options.error ? options.error(reason) : 'BingoX: component load failed'
       },
     )
     return () => content.value?.()

@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest'
-import { activateWhenVisible, type Island } from '@bingo/core/island'
+import { activateWhenVisible, type Island } from 'bingox/island'
 
 afterEach(() => {
   vi.unstubAllGlobals()

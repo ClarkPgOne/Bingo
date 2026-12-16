@@ -77,7 +77,7 @@ async function exercise(page, url, file, source, panelFile, leafFile) {
   await check(2, 0)
   assert.deepEqual(await selection(), [true, 1, 3, 'backward'])
   source = source
-    .replace('Hello, Bingo!', 'Edited heading')
+    .replace('Hello, BingoX!', 'Edited heading')
     .replace('import { Editor, Repeated, Draft }', 'import { Editor as Profile, Repeated, Draft }')
     .replace('<Editor />', '<div><Profile /></div>')
   writeFileSync(file, source)
@@ -249,9 +249,12 @@ mkdirSync('dist', { recursive: true })
 const temp = mkdtempSync(resolve('dist/hot-'))
 const root = join(temp, 'starter')
 try {
-  execFileSync(process.execPath, ['packages/create-bingo/index.mjs', root])
+  execFileSync(process.execPath, ['packages/create-bingox/index.mjs', root])
   // Use the starter's portable packages and the compiler's installed Babel dependencies offline.
-  cpSync(join(root, 'vendor'), join(root, 'node_modules/@bingo'), { recursive: true })
+  for (const pkg of ['core', 'router', 'store', 'vite-plugin']) {
+    const name = pkg === 'core' ? 'bingox' : '@bingox/' + pkg
+    cpSync(join(root, 'vendor', pkg), join(root, 'node_modules', name), { recursive: true })
+  }
   symlinkSync(
     resolve('packages/compiler/node_modules/@babel'),
     join(root, 'node_modules/@babel'),

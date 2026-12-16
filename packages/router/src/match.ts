@@ -1,4 +1,4 @@
-import type { Child, Component } from '@bingo/core'
+import type { Child, Component } from 'bingox'
 
 export type RouteProps = { params: Record<string, string>; query: URLSearchParams }
 export type Routes = Record<string, Component<RouteProps>>
@@ -26,10 +26,10 @@ export interface RouteMatch extends RouteProps {
 // turn into network-path references, including after URL normalization.
 export function localURL(url: string) {
   if (!url.startsWith('/') || url.startsWith('//') || /[\\#\t\r\n]/.test(url)) {
-    throw new Error('Bingo router: expected a path starting with / and no origin or fragment')
+    throw new Error('BingoX router: expected a path starting with / and no origin or fragment')
   }
   const { pathname, search } = new URL(url, 'https://bingo.invalid')
-  if (pathname.startsWith('//')) throw new Error('Bingo router: invalid path')
+  if (pathname.startsWith('//')) throw new Error('BingoX router: invalid path')
   return pathname + search
 }
 
@@ -66,7 +66,7 @@ export function createMatcher(routes: RouteTree) {
 
   function visit(table: RouteTree, parent: string, layouts: Layout[]) {
     if (!table || typeof table !== 'object' || ancestors.has(table))
-      throw new Error('Bingo router: invalid or circular route tree')
+      throw new Error('BingoX router: invalid or circular route tree')
     ancestors.add(table)
     const entries = Object.entries(table)
     // A literal child can still have a parameterized parent. Prefer it to
@@ -78,13 +78,13 @@ export function createMatcher(routes: RouteTree) {
         key !== '*' &&
         ((!layouts.length && !key.startsWith('/')) || key.includes('//') || /[?#\\]/.test(key))
       )
-        throw new Error('Bingo router: invalid route pattern ' + key)
+        throw new Error('BingoX router: invalid route pattern ' + key)
       const child = key.replace(/^\//, '')
       const path = child ? parent + '/' + child : parent || '/'
       if ((layouts.length || typeof value !== 'function') && path.includes(':')) {
         const names = partsOf(path).filter((part) => part.startsWith(':'))
         if (new Set(names).size !== names.length)
-          throw new Error('Bingo router: duplicate route parameter in ' + path)
+          throw new Error('BingoX router: duplicate route parameter in ' + path)
       }
       if (typeof value === 'function') {
         if (key === '*') {
@@ -96,13 +96,13 @@ export function createMatcher(routes: RouteTree) {
           })
           continue
         }
-        if (pages.has(path)) throw new Error('Bingo router: duplicate route ' + path)
+        if (pages.has(path)) throw new Error('BingoX router: duplicate route ' + path)
         const record = { pattern: path, parts: partsOf(path), layouts, page: value }
         pages.set(path, record)
         if (record.parts.some((p) => p.startsWith(':'))) dynamic.push(record)
       } else {
         if (key === '*' || !value || typeof value.layout !== 'function')
-          throw new Error('Bingo router: expected a page or layout for ' + path)
+          throw new Error('BingoX router: expected a page or layout for ' + path)
         const prefix = path.replace(/\/$/, '')
         visit(value.children, prefix, [
           ...layouts,

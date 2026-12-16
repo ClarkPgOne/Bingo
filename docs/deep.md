@@ -1,11 +1,11 @@
 # Nested objects and arrays
 
-Use `reactive` from `@bingo/store` to edit individual fields of a record in place. The standalone starter includes this package and shares one core runtime with the application.
+Use `reactive` from `@bingox/store` to edit individual fields of a record in place. The standalone starter includes this package and shares one core runtime with the application.
 
 ## Inside a component
 
 ```tsx
-import { reactive } from '@bingo/store'
+import { reactive } from '@bingox/store'
 
 export function Cart() {
   const cart = reactive({
@@ -31,8 +31,8 @@ Keep the proxy in a `const`. Clicking **Add one** notifies only readers of that 
 ## In plain TypeScript
 
 ```ts
-import { computed, createRoot, effect, nextTick } from '@bingo/core'
-import { reactive } from '@bingo/store'
+import { computed, createRoot, effect, nextTick } from 'bingox'
+import { reactive } from '@bingox/store'
 
 const state = reactive({ lines: [{ price: 5, count: 2 }] })
 const dispose = createRoot((stop) => {
@@ -54,7 +54,7 @@ The first output is 10. After the two synchronous changes are batched, the outpu
 If a row displays one computed result or always refreshes as a whole, subscribe to the record. `mutable` keeps the original object. Inside a synchronous `mutate` callback, you can change data at any depth. Each click below notifies only subscribers to this record.
 
 ```tsx
-import { mutable } from '@bingo/store'
+import { mutable } from '@bingox/store'
 
 export function Stock() {
   const row = mutable({ product: { inventory: { count: 10 } } })
@@ -86,7 +86,7 @@ Run `npm run bench:cache -- --fresh` for a second check with a new Node process 
 
 ## Tracking scope and cost
 
-- Bingo wraps plain objects and arrays when a branch is first read. It never traverses the whole tree during proxy creation. Aliases share a proxy and circular references work. A single `WeakMap` entry maps each original object to its proxy. Bingo recognizes the underlying object as needed when you pass a proxy back in or assign it to another field. It adds no fields or symbols to the original data.
+- BingoX wraps plain objects and arrays when a branch is first read. It never traverses the whole tree during proxy creation. Aliases share a proxy and circular references work. A single `WeakMap` entry maps each original object to its proxy. BingoX recognizes the underlying object as needed when you pass a proxy back in or assign it to another field. It adds no fields or symbols to the original data.
 - Read the full path in JSX, `computed` or `effect`. Saving `const address = cart.user.address` keeps a reference to the original address even if its parent property changes later. Destructured strings and numbers are snapshots too.
 - Writes to an existing data property skip notification if `Object.is` reports equality. Adding or deleting a key notifies `Object.keys(obj)` subscribers and readers of the corresponding `key in obj` expression. Reading a missing field subscribes to future writes to it.
 - Array indices and `length` have independent subscriptions. `push`, `splice`, writing past the end and shortening `length` notify the affected readers. `delete list[i]` leaves a hole and preserves the length.

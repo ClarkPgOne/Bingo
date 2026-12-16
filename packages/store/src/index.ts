@@ -1,4 +1,4 @@
-import { createDependency, signal, type Signal } from '@bingo/core'
+import { createDependency, signal, type Signal } from 'bingox'
 import { reactive } from './deep.js'
 
 /** A flat record with one dependency per field. Replace nested objects instead of mutating them. */
@@ -14,7 +14,7 @@ export function createStore<T extends Record<string, unknown>>(initial: T) {
   function patch(values: Partial<T>) {
     for (const key of Object.keys(values) as (keyof T)[]) {
       const field = fields.get(key)
-      if (!field) throw new Error('Bingo store: unknown field ' + String(key))
+      if (!field) throw new Error('BingoX store: unknown field ' + String(key))
       field.value = values[key] as T[keyof T]
     }
   }

@@ -156,7 +156,7 @@ it('keeps the shop usable in memory if storage is unavailable, then saves on a l
 
 it('publishes matching inventory and order totals together for each committed change', async () => {
   const { shop, product, place, finish } = await reload()
-  const { effect, nextTick } = await import('@bingo/core')
+  const { effect, nextTick } = await import('bingox')
   const sku = 'NT-03'
   const counts: number[][] = []
   const stop = effect(() => {

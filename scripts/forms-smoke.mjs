@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { existsSync } from 'node:fs'
 import { build } from 'esbuild'
-import { compile } from '@bingo/compiler'
+import { compile } from '@bingox/compiler'
 import { chromium, firefox, webkit } from 'playwright'
 
 const jsx = `
@@ -37,7 +37,7 @@ const server = await bundle(
   jsx,
   { server: true },
   `
-  import {renderToString} from '@bingo/core/server'
+  import {renderToString} from 'bingox/server'
   document.querySelector('main').innerHTML = renderToString(Filters)
 `,
 )
@@ -45,7 +45,7 @@ const client = await bundle(
   jsx,
   { hydrate: true },
   `
-  import {hydrate} from '@bingo/core/hydrate'
+  import {hydrate} from 'bingox/hydrate'
   window.dispose = hydrate(Filters,'main')
 `,
 )
@@ -53,7 +53,7 @@ const direct = await bundle(
   jsx,
   {},
   `
-  import {mount} from '@bingo/core'
+  import {mount} from 'bingox'
   window.dispose = mount(Filters,'main')
 `,
 )

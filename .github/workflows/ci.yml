@@ -10,12 +10,12 @@ permissions:
   contents: read
 
 concurrency:
-  group: bingo-ci-${{ github.event.pull_request.number || github.ref }}
+  group: bingox-ci-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 jobs:
   verify:
-    name: Verify Bingo
+    name: Verify BingoX
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     env:
@@ -34,6 +34,8 @@ jobs:
         run: ./node_modules/.bin/playwright install --with-deps chromium firefox webkit
       - name: Check types, tests, memory, size, benchmark data and playground
         run: npm run check
+      - name: Test the standalone npm packages offline
+        run: npm run test:npm
       - name: Verify the installer, site, editor, forms, hot updates, SSR and static generation
         run: npm run test:delivery
       - name: Check out the base revision for performance comparisons
@@ -58,16 +60,18 @@ jobs:
         if: always() && hashFiles('test-results/performance.json') != ''
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: bingo-performance
+          name: bingox-performance
           path: test-results/performance.json
           retention-days: 14
       - name: Archive the verified delivery
         if: github.event_name == 'push'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: bingo-delivery
+          name: bingox-delivery
           path: |
-            dist/Bingo-*.tar.gz
-            dist/Bingo-*.sha256
+            dist/BingoX-*.tar.gz
+            dist/BingoX-*.sha256
+            dist/npm/*/*.tgz
+            dist/npm/*/SHA256SUMS
           if-no-files-found: error
           retention-days: 30

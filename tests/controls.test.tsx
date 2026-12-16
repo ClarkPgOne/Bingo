@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest'
-import { compile } from '@bingo/compiler'
-import { element, mount, nextTick, signal } from '@bingo/core'
+import { compile } from '@bingox/compiler'
+import { element, mount, nextTick, signal } from 'bingox'
 
 const field =
   'function Field(){let name="Jane";return <label><input type="text" bind:value={name}/><span>{name}</span></label>}'

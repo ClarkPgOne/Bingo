@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { compile } from '@bingo/compiler'
+import { compile } from '@bingox/compiler'
 
 it('leaves module and helper variables alone and generates usable source maps', () => {
   const input =
@@ -17,7 +17,7 @@ it('detects unsupported spread attributes and read-only bindings at compile time
     /writable/,
   )
   expect(() =>
-    compile("import {derived as calc} from '@bingo/core'; function App(){const a=calc(()=>1);a++}"),
+    compile("import {derived as calc} from 'bingox'; function App(){const a=calc(()=>1);a++}"),
   ).toThrow(/read-only/)
   expect(() => compile('function App(){let x=1; [x]=[2]}')).toThrow(/individually/)
 })

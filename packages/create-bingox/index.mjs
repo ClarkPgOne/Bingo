@@ -22,12 +22,12 @@ await manifest(target, {
   type: 'module',
   scripts: { dev: 'vite', build: 'tsc --noEmit && vite build', preview: 'vite preview' },
   dependencies: {
-    '@bingo/core': 'file:vendor/core',
-    '@bingo/router': 'file:vendor/router',
-    '@bingo/store': 'file:vendor/store',
+    bingox: 'file:vendor/core',
+    '@bingox/router': 'file:vendor/router',
+    '@bingox/store': 'file:vendor/store',
   },
   devDependencies: {
-    '@bingo/vite-plugin': 'file:vendor/vite-plugin',
+    '@bingox/vite-plugin': 'file:vendor/vite-plugin',
     vite: workspace.devDependencies.vite,
     typescript: workspace.devDependencies.typescript,
   },
@@ -52,7 +52,7 @@ for (const pkg of ['core', 'router', 'store', 'vite-plugin']) {
     platform: plugin ? 'node' : 'browser',
     target: 'es2022',
     // The router and store share the app's active effect, cleanup owner and flush queue.
-    external: plugin ? Object.keys(babel) : pkg === 'router' ? ['@bingo/core'] : [],
+    external: plugin ? Object.keys(babel) : pkg === 'router' ? ['bingox'] : [],
     outfile: join(dir, 'index.js'),
   })
   if (core)
@@ -71,7 +71,7 @@ for (const pkg of ['core', 'router', 'store', 'vite-plugin']) {
   }
   await cp(join(packages, '../LICENSE'), join(dir, 'LICENSE'))
   await manifest(dir, {
-    name: '@bingo/' + pkg,
+    name: core ? 'bingox' : '@bingox/' + pkg,
     license: workspace.license,
     version: workspace.version,
     type: 'module',
@@ -93,7 +93,7 @@ for (const pkg of ['core', 'router', 'store', 'vite-plugin']) {
           },
         }
       : {}),
-    ...(usesCore ? { peerDependencies: { '@bingo/core': workspace.version } } : {}),
+    ...(usesCore ? { peerDependencies: { bingox: workspace.version } } : {}),
     ...(plugin ? { dependencies: babel, peerDependencies: { vite: '^7.0.0' } } : {}),
   })
   for (const module of core ? ['core', 'reactivity', 'scheduler', 'runtime-dom'] : [pkg]) {
@@ -107,7 +107,7 @@ for (const pkg of ['core', 'router', 'store', 'vite-plugin']) {
         '',
       )
       // Only core embeds its internal packages. Router and store resolve the same core peer as JS.
-      if (core) content = content.replace(/['"]@bingo\/([\w-]+)['"]/g, "'../$1/index.js'")
+      if (core) content = content.replace(/['"]@bingox\/([\w-]+)['"]/g, "'../$1/index.js'")
       await writeFile(join(out, file), content)
     }
   }

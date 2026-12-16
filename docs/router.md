@@ -1,13 +1,13 @@
 # Routing
 
-Create a router in component setup or inside `createRoot`. Bingo removes the browser listener when its owner is disposed. The default hash mode works on a static host. For example, `router.href('/items/7')` returns `#/items/7`. Render the active page with `<router.View />`.
+Create a router in component setup or inside `createRoot`. BingoX removes the browser listener when its owner is disposed. The default hash mode works on a static host. For example, `router.href('/items/7')` returns `#/items/7`. Render the active page with `<router.View />`.
 
 ## History mode
 
 Use history mode for URLs like `/shop/items/7?tab=stock`. Configure the host to serve the application entry on direct requests under `/shop/`, including nested paths. Keep assets and API routes outside the rewrite.
 
 ```tsx
-import { createRouter, type Routes } from '@bingo/router'
+import { createRouter, type Routes } from '@bingox/router'
 
 const routes: Routes = {
   '/': () => <h1>Catalog</h1>,
@@ -48,7 +48,7 @@ Read `router.path` for the application path and `router.url` to include the quer
 Flat maps still use `Routes`. Use `RouteTree` to mix pages with layouts. Each layout has its own child table. Place `{props.children}` once where the selected child should appear.
 
 ```tsx
-import { createRouter, type RouteTree } from '@bingo/router'
+import { createRouter, type RouteTree } from '@bingox/router'
 
 const routes: RouteTree = {
   '/': () => <h1>Home</h1>,
@@ -125,7 +125,7 @@ While an asynchronous guard runs, the last accepted page stays visible. The firs
 Use `matchRoute` without browser globals or a mounted component. Strip the deployment prefix before matching.
 
 ```ts
-import { matchRoute } from '@bingo/router'
+import { matchRoute } from '@bingox/router'
 
 const match = matchRoute(routes, '/items/7?tab=stock')
 const { page, pattern, params, query } = match

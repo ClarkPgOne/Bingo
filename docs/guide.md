@@ -2,13 +2,13 @@
 
 ## 1. State and expressions
 
-In `.jsx` and `.tsx` files with the Bingo plugin enabled, the compiler transforms top-level variables in capitalized components and default-exported components. It respects lexical scope, so parameters and local declarations with the same name stay independent.
+In `.jsx` and `.tsx` files with the BingoX plugin enabled, the compiler transforms top-level variables in capitalized components and default-exported components. It respects lexical scope, so parameters and local declarations with the same name stay independent.
 
 ```tsx
-import { derived, effect, onCleanup } from '@bingo/core'
+import { derived, effect, onCleanup } from 'bingox'
 
 export function Greeting() {
-  let name = 'Bingo'
+  let name = 'BingoX'
   const greeting = derived(() => name.trim() || 'friend')
 
   effect(() => {
@@ -34,15 +34,15 @@ export function Greeting() {
 - `derived` is a compiler macro. Use a named import and a top-level `const`. Its value is computed on demand and recomputed after dependencies change. Keep the calculation pure.
 - Replace objects and arrays with expressions such as `profile = {...profile, name}` and `list = [...list, item]`. Direct mutations such as `profile.name = name` and `list.push(item)` do not notify shallow subscribers. For in-place updates, see [reactive and mutable](deep.md).
 - Put state-dependent branches in JSX expressions. A plain `if` during component setup runs only once.
-- Use `onClick={handler}` and similar props for native events. Bingo inserts text through `Text` nodes by default. Your application must validate the sources of URL attributes.
-- Use `bind:value` on text inputs and single-select dropdowns. If the initial value is numeric, Bingo converts input with `Number`, which turns an empty string into 0. Use `bind:checked` for checkboxes. See [form bindings](forms.md) for multiple selection arrays and text committed after IME composition.
+- Use `onClick={handler}` and similar props for native events. BingoX inserts text through `Text` nodes by default. Your application must validate the sources of URL attributes.
+- Use `bind:value` on text inputs and single-select dropdowns. If the initial value is numeric, BingoX converts input with `Number`, which turns an empty string into 0. Use `bind:checked` for checkboxes. See [form bindings](forms.md) for multiple selection arrays and text committed after IME composition.
 
 For a component that edits plain arrays in place, try [automatic mode](automatic.md). The directive also enables inferred calculations and keyed array maps. Check [compiler diagnostics](diagnostics.md) for error codes and hints.
 
 ## 2. Components, props and lists
 
 ```tsx
-import { For } from '@bingo/core'
+import { For } from 'bingox'
 
 function Label(props: { title: string }) {
   return <span>{props.title}</span>
@@ -77,7 +77,7 @@ The `by` function on `For` must return a stable key unique within the list. The 
 ## 3. Reactivity in plain TypeScript
 
 ```ts
-import { signal, computed, effect, nextTick } from '@bingo/core'
+import { signal, computed, effect, nextTick } from 'bingox'
 
 const count = signal(1)
 const double = computed(() => count.value * 2)
@@ -101,11 +101,11 @@ The effect first prints 2. The two synchronous writes are batched and it then pr
 The standalone starter includes the runtime, store, router and Vite plugin. The [store admin example](../examples/playground/src/admin/Admin.tsx) combines the three runtime packages. Try the inventory filter at `#/admin/inventory?stock=low`.
 
 ```tsx
-import { lazy, mount } from '@bingo/core'
-import { createStore } from '@bingo/store'
-import { createRouter } from '@bingo/router'
+import { lazy, mount } from 'bingox'
+import { createStore } from '@bingox/store'
+import { createRouter } from '@bingox/router'
 
-const profile = createStore({ name: 'Bingo', online: true })
+const profile = createStore({ name: 'BingoX', online: true })
 const About = lazy(() => import('./About'), {
   fallback: () => <p>Loading...</p>,
   error: () => <p>Could not load the page.</p>,
@@ -140,7 +140,7 @@ The initial object defines the store fields. `patch` notifies subscribers only f
 
 ## 5. Hot updates
 
-The standalone starter uses `bingo({ hot: true })` in `vite.config.ts`. Click its counter and change the heading in `src/main.tsx`. Vite disposes the old root and mounts the new code with the saved counter value. Change the initial count to give that field a fresh start. The compiler omits this code from production builds, server transforms and the compiled-source viewer.
+The standalone starter passes `{ hot: true }` to the Vite plugin in `vite.config.ts`. Click its counter and change the heading in `src/main.tsx`. Vite disposes the old root and mounts the new code with the saved counter value. Change the initial count to give that field a fresh start. The compiler omits this code from production builds, server transforms and the compiled-source viewer.
 
 Use one entry ending in `mount(App, '#app')` with an imported `mount` and a literal selector. The root can be a local capitalized function with a block body or a relative import. Only the mount call can reference it. Keep the other top-level statements to imports, type declarations and functions. Exports in the entry, multiple roots and top-level side effects fall back to Vite's normal update behavior.
 
@@ -148,7 +148,7 @@ The plugin follows directly rendered components across `.tsx` and `.jsx` files. 
 
 ```tsx
 // src/main.tsx
-import { mount } from '@bingo/core'
+import { mount } from 'bingox'
 import App from './App'
 mount(App, '#app')
 ```
@@ -179,7 +179,7 @@ export function Editor() {
 
 The compiler saves `let` fields initialized with string, number or boolean literals. Identity follows the selector, component chain, import path, export and field name. Renaming an import alias or adding an HTML wrapper keeps the same identity. Changing a default, its type or the source module resets the field. Objects, arrays and function results start fresh.
 
-A single directly rendered component can omit its key. For multiple instances of the same local or imported component, give every instance a unique string or numeric literal key. Declare `key` in the component's props when using TypeScript. Bingo passes it through to the component.
+A single directly rendered component can omit its key. For multiple instances of the same local or imported component, give every instance a unique string or numeric literal key. Declare `key` in the component's props when using TypeScript. BingoX passes it through to the component.
 
 ```tsx
 function Draft(props: { key: string }) {
@@ -215,12 +215,12 @@ function Addresses() {
 
 A hot update keeps the visible draft. Switching addresses unmounts the previous draft and clears its saved fields. Returning to that address starts fresh. Use a parent field to keep a draft beyond the lifetime of its branch.
 
-Hot updates also follow nested `&&` and `?:` branches under HTML elements and fragments. Give each possible arm a distinct literal key. When the condition turns false during normal use, Bingo discards the old fields immediately.
+Hot updates also follow nested `&&` and `?:` branches under HTML elements and fragments. Give each possible arm a distinct literal key. When the condition turns false during normal use, BingoX discards the old fields immediately.
 
 For a changing list, put the component inside a `For` callback. The development transform reuses the key returned by `by` for each row. A row can contain several distinct components. A repeated component in the same row still needs a unique literal key per occurrence.
 
 ```tsx
-import { For } from '@bingo/core'
+import { For } from 'bingox'
 
 function RowEditor(props: { label: string }) {
   let draft = ''
@@ -255,6 +255,6 @@ function Branch(props: { folder: Folder; key?: string }): JSX.Element {
 }
 ```
 
-Use stable strings or finite numbers. Duplicate keys, holes, accessor keys and custom `map` methods skip array draft restoration. Duplicate `For` keys remain an application error. Keep the renderer as a single expression or a single return. A component used by multiple independent lists, by both conditional and unconditional sites, in arbitrary callbacks or through ambiguous aliases skips the handoff. Namespace imports and package imports also skip it. Bingo never matches a draft by DOM position or array index.
+Use stable strings or finite numbers. Duplicate keys, holes, accessor keys and custom `map` methods skip array draft restoration. Duplicate `For` keys remain an application error. Keep the renderer as a single expression or a single return. A component used by multiple independent lists, by both conditional and unconditional sites, in arbitrary callbacks or through ambiguous aliases skips the handoff. Namespace imports and package imports also skip it. BingoX never matches a draft by DOM position or array index.
 
 A unique directly bound control can restore focus and text selection, including selection direction. The field, tag, input type, ID and name must be compatible. Ambiguous bindings and controls that have lost their identity skip focus restoration. Vite stores the snapshot in memory. Register external resources with `onCleanup` during setup. A full page refresh starts over.

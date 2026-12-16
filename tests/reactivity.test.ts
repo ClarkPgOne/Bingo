@@ -8,9 +8,9 @@ import {
   nextTick,
   flushSync,
   untrack,
-} from '@bingo/core'
-import { queueJob } from '@bingo/scheduler'
-import { createStore } from '@bingo/store'
+} from 'bingox'
+import { queueJob } from '@bingox/scheduler'
+import { createStore } from '@bingox/store'
 
 describe('reactive graph', () => {
   it('batches synchronous writes and ignores identical values', async () => {

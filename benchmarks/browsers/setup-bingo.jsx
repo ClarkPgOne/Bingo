@@ -1,5 +1,5 @@
 // No DOM or proxy construction. Use the same JSX and public API for both builds.
-import { createRoot, effect, flushSync, signal } from '@bingo/core'
+import { createRoot, effect, flushSync, signal } from 'bingox'
 
 export function sample(kind, count, passes) {
   const cells = Array.from({ length: count }, (_, i) => signal(i + 1))

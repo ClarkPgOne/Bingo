@@ -2,6 +2,7 @@ import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import {
   copyFileSync,
+  cpSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -21,13 +22,15 @@ const manifests = readdirSync('packages', { withFileTypes: true })
   .sort()
   .map((dir) => [dir, json('packages/' + dir + '/package.json')])
 const names = new Set(manifests.map(([, pkg]) => pkg.name))
-const output = resolve('dist/release', version)
+const registry = process.argv.includes('--npm')
+const output = resolve(registry ? 'dist/npm' : 'dist/release', version)
 const temp = mkdtempSync(join(tmpdir(), 'bingo-pack-'))
 const checksums = []
 mkdirSync(output, { recursive: true })
 
 try {
   for (const [dir, pkg] of manifests) {
+    if (registry && dir !== 'create-bingox') continue
     const src = resolve('packages', dir)
     const dest = join(temp, dir)
     assert.equal(pkg.version, version, pkg.name)
@@ -36,11 +39,11 @@ try {
     copyFileSync('LICENSE', join(dest, 'LICENSE'))
     pkg.repository = {
       type: 'git',
-      url: 'git+https://github.com/ClarkPgOne/Bingo.git',
+      url: 'git+https://github.com/ClarkPgOne/bingox.git',
       directory: 'packages/' + dir,
     }
-    pkg.homepage = 'https://github.com/ClarkPgOne/Bingo#readme'
-    if (dir === 'create-bingo') {
+    pkg.homepage = 'https://github.com/ClarkPgOne/bingox#readme'
+    if (dir === 'create-bingox') {
       // Assemble the starter once. npm ignores nested .gitignore files.
       execFileSync(process.execPath, [join(src, 'index.mjs'), join(dest, 'template')])
       rmSync(join(dest, 'template', '.gitignore'))
@@ -71,30 +74,88 @@ try {
         if (spec === 'workspace:*' && names.has(name)) pkg.dependencies[name] = version
       }
     }
-    const manifest = JSON.stringify(pkg, null, 2) + '\n'
-    assert.ok(!manifest.includes('workspace:'), pkg.name)
-    writeFileSync(join(dest, 'package.json'), manifest)
-    const [archive] = JSON.parse(
-      execFileSync(
-        'npm',
-        ['pack', '--json', '--offline', '--ignore-scripts', '--pack-destination', output],
-        { cwd: dest, encoding: 'utf8' },
-      ),
-    )
-    const files = new Set(archive.files.map((f) => f.path))
-    assert.ok(files.has('LICENSE') && files.has('package.json'))
-    for (const entry of Object.values(pkg.exports ?? {})) {
-      for (const file of typeof entry === 'string' ? [entry] : Object.values(entry)) {
-        assert.ok(files.has(file.slice(2)), pkg.name + ' missing ' + file)
-      }
-    }
-    const digest = createHash('sha256')
-      .update(readFileSync(join(output, archive.filename)))
-      .digest('hex')
-    checksums.push(digest + '  ' + archive.filename)
+    if (registry) {
+      // The portable core embeds the scheduler, reactivity and DOM bindings.
+      // Keep the starter's nested manifests private, even in a public package.
+      const core = join(dest, 'template/vendor/core')
+      publishable(
+        core,
+        'core',
+        'bingox',
+        'Reactive UI bindings and a direct DOM runtime for TypeScript and JavaScript',
+      )
+      publishable(
+        dest,
+        dir,
+        'create-bingox',
+        'Create a BingoX application with TypeScript, JSX and Vite',
+        pkg,
+      )
+    } else pack(dest, pkg)
   }
+  assert.equal(checksums.length, registry ? 2 : manifests.length)
   writeFileSync(join(output, 'SHA256SUMS'), checksums.join('\n') + '\n')
   console.log('Packed ' + checksums.length + ' packages into ' + output)
 } finally {
   rmSync(temp, { recursive: true, force: true })
+}
+
+function publishable(
+  source,
+  dir,
+  name,
+  description,
+  original = json(join(source, 'package.json')),
+) {
+  const dest = join(temp, 'npm-' + name)
+  cpSync(source, dest, { recursive: true })
+  const pkg = { ...original }
+  assert.equal(pkg.name, name)
+  assert.equal(pkg.version, version)
+  assert.equal(pkg.private, true)
+  assert.equal(pkg.license, 'MIT')
+  assert.ok(!pkg.scripts && !pkg.dependencies && !pkg.peerDependencies && !pkg.optionalDependencies)
+  delete pkg.private
+  pkg.description = description
+  pkg.repository = {
+    type: 'git',
+    url: 'git+https://github.com/ClarkPgOne/bingox.git',
+    directory: 'packages/' + dir,
+  }
+  pkg.homepage = 'https://github.com/ClarkPgOne/bingox#readme'
+  pkg.bugs = { url: 'https://github.com/ClarkPgOne/bingox/issues' }
+  pkg.publishConfig = { registry: 'https://registry.npmjs.org/', access: 'public' }
+  copyFileSync(join('packages', dir, 'README.md'), join(dest, 'README.md'))
+  pack(dest, pkg)
+}
+
+function pack(dest, pkg) {
+  const manifest = JSON.stringify(pkg, null, 2) + '\n'
+  assert.ok(!manifest.includes('workspace:'), pkg.name)
+  writeFileSync(join(dest, 'package.json'), manifest)
+  const [archive] = JSON.parse(
+    execFileSync(
+      'npm',
+      ['pack', '--json', '--offline', '--ignore-scripts', '--pack-destination', output],
+      { cwd: dest, encoding: 'utf8' },
+    ),
+  )
+  const files = new Set(archive.files.map((f) => f.path))
+  assert.ok(files.has('LICENSE') && files.has('package.json'))
+  if (registry) {
+    assert.ok(files.has('README.md'))
+    assert.equal(archive.name, pkg.name)
+    assert.equal(archive.version, version)
+    for (const path of files)
+      assert.doesNotMatch(path, /(^|\/)(node_modules|\.env[^/]*|\.npmrc|\.git|\.DS_Store)(\/|$)/)
+  }
+  for (const entry of Object.values(pkg.exports ?? {})) {
+    for (const file of typeof entry === 'string' ? [entry] : Object.values(entry)) {
+      assert.ok(files.has(file.slice(2)), pkg.name + ' missing ' + file)
+    }
+  }
+  const digest = createHash('sha256')
+    .update(readFileSync(join(output, archive.filename)))
+    .digest('hex')
+  checksums.push(digest + '  ' + archive.filename)
 }

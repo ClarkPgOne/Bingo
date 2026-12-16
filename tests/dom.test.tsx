@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { mount, derived, For, nextTick, onCleanup, signal, type Child } from '@bingo/core'
-import { createRouter } from '@bingo/router'
+import { mount, derived, For, nextTick, onCleanup, signal, type Child } from 'bingox'
+import { createRouter } from '@bingox/router'
 
 let host: HTMLDivElement
 let dispose: (() => void) | undefined
@@ -102,7 +102,7 @@ it('handles two-way numeric, text, select and checkbox bindings', async () => {
   const select = find<HTMLSelectElement>('select')
   expect(n.value).toBe('1')
   expect(select.value).toBe('b')
-  name.value = 'Bingo'
+  name.value = 'BingoX'
   name.dispatchEvent(new Event('input'))
   n.value = '10'
   n.dispatchEvent(new Event('input'))
@@ -110,7 +110,7 @@ it('handles two-way numeric, text, select and checkbox bindings', async () => {
   select.value = 'a'
   select.dispatchEvent(new Event('change'))
   await nextTick()
-  expect(find('p').textContent).toBe('Bingo-12-a')
+  expect(find('p').textContent).toBe('BingoX-12-a')
   expect(find('p').getAttribute('aria-hidden')).toBe('false')
   expect(find('p').style.color).toBe('red')
   find('button').click()

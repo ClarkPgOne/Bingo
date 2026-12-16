@@ -1,11 +1,11 @@
-# Bingo
+# BingoX
 
 **Write state with `let`. Update the DOM where the value changes.**
 
-Bingo is a TypeScript UI framework. [Version 1.1.0](docs/release.md) ships as source and local installation archives under the MIT License. Its JSX compiler generates DOM operations and reactive reads. Each binding tracks the values it uses, so a change can update one text node, property or region. The browser runtime has no third-party dependencies.
+BingoX is a TypeScript UI framework. Its JSX compiler generates DOM operations and reactive reads. Each binding tracks the values it uses, so a change can update one text node, property or region. The browser runtime has no third-party dependencies.
 
 ```tsx
-import { mount, derived } from '@bingo/core'
+import { mount, derived } from 'bingox'
 
 function Counter() {
   let count = 0
@@ -23,20 +23,33 @@ mount(Counter, '#app')
 
 ## Start here
 
-Use the [release guide](docs/release.md) to create an application from the packaged CLI. From a checkout, run the playground below or build the [documentation site](docs/site.md) with `npm run build:site` and `npm run preview:site`. For a compact index of examples and compiler rules see [llms.txt](llms.txt).
+Use Node.js 22.18 or newer. To create a TypeScript app with the JSX compiler and Vite, run the [BingoX starter](https://www.npmjs.com/package/create-bingox) in a new directory.
+
+```sh
+npm create bingox@1.1.0 my-app
+cd my-app
+npm install
+npm run dev
+```
+
+Edit `src/main.tsx` to try the counter above. For an existing application that uses explicit signals without JSX, install the [runtime](https://www.npmjs.com/package/bingox) with `npm install bingox@1.1.0`.
+
+If version `1.1.0` is unavailable from your registry, [create an app from the checkout](#create-a-standalone-application). The project adopted the BingoX name after the `v1.1.0` Git tag. See the [release guide](docs/release.md) for packaged builds and migration notes.
+
+Explore the [documentation site](docs/site.md) with `npm run build:site` and `npm run preview:site` from the checkout. For a compact index of examples and compiler rules, see [llms.txt](llms.txt).
 
 ## Run the playground
 
-Use Node.js 22.18 or newer. The workspace uses pnpm for installation, and the scripts run with npm.
+The workspace uses pnpm for installation and npm for scripts.
 
 ```sh
-git clone https://github.com/ClarkPgOne/Bingo.git
-cd Bingo
+git clone https://github.com/ClarkPgOne/bingox.git
+cd bingox
 npx pnpm@11.25.0 install --frozen-lockfile
 npm run dev
 ```
 
-Open the local URL printed by Vite. Try the counter, form binding, todo list and [shopping cart](examples/playground/src/demos/Cart.tsx). Click the counter or change a cart quantity in development to [trace state writes and calculations](docs/debug.md) alongside DOM changes. The optional [Bingo DevTools panel](docs/devtools.md) lets you inspect the inputs of a calculation. Switch between the JSX and the generated code to see which DOM nodes change. Open `/grid.html` for the [1,000-field form and optional grid layout](docs/form-grid.md). Edit [Counter.tsx](examples/playground/src/demos/Counter.tsx) to try live reload.
+Open the local URL printed by Vite. Try the counter, form binding, todo list and [shopping cart](examples/playground/src/demos/Cart.tsx). Click the counter or change a cart quantity in development to [trace state writes and calculations](docs/debug.md) alongside DOM changes. The optional [BingoX DevTools panel](docs/devtools.md) lets you inspect the inputs of a calculation. Switch between the JSX and the generated code to see which DOM nodes change. Open `/grid.html` for the [1,000-field form and optional grid layout](docs/form-grid.md). Edit [Counter.tsx](examples/playground/src/demos/Counter.tsx) to try live reload.
 
 Open **Admin** at `#/admin` for the [Paper Trail demo](examples/playground/src/admin/Admin.tsx). Edit inventory, place an order, then cancel it to see the reserved stock return. The demo stores data in this tab's session. **Reset demo** restores the sample records.
 
@@ -49,31 +62,31 @@ The playground includes [cross-browser measurements](docs/browser-performance.md
 From the workspace root, choose a new directory with a valid lowercase npm package name.
 
 ```sh
-npm run create:app -- ../my-bingo-app
-cd ../my-bingo-app
+npm run create:app -- ../my-bingox-app
+cd ../my-bingox-app
 npm install
 npm run dev
 ```
 
 Start in `src/main.tsx`. Run `npm run build` to check types and bundle the app into `dist/`. The starter includes a portable copy of the runtime, router, store, type declarations and Vite plugin in `vendor/`. Later changes to this workspace do not automatically update that copy. The starter enables [hot updates across compatible local and imported components](docs/guide.md#5-hot-updates) in development.
 
-The workspace packages are private. Use the local starter or the `create-bingo-1.1.0.tgz` archive from this project. Installing an unscoped registry package by name can select unrelated software.
+The starter resolves `bingox` and its `@bingox` companion packages from `vendor/`. Use the checkout above or the `create-bingox-1.1.0.tgz` starter built from it. The registry packages are named `bingox` and `create-bingox`. See [npm packages](docs/release.md#npm-packages) for installation from a verified build.
 
-## Working with Bingo
+## Working with BingoX
 
 | Task | Example |
 | --- | --- |
 | Local state | Declare `let count = 0` at the top level of a capitalized component function, then write `count++`. |
-| Automatic mode | Add [`'use bingo'`](docs/automatic.md) to a component to track local data literals, infer simple calculations and reuse keyed rows in `.map()`. |
+| Automatic mode | Add [`'use bingox'`](docs/automatic.md) to a component to track local data literals, infer simple calculations and reuse keyed rows in `.map()`. |
 | Deep state | Track individual fields with [`reactive`](docs/deep.md) or use `mutable` to subscribe to a whole record. |
-| Derived values | Import `derived` from `@bingo/core` and write `const total = derived(() => price * quantity)`. |
+| Derived values | Import `derived` from `bingox` and write `const total = derived(() => price * quantity)`. |
 | Plain TypeScript | Use `signal(0)`, `computed(() => count.value * 2)` and explicit `.value` reads. |
 | Form controls | Use `bind:value` for immediate input, `bind:checked` for checkboxes and [extended bindings](docs/forms.md) for multiple selection and composition. |
-| Dense forms | New starters include [automatic offscreen layout](docs/form-grid.md#automatic-layout-for-large-forms) for large plain forms. Import `@bingo/core/dense.css` in existing apps. |
+| Dense forms | New starters include [automatic offscreen layout](docs/form-grid.md#automatic-layout-for-large-forms) for large plain forms. Import `bingox/dense.css` in existing apps. |
 | Routing | Use [nested layouts](docs/router.md#nested-layouts) with relative child routes. Await navigation when a guard can return a promise. |
 | Lists | Reassign the array and supply a unique key with `<For each={items} by={item => item.id}>`. |
 | Host frameworks | [Embed a compiled component](docs/embedding.md) in HTML, React or Vue and update its props in place. |
-| Background work | Use [`scheduleFrames`](docs/frame.md) from `@bingo/core/frame` to split a loop over animation frames. |
+| Background work | Use [`scheduleFrames`](docs/frame.md) from `bingox/frame` to split a loop over animation frames. |
 | DOM reads | Call `await nextTick()` after writing state. |
 | Cleanup | Register `onCleanup(fn)` inside components or effects. Call the disposer returned by `mount` to unmount a root. |
 
@@ -91,8 +104,8 @@ Read the [component and API guide](docs/guide.md), [compiler diagnostics and com
 | [vite-plugin](packages/vite-plugin/src/index.ts) | Vite integration and compiled source inspection |
 | [store](packages/store/src/index.ts) | Field and record subscriptions |
 | [router](packages/router/src/index.ts) | [Hash and History routes, nested layouts, async guards and server matching](docs/router.md) |
-| [create-bingo](packages/create-bingo/index.mjs) | Standalone TypeScript and Vite starter |
-| [playground](examples/playground/src/main.tsx) | Interactive examples built with Bingo |
+| [create-bingox](packages/create-bingox/index.mjs) | Standalone TypeScript and Vite starter |
+| [playground](examples/playground/src/main.tsx) | Interactive examples built with BingoX |
 | [server example](examples/server/dev.mjs) | Request-time HTML and deferred interaction |
 | [benchmarks](benchmarks) | Browser comparisons, adapters and sample data |
 | [tests](tests) | Unit and integration tests |
@@ -101,6 +114,7 @@ Read the [component and API guide](docs/guide.md), [compiler diagnostics and com
 
 | Command | Purpose |
 | --- | --- |
+| `npm run test:npm` | Build and install `bingox` and `create-bingox` in an empty offline environment. Verify the starter, runtime and TypeScript declarations. |
 | `npm run build:delivery` | Build the versioned archive with the installer, packages, documentation, static example and developer tools. |
 | `npm run test:delivery` | Build the distribution and verify the installer, generated app, site, editor snippets and browser examples. |
 | `npm run test:release` | Install local runtime archives and generate an app outside the workspace. |
@@ -119,7 +133,7 @@ Read the [component and API guide](docs/guide.md), [compiler diagnostics and com
 | `npm run test:debug` | Check the counter and deep cart traces in the browser. |
 | `npm run build:devtools` | Build the unpacked Chromium extension into `tools/devtools/dist`. |
 | `npm run test:grid` | Check the 1,000-field example and reactive validation in the production build. |
-| `npm run bench:form-grid` | Compare the default and opt-in grid layouts for native JavaScript and Bingo. |
+| `npm run bench:form-grid` | Compare the default and opt-in grid layouts for native JavaScript and BingoX. |
 | `npm run test:touch` | Run [touch emulation](docs/mobile.md) in Chromium and WebKit across portrait, landscape and compact viewports. |
 | `npm run bench:form-frames` | Measure and verify six rounds of 1,000-field form updates in Firefox and WebKit. |
 | `npm run test:devtools` | Exercise the panel against the development playground with a simulated DevTools transport. |
@@ -141,13 +155,13 @@ Read the [component and API guide](docs/guide.md), [compiler diagnostics and com
 | `npm run verify:webkit-input` | Check both phases, order balance and per-pair input medians. |
 | `npm run verify:inputs` | Recompute paired input and initialization medians from the recorded samples. |
 | `npm run bench:templates` | Compare first and warm mounts of 1,000 inventory cards with three local components and two live fields each. |
-| `npm run bench:deep-updates` | Rotate three Bingo builds through a longer 50-record update test. |
-| `npm run bench:runtime` | Compare Bingo and native JS using the full tree, list and browser workloads. Replaces local samples in `test-results/bench` and `test-results/browsers`. The browser report and the five-way comparison share the same output path. |
+| `npm run bench:deep-updates` | Rotate three BingoX builds through a longer 50-record update test. |
+| `npm run bench:runtime` | Compare BingoX and native JS using the full tree, list and browser workloads. Replaces local samples in `test-results/bench` and `test-results/browsers`. The browser report and the five-way comparison share the same output path. |
 | `npm run report:runtime` | Check the local tree and list samples, then regenerate the two-way browser report from validated trials. |
 | `npm run bench:performance -- --baseline=path.json` | [Compare two production builds](docs/performance-checks.md) on the same machine. |
 | `npm run bench:playground` | Measure cart quantity changes, inventory filtering and validation in the 1,000-field grid. |
 | `npm run verify:v1.1` | Recalculate the [1.1 browser comparison](benchmarks/results/v1.1.0/report.md) from the archived trials. |
-| `npm run bench:current` | Compare Bingo with native JS, React, Vue and Solid in all three browsers. Verify the fresh samples and save a local report in `test-results/browsers/report.md`. The archived results stay intact. |
+| `npm run bench:current` | Compare BingoX with native JS, React, Vue and Solid in all three browsers. Verify the fresh samples and save a local report in `test-results/browsers/report.md`. The archived results stay intact. |
 | `npm run report:current` | Recalculate and validate the local five-way report from its raw samples. A quick run or incomplete set is rejected. |
 | `npm run bench:browsers` | Run all three engines. Append `-- --quick` for a smoke test or `-- --resume` to continue a matching run. |
 | `npm run bench:branches` | Rotate the six implementations across three browsers while replacing nested subtrees. |
@@ -178,4 +192,4 @@ To propose changes, fork the repository and open a pull request against `main`. 
 
 ## License
 
-Bingo is available under the [MIT License](LICENSE). Keep the copyright and permission notices with copies or substantial portions of the software.
+BingoX is available under the [MIT License](LICENSE). Keep the copyright and permission notices with copies or substantial portions of the software.

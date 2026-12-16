@@ -1,6 +1,6 @@
-import { effect, lazy, mount } from '@bingo/core'
-import { createRouter } from '@bingo/router'
-import { createStore } from '@bingo/store'
+import { effect, lazy, mount } from 'bingox'
+import { createRouter } from '@bingox/router'
+import { createStore } from '@bingox/store'
 import { Examples } from './Examples'
 import { Benchmarks } from './Benchmarks'
 import { Guide } from './Guide'
@@ -51,15 +51,15 @@ function App() {
     localStorage.setItem('bingo-theme', state.dark ? 'dark' : 'light')
   })
   effect(() => {
-    document.title = 'Bingo · ' + (links.find(([path]) => path === active())?.[1] ?? '404')
+    document.title = 'BingoX · ' + (links.find(([path]) => path === active())?.[1] ?? '404')
   })
   return (
     <>
       <header class="header">
         <div class="container navbar">
           <a href="#/" class="brand">
-            <img width="34" height="34" src="./bingo.svg" alt="" />
-            Bingo<span>v{__BINGO_VERSION__}</span>
+            <img width="34" height="34" src="./bingox.svg" alt="" />
+            BingoX<span>v{__BINGO_VERSION__}</span>
           </a>
           <nav>
             {links.map(([path, label]) => (

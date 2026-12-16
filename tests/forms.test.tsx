@@ -1,8 +1,8 @@
 import { expect, it, vi } from 'vitest'
-import { compile } from '@bingo/compiler'
-import { mount, nextTick, signal } from '@bingo/core'
-import { element as claim, hydrate } from '@bingo/core/hydrate'
-import { element, renderToString } from '@bingo/core/server'
+import { compile } from '@bingox/compiler'
+import { mount, nextTick, signal } from 'bingox'
+import { element as claim, hydrate } from 'bingox/hydrate'
+import { element, renderToString } from 'bingox/server'
 
 it('selects in both directions, including replacement options, then stops on disposal', async () => {
   const host = document.createElement('div')
@@ -164,10 +164,10 @@ it('checks the control, binding and data type and keeps ordinary bundles indepen
     /array of strings/,
   )
   expect(compile('function App(){let v="";return <input bind:value={v}/>}').code).not.toContain(
-    '@bingo/core/forms',
+    'bingox/forms',
   )
   const source = 'function App(){let v="";return <input bind:committed={v}/>}'
-  expect(compile(source, { hot: true }).code).toContain('@bingo/core/forms')
+  expect(compile(source, { hot: true }).code).toContain('bingox/forms')
   for (const mode of [{ hydrate: true }, { server: true }])
-    expect(compile(source, mode).code).not.toContain('@bingo/core/forms')
+    expect(compile(source, mode).code).not.toContain('bingox/forms')
 })

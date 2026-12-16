@@ -21,8 +21,8 @@ const workloads = {
 }
 const names = {
   native: 'Vanilla JS',
-  bingo: 'Bingo',
-  before: 'Bingo',
+  bingo: 'BingoX',
+  before: 'BingoX',
   react: 'React',
   vue: 'Vue',
   solid: 'Solid',
@@ -227,7 +227,7 @@ function comparison(scene: Scene, metric: Metric) {
   return (
     <section class="panel gain">
       <h3>
-        Bingo before and after{' '}
+        BingoX before and after{' '}
         <small>
           {title} · {showTarget ? 'Target ≤ ' + treeMountTarget + '× Vanilla JS time' : direction}
         </small>
@@ -320,7 +320,7 @@ function Supplemental(props: { cards: boolean }) {
         <table aria-label={heading}>
           <thead>
             <tr>
-              <th scope="col">{cards ? 'Stage' : 'Bingo build'}</th>
+              <th scope="col">{cards ? 'Stage' : 'BingoX build'}</th>
               {engines.map((engine) => (
                 <th scope="col">{snapshot.browsers[engine].name}</th>
               ))}
@@ -349,7 +349,7 @@ function Supplemental(props: { cards: boolean }) {
       </div>
       <p class="suite-context">
         {cards
-          ? 'Both Bingo builds clone a template for each card. Each card contains three local components and two live fields. This workload differs from the recursive tree above.'
+          ? 'Both BingoX builds clone a template for each card. Each card contains three local components and two live fields. This workload differs from the recursive tree above.'
           : 'This longer test rotates three builds through the same eight-level writes. Pre-regression is the older build from before deep updates slowed down. Before is the build at 632a4f8. Each value is the median time per batch across rounds.'}
       </p>
     </section>
@@ -845,14 +845,14 @@ export function Browsers() {
         <h3>Reading the results</h3>
         {scene === 'tree' && metric === 'cold' && (
           <p>
-            The separate mount retest rotates all six orders of Vanilla JS and the two Bingo builds.
-            It compares median times in fresh documents. Run <code>npm run bench:tree</code> to
-            reproduce it.
+            The separate mount retest rotates all six orders of Vanilla JS and the two BingoX
+            builds. It compares median times in fresh documents. Run <code>npm run bench:tree</code>{' '}
+            to reproduce it.
           </p>
         )}
         <p>{explanation(metric)}</p>
         {scene === 'deep' && (
-          <p>Both versions of Bingo use the reactive API to track nested changes.</p>
+          <p>Both versions of BingoX use the reactive API to track nested changes.</p>
         )}
         <p>
           All bars within a table share one scale. A dash marks missing data. Idle frame rates and

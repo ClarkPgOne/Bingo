@@ -1,5 +1,5 @@
 {
-  "name": "@bingo/vite-plugin",
+  "name": "@bingox/vite-plugin",
   "version": "1.1.0",
   "type": "module",
   "private": true,
@@ -15,7 +15,7 @@
     "dist"
   ],
   "dependencies": {
-    "@bingo/compiler": "workspace:*"
+    "@bingox/compiler": "workspace:*"
   },
   "peerDependencies": {
     "vite": "^7.0.0"

@@ -1,6 +1,6 @@
 import { it, expect, vi } from 'vitest'
-import { For, lazy, signal, mount, nextTick, onCleanup } from '@bingo/core'
-import { compile } from '@bingo/compiler'
+import { For, lazy, signal, mount, nextTick, onCleanup } from 'bingox'
+import { compile } from '@bingox/compiler'
 
 it('hoists static DOM and returns independent clones', () => {
   const code = compile('const View=()=> <div><b>fixed</b><i>{x}</i></div>').code

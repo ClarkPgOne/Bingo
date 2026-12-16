@@ -1,16 +1,16 @@
-import { mount } from '@bingo/core'
-import '@bingo/core/dense.css'
+import { mount } from 'bingox'
+import 'bingox/dense.css'
 import './style.css'
 
 function App() {
-  'use bingo'
+  'use bingox'
 
   let count = 0
   const double = count * 2
   return (
     <main>
-      <p>Bingo</p>
-      <h1>Hello, Bingo!</h1>
+      <p>BingoX</p>
+      <h1>Hello, BingoX!</h1>
       <button onClick={() => count++}>Clicks: {count}</button>
       <button class="reset" onClick={() => (count = 0)}>
         Reset

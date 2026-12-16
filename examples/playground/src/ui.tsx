@@ -1,4 +1,4 @@
-import { onCleanup } from '@bingo/core'
+import { onCleanup } from 'bingox'
 
 const paths = {
   copy: 'M9 9h11v12H9z M5 15H3V3h12v2',

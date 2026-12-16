@@ -135,7 +135,7 @@ async function check(browser, url, capture) {
   assert.equal(await edits(), 0)
   assert.ok(await reset.isDisabled())
   await page.getByRole('link', { name: 'Back to playground' }).click()
-  await page.getByRole('heading', { name: /Bingo Playground/ }).waitFor()
+  await page.getByRole('heading', { name: /BingoX Playground/ }).waitFor()
   assert.deepEqual(errors, [])
 }
 

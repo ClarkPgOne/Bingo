@@ -1,4 +1,4 @@
-import { derived } from '@bingo/core'
+import { derived } from 'bingox'
 
 export default function Counter() {
   let count = 0

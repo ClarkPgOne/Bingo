@@ -4,7 +4,8 @@ import { build } from 'esbuild'
 import { transformSync } from '@babel/core'
 import solid from 'babel-preset-solid'
 import { compile as vue } from '@vue/compiler-dom'
-import { compile as bingo } from '@bingo/compiler'
+import { compile as bingo } from '@bingox/compiler'
+import { legacyImports } from './bench-imports.mjs'
 
 export function createBundler(base, drivers, frozen, options = {}) {
   const file = (name) => resolve(base, name)
@@ -36,7 +37,7 @@ export function createBundler(base, drivers, frozen, options = {}) {
           name: 'adapters',
           setup(build) {
             if (snapshot) {
-              build.onResolve({ filter: /^@bingo\/(core|store)$/ }, () => ({
+              build.onResolve({ filter: /^(bingox|@bingox\/store|@bingo\/(core|store))$/ }, () => ({
                 path: snapshot.runtime,
               }))
             }
@@ -70,11 +71,12 @@ export function createBundler(base, drivers, frozen, options = {}) {
                 presets: [[solid, { generate: 'dom' }]],
               }).code,
             }))
-            build.onLoad({ filter: /bingo\.jsx$/ }, ({ path }) => ({
-              contents: (snapshot ? snapshot.compile : old ? frozen : bingo)(read(path), {
-                filename: path,
-              }).code,
-            }))
+            build.onLoad({ filter: /bingo\.jsx$/ }, ({ path }) => {
+              const compile = snapshot ? snapshot.compile : old ? frozen : bingo
+              const source = read(path)
+              const input = snapshot || old ? legacyImports(source) : source
+              return { contents: compile(input, { filename: path }).code }
+            })
           },
         },
       ],

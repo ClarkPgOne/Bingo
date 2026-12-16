@@ -1,6 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest'
-import { flushSync, mount, onCleanup, signal } from '@bingo/core'
-import { createRouter, matchRoute, type RouteTree, type Router } from '@bingo/router'
+import { flushSync, mount, onCleanup, signal } from 'bingox'
+import { createRouter, matchRoute, type RouteTree, type Router } from '@bingox/router'
 
 const cleanups: (() => void)[] = []
 afterEach(() => {

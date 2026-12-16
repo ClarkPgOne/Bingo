@@ -13,6 +13,7 @@ import { dirname, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { parseArgs } from 'node:util'
 import { chromium, firefox, webkit } from 'playwright'
+import { legacyImports } from './bench-imports.mjs'
 
 const engines = { chromium, firefox, webkit }
 const scenes = ['tree', 'equal-numeric', 'equal-string', 'append-numeric', 'append-string', 'swap']
@@ -65,10 +66,12 @@ export function compare(samples, tickMs = 0) {
 
 async function snapshot(source) {
   const path = (file) => resolve(source, file)
+  const legacy = JSON.parse(read(path('packages/core/package.json'))).name === '@bingo/core'
   // A base checkout without its own installed workspace links must fail explicitly.
   for (const id of ['compiler', 'core', 'store', 'runtime-dom', 'scheduler', 'reactivity']) {
+    const name = legacy ? '@bingo/' + id : id === 'core' ? 'bingox' : '@bingox/' + id
     assert.equal(
-      realpathSync(path('node_modules/@bingo/' + id + '/dist/index.js')),
+      realpathSync(path('node_modules/' + name + '/dist/index.js')),
       realpathSync(path('packages/' + id + '/dist/index.js')),
       'Wrong workspace for ' + id,
     )
@@ -80,6 +83,7 @@ async function snapshot(source) {
     'tsconfig.app.json',
     'benchmarks/tsconfig.json',
     'scripts/bench-browser.mjs',
+    'scripts/bench-imports.mjs',
     'scripts/list-edits.js',
     'scripts/performance-swap.js',
     'benchmarks/browsers/harness.js',
@@ -91,14 +95,15 @@ async function snapshot(source) {
   ]
   const sources = Object.fromEntries(fixtures.map((name) => [name, read(name)]))
   const digest = hash(JSON.stringify(sources))
-  const temp = mkdtempSync(path('.bingo-perf-'))
+  const temp = mkdtempSync(path('.bingox-perf-'))
   const fixture = (file) => resolve(temp, file)
   try {
     for (const [name, code] of Object.entries(sources)) printSource(name, code)
     function printSource(name, code) {
       const file = fixture(name)
       mkdirSync(dirname(file), { recursive: true })
-      writeFileSync(file, code)
+      // Hash the shared input above, before adapting imports for a pre-rename base.
+      writeFileSync(file, legacy ? legacyImports(code) : code)
     }
     const { createBundler } = await import(pathToFileURL(fixture('scripts/bench-browser.mjs')))
     const bundle = (dir, entry) =>

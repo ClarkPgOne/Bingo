@@ -1,5 +1,5 @@
-import { computed, createRoot, effect, nextTick, signal, untrack } from '@bingo/core'
-import { createStore, mutable, reactive } from '@bingo/store'
+import { computed, createRoot, effect, nextTick, signal, untrack } from 'bingox'
+import { createStore, mutable, reactive } from '@bingox/store'
 import { describe, it, expect, vi } from 'vitest'
 
 describe('lazy deep reactive state', () => {
@@ -679,7 +679,7 @@ describe('lazy deep reactive state', () => {
     expect(track).toHaveBeenCalledTimes(301)
   })
   it('untracked reads remain snapshots, and flat stores keep their existing shallow semantics', async () => {
-    const raw = { user: { name: 'Bingo' } }
+    const raw = { user: { name: 'BingoX' } }
     const flat = createStore(raw)
     const deep = reactive(raw)
     const shallow = vi.fn(() => flat.state.user.name)

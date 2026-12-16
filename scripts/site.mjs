@@ -95,14 +95,14 @@ function documentFor(slug, { source, title, contents, html }) {
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'">
-  <title>${escape(title)} · Bingo Docs</title>
-  <link rel="icon" href="./bingo.svg">
+  <title>${escape(title)} · BingoX Docs</title>
+  <link rel="icon" href="./bingox.svg">
   <link rel="stylesheet" href="./site.css">
 </head>
 <body>
   <a class="skip" href="#content">Skip to content</a>
   <header><div>
-    <a class="brand" href="./index.html"><img src="./bingo.svg" alt="" width="29" height="29">Bingo <span>Docs</span></a>
+    <a class="brand" href="./index.html"><img src="./bingox.svg" alt="" width="29" height="29">BingoX <span>Docs</span></a>
     <small>v${escape(version)}</small>
     <a class="github" href="${repo}">GitHub</a>
     <a class="play" href="./playground/">Playground ↗</a>
@@ -127,7 +127,7 @@ await mkdir(output, { recursive: true })
 await cp('llms.txt', output + '/llms.txt')
 await cp('LICENSE', output + '/LICENSE.txt')
 await cp('tools/site/site.css', output + '/site.css')
-await cp('examples/playground/public/bingo.svg', output + '/bingo.svg')
+await cp('examples/playground/public/bingox.svg', output + '/bingox.svg')
 for (const [slug, page] of pages)
   await writeFile(output + '/' + slug + '.html', documentFor(slug, page))
 await build({

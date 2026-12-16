@@ -113,10 +113,7 @@ export function lowerKeyedMaps(program: NodePath<t.Program>, enabled: (path: Nod
   if (!local) return
   const [synthetic] = program.unshiftContainer(
     'body',
-    t.importDeclaration(
-      [t.importSpecifier(local, t.identifier('For'))],
-      t.stringLiteral('@bingo/core'),
-    ),
+    t.importDeclaration([t.importSpecifier(local, t.identifier('For'))], t.stringLiteral('bingox')),
   )
   // planLists needs both the synthesized import and the updated parameter uses.
   program.scope.crawl()

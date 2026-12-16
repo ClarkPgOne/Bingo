@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { build } from 'esbuild'
-import { compile } from '@bingo/compiler'
-import { renderToString, listBlock, element } from '@bingo/core/server'
+import { compile } from '@bingox/compiler'
+import { renderToString, listBlock, element } from 'bingox/server'
 
 const html = renderToString(
   () => [
@@ -30,8 +30,8 @@ const html = renderToString(
 )
 const client = compile(
   `
-  import { For, signal } from '@bingo/core'
-  import { hydrate } from '@bingo/core/hydrate'
+  import { For, signal } from 'bingox'
+  import { hydrate } from 'bingox/hydrate'
   const rows=signal(['editing','new','first'].map(id=>({id,text:signal('saved')})))
   const size=signal(1), note=signal('initial')
   const stop=hydrate(()=><>

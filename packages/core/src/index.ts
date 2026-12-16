@@ -8,15 +8,15 @@ export {
   onCleanup,
   createRoot,
   untrack,
-} from '@bingo/reactivity'
-export type { Signal, ReadonlySignal } from '@bingo/reactivity'
-export { nextTick, flushSync } from '@bingo/scheduler'
-export { mount, element, template, fragment, component, For, listBlock } from '@bingo/runtime-dom'
-export type { Child, Component, DOMAttributes, ForProps } from '@bingo/runtime-dom'
+} from '@bingox/reactivity'
+export type { Signal, ReadonlySignal } from '@bingox/reactivity'
+export { nextTick, flushSync } from '@bingox/scheduler'
+export { mount, element, template, fragment, component, For, listBlock } from '@bingox/runtime-dom'
+export type { Child, Component, DOMAttributes, ForProps } from '@bingox/runtime-dom'
 
 /** Compile-time macro: only valid as a component-level const initializer in JSX/TSX. */
 export function derived<T>(_read: () => T): T {
-  throw new Error('Bingo: compile derived() or use computed()')
+  throw new Error('BingoX: compile derived() or use computed()')
 }
 
 export { lazy } from './lazy.js'

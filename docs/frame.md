@@ -1,12 +1,12 @@
 # Background work across animation frames
 
 Use `scheduleFrames` when a long loop can publish partial results, such as indexing
-search terms or preparing a large preview. Import it from `@bingo/core/frame` in
+search terms or preparing a large preview. Import it from `bingox/frame` in
 the workspace or a generated starter. The default core entry stays unchanged.
 
 ```ts
-import { signal } from '@bingo/core'
-import { scheduleFrames } from '@bingo/core/frame'
+import { signal } from 'bingox'
+import { scheduleFrames } from 'bingox/frame'
 
 export function indexTitles(titles: readonly string[]) {
   const index: string[] = []
@@ -25,7 +25,7 @@ export function indexTitles(titles: readonly string[]) {
 
 Call `indexTitles` during component setup to cancel the job automatically on
 unmount. A job scheduled inside an effect is cancelled when the effect reruns or
-stops. Scheduling from an event handler or outside a Bingo scope also works.
+stops. Scheduling from an event handler or outside a BingoX scope also works.
 In those cases, call `task.cancel()` or pass an `AbortSignal` to control its lifetime.
 Create effects and cleanup hooks during setup. The asynchronous frame callbacks
 run outside the original component scope.
@@ -55,8 +55,8 @@ try {
   An expensive unit, a reactive flush, layout or paint can take the frame over
   budget. Multiple jobs share the main thread. Hidden tabs may pause animation
   frames. This API requires browser animation frame support.
-- Bingo calls `flushSync()` after each slice, including after cancellation or a
-  thrown error. This also commits other pending Bingo writes. `nextTick()` still
+- BingoX calls `flushSync()` after each slice, including after cancellation or a
+  thrown error. This also commits other pending BingoX writes. `nextTick()` still
   waits only for the existing reactive queue. Await `task.done` for the whole job.
   The browser may paint after the completion promise resolves.
 - `task.cancel()` is idempotent. Cancellation stops future units and keeps previous

@@ -1,9 +1,9 @@
 import { expect, it, vi } from 'vitest'
-import { effect, mount, nextTick, onCleanup, For, signal } from '@bingo/core'
-import { hydrate, type HydrationMismatch } from '@bingo/core/hydrate'
-import { element, listBlock, renderToString } from '@bingo/core/server'
-import { compile } from '@bingo/compiler'
-import bingo from '@bingo/vite-plugin'
+import { effect, mount, nextTick, onCleanup, For, signal } from 'bingox'
+import { hydrate, type HydrationMismatch } from 'bingox/hydrate'
+import { element, listBlock, renderToString } from 'bingox/server'
+import { compile } from '@bingox/compiler'
+import bingo from '@bingox/vite-plugin'
 
 function hostWith(html: string) {
   const host = document.createElement('div')
@@ -22,7 +22,7 @@ it('claims existing elements and merged text, then updates signals, props and ha
   const mismatch = vi.fn()
   const stop = vi.fn()
   function Quantity() {
-    'use bingo'
+    'use bingox'
     let count = 1
     const total = count * 18
     onCleanup(stop)
@@ -76,7 +76,7 @@ it('keeps pre-activation input, selection, textarea and checked state including 
   name.focus()
   name.setSelectionRange(1, 2, 'backward')
   function Fields() {
-    'use bingo'
+    'use bingox'
     let label = 'One'
     let description = 'Note'
     const form = { enabled: false, n: 1 }
@@ -238,7 +238,7 @@ it('hydrates keyed rows and retains control identity through swaps, additions an
   second.value = 'C'
   const record = vi.fn()
   function Table() {
-    'use bingo'
+    'use bingox'
     const data = { rows: items.value }
     return (
       <main>
@@ -327,15 +327,15 @@ it('uses normal DOM creation for a non-hydrated mount in the same module', async
 it('selects hydration helpers only for the configured client modules', () => {
   const source = 'export function Page(){ return <div><i>Hi</i></div> }'
   expect(compile(source, { hydrate: true }).code).not.toContain('template as')
-  expect(compile(source, { hydrate: true, server: true }).code).toContain('@bingo/core/server')
+  expect(compile(source, { hydrate: true, server: true }).code).toContain('bingox/server')
   const run = bingo({ server: true, hydrate: (file) => file.endsWith('/Page.tsx') }).transform as (
     s: string,
     id: string,
     options?: { ssr: boolean },
   ) => { code: string }
-  expect(run(source, '/Page.tsx').code).toContain('@bingo/core/hydrate')
+  expect(run(source, '/Page.tsx').code).toContain('bingox/hydrate')
   expect(run(source, '/Another.tsx').code).not.toContain('hydrate')
-  expect(run(source, '/Page.tsx', { ssr: true }).code).toContain('@bingo/core/server')
+  expect(run(source, '/Page.tsx', { ssr: true }).code).toContain('bingox/server')
   expect(run(source, '/Page.tsx?compiled').code).not.toContain('hydrate')
 })
 

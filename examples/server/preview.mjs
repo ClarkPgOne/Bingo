@@ -63,5 +63,5 @@ export async function start(port = 5175) {
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const { origin } = await start()
-  console.log('Bingo server preview at ' + origin)
+  console.log('BingoX server preview at ' + origin)
 }

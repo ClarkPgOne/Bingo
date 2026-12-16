@@ -1,8 +1,8 @@
-# Bingo performance, memory and frame rates across browsers
+# BingoX browser performance and frame rates (historical Bingo data)
 
 This report covers the December 14, 2026 run on an Apple M2 Pro with macOS 15.7.7 (arm64) and Playwright 1.55.1. The browsers were Chrome 158.0.8127.108, Firefox 141.0 and WebKit 26.0. Playwright uses an automated WebKit build, so these results cannot stand in for release Safari. All implementations used production builds in a 1,280 × 800 viewport. The comparisons were native JS, React 19.3.1, Vue 3.5.47 and Solid 1.9.21.
 
-The baseline is the [previous build, 632a4f8](https://github.com/ClarkPgOne/Bingo/commit/632a4f86165e8ac6302a2f6fee04b99736e09269). The two Bingo builds in the main tests use identical JSX, form validation strings, data generators and update sequences. The older report and its samples remain available [at that commit](https://github.com/ClarkPgOne/Bingo/blob/632a4f86165e8ac6302a2f6fee04b99736e09269/docs/browser-performance.md).
+The baseline is the [previous build, 632a4f8](https://github.com/ClarkPgOne/bingox/commit/632a4f86165e8ac6302a2f6fee04b99736e09269). The two Bingo builds in the main tests use identical JSX, form validation strings, data generators and update sequences. The older report and its samples remain available [at that commit](https://github.com/ClarkPgOne/bingox/blob/632a4f86165e8ac6302a2f6fee04b99736e09269/docs/browser-performance.md).
 
 ## Findings
 

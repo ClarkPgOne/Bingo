@@ -1,7 +1,7 @@
 import { JSDOM } from 'jsdom'
 import { Marked } from 'marked'
 
-export const repo = 'https://github.com/ClarkPgOne/Bingo'
+export const repo = 'https://github.com/ClarkPgOne/bingox'
 const internal = 'https://docs.invalid/'
 const allowed = new Set(
   'h1 h2 h3 h4 h5 h6 p br hr strong em del a code pre ul ol li blockquote table thead tbody tr th td'.split(

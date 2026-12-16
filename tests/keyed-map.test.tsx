@@ -1,8 +1,8 @@
-'use bingo'
+'use bingox'
 
 import { expect, it, vi } from 'vitest'
-import { compile } from '@bingo/compiler'
-import { mount, nextTick } from '@bingo/core'
+import { compile } from '@bingox/compiler'
+import { mount, nextTick } from 'bingox'
 
 it('keeps keyed rows, fresh values, event indices and two-way inputs together', async () => {
   const host = document.createElement('main')
@@ -131,7 +131,7 @@ it('validates duplicate keys and preserves existing nodes after an invalid updat
 it('only converts opted-in array maps with a supported callback and stable item key', () => {
   const view = (expr: string) => 'function List(xs) { return <ul>{' + expr + '}</ul> }'
   const good = 'xs.map((row, i) => <li key={row.id}>{i + row.name}</li>)'
-  const enabled = "'use bingo'; "
+  const enabled = "'use bingox'; "
   const code = compile(enabled + view(good)).code
   expect(code).toContain('listBlock as')
   expect(code).toContain('row => row.id')
@@ -139,7 +139,7 @@ it('only converts opted-in array maps with a supported callback and stable item 
   expect(code).not.toContain('"key"')
   const portable = compile(enabled + view(good), { runtime: 'custom-runtime' }).code
   expect(portable).toContain('custom-runtime')
-  expect(portable).not.toContain('@bingo/core')
+  expect(portable).not.toContain('bingox')
   expect(portable).not.toContain('BingoFor')
   expect(compile(view(good)).code).not.toContain('listBlock as')
   expect(compile(enabled + view(good.replace('xs.map', '[{id:1}].map'))).code).toContain(

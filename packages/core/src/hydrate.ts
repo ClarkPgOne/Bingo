@@ -68,7 +68,7 @@ function fieldProps(tag: string, data: Props | null) {
     identity[key] = value == null || typeof value === 'boolean' ? '' : String(value)
   }
   if (tag === 'input' && identity.type.toLowerCase() === 'file' && data?.['bind:value'])
-    throw new TypeError('Bingo: file inputs cannot use bind:value')
+    throw new TypeError('BingoX: file inputs cannot use bind:value')
   if (tag === 'select' && data && ('value' in data || 'bind:value' in data)) {
     let multiple: unknown = data.multiple
     if (typeof multiple === 'function') {
@@ -78,7 +78,7 @@ function fieldProps(tag: string, data: Props | null) {
     }
     if (multiple != null && multiple !== false)
       throw new TypeError(
-        'Bingo: use bind:values or selected on individual options for multiple selects',
+        'BingoX: use bind:values or selected on individual options for multiple selects',
       )
   }
   return { data: props, identity }
@@ -218,7 +218,7 @@ function consume(pos: Position, value: unknown) {
   else if (value instanceof Node) {
     if (value === pos.next) pos.next = value.nextSibling
     else pos.parent.insertBefore(value, pos.next)
-  } else throw new TypeError('Bingo: unsupported hydration child')
+  } else throw new TypeError('BingoX: unsupported hydration child')
 }
 
 // Single text bindings never need markers. A structural expression needs a range
@@ -418,7 +418,7 @@ function release(rows: Iterable<Row>) {
       errors.push(error)
     }
   }
-  if (errors.length) throw new AggregateError(errors, 'Bingo: hydrated list cleanup failed')
+  if (errors.length) throw new AggregateError(errors, 'BingoX: hydrated list cleanup failed')
 }
 
 function remove(row: Bounds) {
@@ -527,7 +527,7 @@ function rowsAt(
     const items = props.each
     const key = props.by
     const keys = items.map((item) => key(item))
-    if (new Set(keys).size !== keys.length) throw new Error('Bingo: duplicate key in <For>')
+    if (new Set(keys).size !== keys.length) throw new Error('BingoX: duplicate key in <For>')
     untrack(() => {
       const next = new Map<PropertyKey, Row>()
       const created: Row[] = []
@@ -641,7 +641,7 @@ export function hydrate(
   options: HydrationOptions = {},
 ) {
   const host = typeof target === 'string' ? document.querySelector(target) : target
-  if (!host) throw new Error('Bingo: hydration target not found: ' + target)
+  if (!host) throw new Error('BingoX: hydration target not found: ' + target)
   return mount(() => {
     const previous = collecting
     collecting = true

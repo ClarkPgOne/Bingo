@@ -1,14 +1,14 @@
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
-import { compile } from '@bingo/compiler'
+import { compile } from '@bingox/compiler'
 import { transformSync } from 'esbuild'
 
 const snippets = JSON.parse(
   execFileSync('python3', ['-I', 'tools/vscode/vsix.py', '--verify'], { encoding: 'utf8' }),
 )
 const manifest = JSON.parse(readFileSync('tools/vscode/package.json', 'utf8'))
-assert.deepEqual(manifest.contributes, { snippets: [{ path: './bingo.code-snippets' }] })
+assert.deepEqual(manifest.contributes, { snippets: [{ path: './bingox.code-snippets' }] })
 for (const key of ['activationEvents', 'main', 'browser', 'scripts', 'dependencies'])
   assert.ok(!Object.hasOwn(manifest, key), key)
 
@@ -35,8 +35,8 @@ for (const { scope, prefix, body } of Object.values(snippets)) {
   for (const ext of ['jsx', 'tsx']) {
     const server = prefix === 'bg-ssr'
     const { code } = compile(source, { filename: prefix + '.' + ext, server })
-    assert.ok(code.includes(server ? '@bingo/core/server' : '@bingo/core'), prefix)
-    if (prefix === 'bg-form') assert.ok(code.includes('@bingo/core/forms'))
+    assert.ok(code.includes(server ? 'bingox/server' : 'bingox'), prefix)
+    if (prefix === 'bg-form') assert.ok(code.includes('bingox/forms'))
     transformSync(code, { loader: ext === 'tsx' ? 'ts' : 'js', target: 'es2022' })
   }
 }

@@ -355,7 +355,7 @@ try {
         const control = page.getByLabel('Compare stability with')
         assert.equal(await control.inputValue(), 'before')
         await control.selectOption('solid')
-        await page.getByRole('img', { name: /Bingo and Solid/ }).waitFor()
+        await page.getByRole('img', { name: /BingoX and Solid/ }).waitFor()
         assert.match(await get('.stability-key'), /Solid/)
         await page.getByText('View samples', { exact: true }).click()
         await page.locator('.stability details table').waitFor()
@@ -462,14 +462,14 @@ try {
   await click('Run test')
   await page.getByText('Median of 5 runs', { exact: true }).waitFor({ timeout: 20000 })
   console.log(
-    '1000 rows (Bingo / native):',
+    '1000 rows (BingoX / native):',
     await page.locator('.measurement code').allTextContents(),
   )
   await page.getByLabel('Row count').selectOption('10000')
   await click('Run test')
   await page.getByText('Median of 5 runs', { exact: true }).waitFor({ timeout: 30000 })
   console.log(
-    '10000 rows (Bingo / native):',
+    '10000 rows (BingoX / native):',
     await page.locator('.measurement code').allTextContents(),
   )
   await capture('benchmark')

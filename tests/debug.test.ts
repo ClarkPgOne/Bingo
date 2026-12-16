@@ -1,8 +1,8 @@
-import bingo from '@bingo/vite-plugin'
-import { compile } from '@bingo/compiler'
+import bingo from '@bingox/vite-plugin'
+import { compile } from '@bingox/compiler'
 import { expect, it, vi } from 'vitest'
-import { createRoot, effect, flushSync, nextTick, untrack } from '@bingo/core'
-import { computed, signal, trace, type TraceEvent } from '@bingo/core/debug'
+import { createRoot, effect, flushSync, nextTick, untrack } from 'bingox'
+import { computed, signal, trace, type TraceEvent } from 'bingox/debug'
 
 it('reports changed writes immediately and previews lazy results only on demand', async () => {
   const events: TraceEvent[] = []
@@ -222,7 +222,7 @@ it('compares opaque results by identity without traversing objects or coercing f
 
 it('instruments scalar and deep state only in opted-in development modules', () => {
   const source = `function Counter(){
-   'use bingo'
+   'use bingox'
    let count=0
    let rows=[]
    const record={n:1}
@@ -230,9 +230,9 @@ it('instruments scalar and deep state only in opted-in development modules', () 
    return <div>{twice}</div>
  }`
   const run = compile(source, { debug: true }).code
-  expect(run).toContain('@bingo/core/debug')
+  expect(run).toContain('bingox/debug')
   expect(run).toContain('_bg_signal(0, "count")')
-  expect(run).toContain('@bingo/store/debug')
+  expect(run).toContain('@bingox/store/debug')
   expect(run).toContain('_bg_deepSignal([], "rows")')
   expect(run).toMatch(/_bg_reactive\(\{[^}]*\}, "record"\)/)
   expect(run).toContain('2, "twice"')
@@ -245,7 +245,7 @@ it('instruments scalar and deep state only in opted-in development modules', () 
   ) => { code: string }
   const mod = '/Counter.tsx'
   configure({ command: 'serve', server: {} })
-  expect(transform(source, mod).code).toContain('@bingo/core/debug')
+  expect(transform(source, mod).code).toContain('bingox/debug')
   for (const code of [
     transform(source, '/Other.tsx').code,
     transform(source, mod + '?compiled').code,

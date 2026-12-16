@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { getEventListeners } from 'node:events'
 import { describe, expect, it, vi } from 'vitest'
-import { effect, flushSync, onCleanup } from '@bingo/core'
+import { effect, flushSync, onCleanup } from 'bingox'
 import {
   asyncComponent,
   component,
@@ -13,7 +13,7 @@ import {
   renderToStream,
   renderToString,
   signal,
-} from '@bingo/core/server'
+} from 'bingox/server'
 
 describe('ordered server streaming', () => {
   it('escapes each synchronous view and never treats strings as HTML', async () => {

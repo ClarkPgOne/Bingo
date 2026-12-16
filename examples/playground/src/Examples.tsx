@@ -1,6 +1,6 @@
-import { connectDevtools } from '@bingo/core/devtools'
-import { trace, type TraceEvent } from '@bingo/core/debug'
-import { derived, onCleanup, type Component } from '@bingo/core'
+import { connectDevtools } from 'bingox/devtools'
+import { trace, type TraceEvent } from 'bingox/debug'
+import { derived, onCleanup, type Component } from 'bingox'
 import { Copy, Icon, Source, type IconName } from './ui'
 import Counter from './demos/Counter'
 import Binding from './demos/Binding'
@@ -176,7 +176,7 @@ function Editor(p: { demo: Demo }) {
       </div>
       <Source text={text} />
       <div class="statusbar">
-        <span>{compiled ? 'Bingo Compiler' : 'TypeScript JSX'}</span>
+        <span>{compiled ? 'BingoX Compiler' : 'TypeScript JSX'}</span>
         <span>{text.trimEnd().split('\n').length} lines</span>
       </div>
     </section>
@@ -191,7 +191,7 @@ export function Examples() {
       <div class="intro">
         <div>
           <h1>
-            Bingo Playground<span class="period">.</span>
+            BingoX Playground<span class="period">.</span>
           </h1>
           <p>Try an example and watch the DOM change as you update state.</p>
         </div>

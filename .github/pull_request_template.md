@@ -1,4 +1,4 @@
-<!-- For suspected vulnerabilities, follow https://github.com/ClarkPgOne/Bingo/blob/main/SECURITY.md before posting details publicly. -->
+<!-- For suspected vulnerabilities, follow https://github.com/ClarkPgOne/bingox/blob/main/SECURITY.md before posting details publicly. -->
 
 ## What changed and why
 

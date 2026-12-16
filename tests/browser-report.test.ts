@@ -38,8 +38,8 @@ it('verifies a complete five-way snapshot and writes its report in the current d
   expect(markdown).toContain((bingo.update * 1000).toFixed(3))
   expect(markdown).toContain((bingo.rss / 1048576).toFixed(2))
   expect(markdown).toContain(bingo.fps.toFixed(1))
-  expect(markdown.match(/\| \*\*bingo\*\* \|/g)).toHaveLength(9)
-  for (const name of ['chrome', 'firefox', 'webkit', 'native', 'bingo', 'react', 'vue', 'solid'])
+  expect(markdown.match(/\| \*\*bingox\*\* \|/g)).toHaveLength(9)
+  for (const name of ['chrome', 'firefox', 'webkit', 'native', 'bingox', 'react', 'vue', 'solid'])
     expect(markdown).toContain(name)
 })
 

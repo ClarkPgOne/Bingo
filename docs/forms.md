@@ -30,7 +30,7 @@ function Filters() {
 }
 ```
 
-The compiler imports the optional `@bingo/core/forms` helper for these bindings in client-rendered views. An ordinary `bind:value` or `bind:checked` control uses the existing scalar path. The server and hydration compilers handle both new bindings. A component-local `let`, a writable signal property or a writable field on a `reactive()` proxy can hold the model. Omit any competing `value`, `checked` or other binding on the control.
+The compiler imports the optional `bingox/forms` helper for these bindings in client-rendered views. An ordinary `bind:value` or `bind:checked` control uses the existing scalar path. The server and hydration compilers handle both new bindings. A component-local `let`, a writable signal property or a writable field on a `reactive()` proxy can hold the model. Omit any competing `value`, `checked` or other binding on the control.
 
 ## Multiple selections
 

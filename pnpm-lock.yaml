@@ -11,28 +11,28 @@ importers:
       '@babel/core':
         specifier: 7.29.7
         version: 7.29.7
-      '@bingo/compiler':
+      '@bingox/compiler':
         specifier: workspace:*
         version: link:packages/compiler
-      '@bingo/core':
+      bingox:
         specifier: workspace:*
         version: link:packages/core
-      '@bingo/reactivity':
+      '@bingox/reactivity':
         specifier: workspace:*
         version: link:packages/reactivity
-      '@bingo/router':
+      '@bingox/router':
         specifier: workspace:*
         version: link:packages/router
-      '@bingo/runtime-dom':
+      '@bingox/runtime-dom':
         specifier: workspace:*
         version: link:packages/runtime-dom
-      '@bingo/scheduler':
+      '@bingox/scheduler':
         specifier: workspace:*
         version: link:packages/scheduler
-      '@bingo/store':
+      '@bingox/store':
         specifier: workspace:*
         version: link:packages/store
-      '@bingo/vite-plugin':
+      '@bingox/vite-plugin':
         specifier: workspace:*
         version: link:packages/vite-plugin
       '@types/node':
@@ -83,17 +83,17 @@ importers:
 
   examples/playground:
     dependencies:
-      '@bingo/core':
+      bingox:
         specifier: workspace:*
         version: link:../../packages/core
-      '@bingo/router':
+      '@bingox/router':
         specifier: workspace:*
         version: link:../../packages/router
-      '@bingo/store':
+      '@bingox/store':
         specifier: workspace:*
         version: link:../../packages/store
     devDependencies:
-      '@bingo/vite-plugin':
+      '@bingox/vite-plugin':
         specifier: workspace:*
         version: link:../../packages/vite-plugin
       vite:
@@ -117,28 +117,28 @@ importers:
 
   packages/core:
     dependencies:
-      '@bingo/reactivity':
+      '@bingox/reactivity':
         specifier: workspace:*
         version: link:../reactivity
-      '@bingo/runtime-dom':
+      '@bingox/runtime-dom':
         specifier: workspace:*
         version: link:../runtime-dom
-      '@bingo/scheduler':
+      '@bingox/scheduler':
         specifier: workspace:*
         version: link:../scheduler
 
-  packages/create-bingo:
+  packages/create-bingox:
     dependencies:
-      '@bingo/core':
+      bingox:
         specifier: workspace:*
         version: link:../core
-      '@bingo/router':
+      '@bingox/router':
         specifier: workspace:*
         version: link:../router
-      '@bingo/store':
+      '@bingox/store':
         specifier: workspace:*
         version: link:../store
-      '@bingo/vite-plugin':
+      '@bingox/vite-plugin':
         specifier: workspace:*
         version: link:../vite-plugin
       esbuild:
@@ -147,19 +147,19 @@ importers:
 
   packages/reactivity:
     dependencies:
-      '@bingo/scheduler':
+      '@bingox/scheduler':
         specifier: workspace:*
         version: link:../scheduler
 
   packages/router:
     dependencies:
-      '@bingo/core':
+      bingox:
         specifier: workspace:*
         version: link:../core
 
   packages/runtime-dom:
     dependencies:
-      '@bingo/reactivity':
+      '@bingox/reactivity':
         specifier: workspace:*
         version: link:../reactivity
 
@@ -167,13 +167,13 @@ importers:
 
   packages/store:
     dependencies:
-      '@bingo/core':
+      bingox:
         specifier: workspace:*
         version: link:../core
 
   packages/vite-plugin:
     dependencies:
-      '@bingo/compiler':
+      '@bingox/compiler':
         specifier: workspace:*
         version: link:../compiler
       vite:

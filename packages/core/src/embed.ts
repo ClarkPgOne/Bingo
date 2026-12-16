@@ -77,7 +77,7 @@ function liveProps<P extends object>(initial: P) {
   return { props, update, release }
 }
 
-/** Give a compiled Bingo component exclusive ownership of a host's children. */
+/** Give a compiled BingoX component exclusive ownership of a host's children. */
 export function embed<P extends object>(
   view: Component<P>,
   target: string | Element,

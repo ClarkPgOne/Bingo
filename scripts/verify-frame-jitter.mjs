@@ -125,7 +125,7 @@ console.log(
 if (local) {
   const labels = {
     native: 'Native JS',
-    bingo: '**Bingo**',
+    bingo: '**BingoX**',
     before: 'Bingo ' + meta.baseline,
     react: 'React',
     vue: 'Vue',

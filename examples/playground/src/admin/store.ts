@@ -1,4 +1,4 @@
-import { createStore } from '@bingo/store'
+import { createStore } from '@bingox/store'
 
 export const catalog = [
   { sku: 'NB-01', name: 'Grid notebook', color: '#7761db', icon: 'book' },

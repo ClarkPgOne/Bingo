@@ -138,7 +138,8 @@ console.log(
 
 if (current) {
   const { browserReport } = await import('./browser-report.mjs')
-  const report = browserReport(meta, browsers, ids)
+  // Keep the public name used when each archived report was generated.
+  const report = browserReport(meta, browsers, ids, archived ? 'Bingo' : 'BingoX')
   if (archived) assert.equal(readFileSync(folder + 'report.md', 'utf8'), report)
   else {
     writeFileSync(folder + 'report.md', report)

@@ -1,4 +1,4 @@
-import { onCleanup, signal } from '@bingo/core'
+import { onCleanup, signal } from 'bingox'
 
 type Connection = { id: number; scope: string }
 export type Entry = {

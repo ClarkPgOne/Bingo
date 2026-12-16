@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { compile, toDiagnostic, type CompilerDiagnostic } from '@bingo/compiler'
+import { compile, toDiagnostic, type CompilerDiagnostic } from '@bingox/compiler'
 
 function fail(source: string, filename = 'src/Order Form.tsx') {
   try {
@@ -22,12 +22,12 @@ const cases: [CompilerDiagnostic['code'], string, RegExp][] = [
   ['BINGO_BINDING', 'function Page(){const x=1;return <input bind:value={x}/>}', /writable/],
   [
     'BINGO_DERIVED_WRITE',
-    "import {derived as calc} from '@bingo/core';function Page(){const x=calc(()=>1);x++}",
+    "import {derived as calc} from 'bingox';function Page(){const x=calc(()=>1);x++}",
     /source state/,
   ],
   [
     'BINGO_DERIVED_BINDING',
-    "import {derived} from '@bingo/core';function Page(){const x=derived(()=>1);return <input bind:value={x}/>}",
+    "import {derived} from 'bingox';function Page(){const x=derived(()=>1);return <input bind:value={x}/>}",
     /one-way/,
   ],
   ['BINGO_DESTRUCTURE', 'function Page(){let x=0; [x]=[2]}', /temporary/],
@@ -64,7 +64,7 @@ it('preserves the parser location and the original filename without exposing sou
 
 it('keeps precise source coordinates for a transformed identifier', () => {
   const { diagnostic } = fail(
-    "import {derived} from '@bingo/core'\nfunction Page() {\n const x=derived(()=>1)\n x++\n}",
+    "import {derived} from 'bingox'\nfunction Page() {\n const x=derived(()=>1)\n x++\n}",
   )
   expect(diagnostic).toMatchObject({ code: 'BINGO_DERIVED_WRITE', line: 4, column: 1 })
 })

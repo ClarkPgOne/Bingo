@@ -1,4 +1,4 @@
-import { mount, signal, For, flushSync } from '@bingo/core'
+import { mount, signal, For, flushSync } from 'bingox'
 import { label, swapped } from './model.js'
 
 export function create(host, n, keys) {

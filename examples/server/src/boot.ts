@@ -1,4 +1,4 @@
-import { activateWhenVisible } from '@bingo/core/island'
+import { activateWhenVisible } from 'bingox/island'
 
 const host = document.querySelector('#quantity')!
 const island = activateWhenVisible(host, () => import('./activate'))

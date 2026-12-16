@@ -4,7 +4,7 @@ Please report suspected vulnerabilities affecting the 1.x release line or the cu
 
 ## Report privately
 
-Use [GitHub's private vulnerability reporting form](https://github.com/ClarkPgOne/Bingo/security/advisories/new) when available. If you cannot access the form, open an issue asking [@ClarkPgOne](https://github.com/ClarkPgOne) for a private reporting channel. Keep the issue free of vulnerability details.
+Use [GitHub's private vulnerability reporting form](https://github.com/ClarkPgOne/bingox/security/advisories/new) when available. If you cannot access the form, open an issue asking [@ClarkPgOne](https://github.com/ClarkPgOne) for a private reporting channel. Keep the issue free of vulnerability details.
 
 Do not post a reproduction, sensitive logs or a proposed security fix in public issues, discussions or pull requests before coordinating with the maintainer.
 

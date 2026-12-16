@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { compile } from '@bingo/compiler'
+import { compile } from '@bingox/compiler'
 import {
   signal as makeSignal,
   computed as makeComputed,
@@ -8,9 +8,9 @@ import {
   mount,
   nextTick,
   untrack,
-} from '@bingo/core'
-import { deepSignal, reactive } from '@bingo/store'
-import bingo from '@bingo/vite-plugin'
+} from 'bingox'
+import { deepSignal, reactive } from '@bingox/store'
+import bingo from '@bingox/vite-plugin'
 
 describe('automatic state', () => {
   it('batches nested writes and follows a replacement array through two calculations', async () => {
@@ -19,7 +19,7 @@ describe('automatic state', () => {
     const immediate = vi.fn()
     type Item = { price: number; quantity: number }
     function Shop() {
-      'use bingo'
+      'use bingox'
       setup()
       let products: Item[] = [] as Item[]
       let discount = 1
@@ -83,7 +83,7 @@ describe('automatic state', () => {
   it('changes branches, preserves aliases and respects shadowed parameter bindings', async () => {
     const seen: number[] = []
     function Page() {
-      'use bingo'
+      'use bingox'
       let first = { user: { n: 1 } } satisfies { user: { n: number } }
       const other = { user: { n: 5 } }
       let useFirst = true
@@ -135,7 +135,7 @@ describe('automatic state', () => {
   it('retains ordinary snapshots and leaves impure calls in setup', async () => {
     const run = vi.fn((n: number) => n * 2)
     function Counter() {
-      'use bingo'
+      'use bingox'
       let count = 1
       const snapshot = count
       const result = run(count)
@@ -178,29 +178,41 @@ describe('automatic state', () => {
 })
 
 const sample = 'function App(){let x = [2];const n=x[0]*2;return <div>{n}</div>}'
+it.each(['use bingox', 'use bingo'])('recognizes %s at module and function scope', (name) => {
+  const other = sample.replace('App()', 'Other()')
+  const both = compile(`'use strict';'${name}';${sample}${other}`).code
+  expect(both.match(/_bg_deepSignal\(/g)).toHaveLength(2)
+  expect(both).toContain('use strict')
+  expect(both).not.toContain(name)
+
+  const scoped = compile(sample.replace('App(){', `App(){'${name}';`) + other).code
+  expect(scoped.match(/_bg_deepSignal\(/g)).toHaveLength(1)
+  expect(scoped).not.toContain(name)
+})
+
 it('scopes directives to a component or module and supports custom helper paths', () => {
   const normal = compile(sample).code
-  expect(normal).not.toMatch(/@bingo\/store|computed/)
+  expect(normal).not.toMatch(/@bingox\/store|computed/)
   expect(normal).toContain('x.value[0] * 2')
-  const scoped = compile(sample + sample.replace('App(){', "Other(){'use bingo';")).code
+  const scoped = compile(sample + sample.replace('App(){', "Other(){'use bingox';")).code
   expect(scoped.match(/_bg_deepSignal\(/g)).toHaveLength(1)
   expect(scoped.match(/_bg_computed\(/g)).toHaveLength(1)
-  const enabled = compile("'use strict';'use bingo';" + sample, {
+  const enabled = compile("'use strict';'use bingox';" + sample, {
     runtime: 'my-ui',
     store: 'my-data',
   }).code
   expect(enabled).toContain('use strict')
-  expect(enabled).not.toMatch(/use bingo|@bingo\//)
+  expect(enabled).not.toMatch(/use bingo|\bbingox\b/)
   expect(enabled).toContain('my-ui')
   expect(enabled).toContain('my-data')
   expect(compile(sample, { automatic: true }).code).toContain('deepSignal')
   expect(
     compile('function A(){let n=2; const x=n*2; return <i>{x}</i>}', { automatic: true }).code,
-  ).not.toContain('@bingo/store')
+  ).not.toContain('@bingox/store')
 })
 
 it('skips calls, mutations, callback blocks, module declarations and forward references', () => {
-  const code = compile(`'use bingo'
+  const code = compile(`'use bingox'
     const global = {n:0}
     function App(){
       let n = 1
@@ -228,7 +240,7 @@ it.each([
   ['return <input bind:value={n}/>', 'BINGO_DERIVED_BINDING'],
 ])('rejects %s on inferred calculations', (statement, code) => {
   expect(() =>
-    compile("function App(){'use bingo';let x=1; const n=x*2;" + statement + '}'),
+    compile("function App(){'use bingox';let x=1; const n=x*2;" + statement + '}'),
   ).toThrowError(expect.objectContaining({ diagnostic: expect.objectContaining({ code }) }))
 })
 
@@ -251,7 +263,7 @@ it('passes the option and located errors through the Vite transform', () => {
 
 it('tracks filtered, projected and short-circuit reads through edits and replacements', async () => {
   function Inventory() {
-    'use bingo'
+    'use bingox'
     let rows = [{ price: 2 }, { price: 5 }]
     let minimum = 3
     const subtotal = rows
@@ -294,7 +306,7 @@ it('tracks filtered, projected and short-circuit reads through edits and replace
 
 it('keeps side effects, unknown receivers and shadowed array methods out of calculations', () => {
   const { code } = compile(`function Inventory(){
-    'use bingo'
+    'use bingox'
     const rows = [1, 2]
     const other = { map: run }
     const side = rows.filter(x => record(x)).map(x => x + 1)
@@ -318,7 +330,7 @@ it('keeps side effects, unknown receivers and shadowed array methods out of calc
 
 it('does not defer directly overridden array methods', () => {
   const { code } = compile(`function View(){
-    'use bingo'
+    'use bingox'
     const rows = [1]
     rows.map = record
     rows['filter'] = custom
@@ -333,7 +345,7 @@ it('does not defer directly overridden array methods', () => {
 
 it('follows named array views, search operations and explicit signal reads', async () => {
   function Inventory() {
-    'use bingo'
+    'use bingox'
     let rows = [1, 2, 3, 4]
     const min = makeSignal(1)
     const start = makeComputed(() => min.value - 1)
@@ -376,16 +388,16 @@ it('follows named array views, search operations and explicit signal reads', asy
 
 it('distinguishes array index writes from custom methods', () => {
   const code = compile(
-    "function Page(){'use bingo';const list=[1];const label=list.join(',');return <button onClick={()=>list[0]++}>{label}</button>}",
+    "function Page(){'use bingox';const list=[1];const label=list.join(',');return <button onClick={()=>list[0]++}>{label}</button>}",
   ).code
   expect(code).toContain('_bg_computed(() => list.join(')
 })
 
 it('limits new array inference to safe receivers and read-only arguments', () => {
   const { code } = compile(`
-  import {signal as s} from '@bingo/core'
+  import {signal as s} from 'bingox'
   function View(){
-    'use bingo'
+    'use bingox'
     const x=s(1)
     const list=[1,2,3]
     const result=list.slice(0,2)
@@ -408,7 +420,7 @@ it('limits new array inference to safe receivers and read-only arguments', () =>
   expect(code.match(/_bg_computed\(/g)).toHaveLength(4)
   expect(
     compile(
-      `function App(){'use bingo';const list=[1];list[key]=custom;const x=list.at(0);return <i>{x}</i>}`,
+      `function App(){'use bingox';const list=[1];list[key]=custom;const x=list.at(0);return <i>{x}</i>}`,
     ).code,
   ).not.toContain('_bg_computed')
 })

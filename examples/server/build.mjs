@@ -1,6 +1,6 @@
 import { fileURLToPath } from 'node:url'
 import { build } from 'vite'
-import bingo from '@bingo/vite-plugin'
+import bingox from '@bingox/vite-plugin'
 
 const generateStatic = process.argv.includes('--static')
 
@@ -9,7 +9,7 @@ function config() {
     root: fileURLToPath(new URL('.', import.meta.url)),
     configFile: false,
     publicDir: false,
-    plugins: [bingo({ server: true, hydrate: true })],
+    plugins: [bingox({ server: true, hydrate: true })],
   }
 }
 

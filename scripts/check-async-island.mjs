@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { build } from 'esbuild'
-import { compile } from '@bingo/compiler'
+import { compile } from '@bingox/compiler'
 
 // Exercise the actual JSX transforms for both server and browser code.
 async function bundle(source, server) {
@@ -21,7 +21,7 @@ async function bundle(source, server) {
 
 const source = await bundle(
   `
-import { asyncComponent, renderToStringAsync } from '@bingo/core/server'
+import { asyncComponent, renderToStringAsync } from 'bingox/server'
 const Label = asyncComponent(
   async (props) => props.caption,
   caption => <span>{caption}</span>
@@ -47,9 +47,9 @@ const html = await snapshot
 assert.ok(html.includes('<span>A &amp; B</span>'), html)
 const client = await bundle(
   `
-import {signal} from '@bingo/core'
-import {hydrate} from '@bingo/core/hydrate'
-import {activateWhenVisible} from '@bingo/core/island'
+import {signal} from 'bingox'
+import {hydrate} from 'bingox/hydrate'
+import {activateWhenVisible} from 'bingox/island'
 const host=document.querySelector('main')
 const draft=signal('start')
 const clicks=signal(0)

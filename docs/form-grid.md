@@ -4,10 +4,10 @@ Open [the 1,000-field example](../examples/playground/grid.html) at `/grid.html`
 
 ## Automatic layout for large forms
 
-New projects generated from this workspace import `@bingo/core/dense.css` before the app's styles. In an existing app, add this import to the client entry. It is a separate CSS file. The JavaScript entry does not inject styles.
+New projects generated from this workspace import `bingox/dense.css` before the app's styles. In an existing app, add this import to the client entry. It is a separate CSS file. The JavaScript entry does not inject styles.
 
 ```tsx
-import '@bingo/core/dense.css'
+import 'bingox/dense.css'
 ```
 
 In supporting browsers the rule activates when a plain form has at least 128 direct label children. Classless labels with an input immediately followed by a final status span become inline blocks. The browser can skip laying out offscreen controls until they approach the viewport. It keeps every control in the DOM and in keyboard order. The default estimates for unseen labels are 14rem wide and 1.5rem high. Set `--bingo-label-width` and `--bingo-label-height` for your design. Estimates can change as the user scrolls.
@@ -19,7 +19,7 @@ Use `data-bingo-layout="manual"` or a class on the form to opt out. Hidden and c
 Import the optional CSS once and apply the class to the form. The core JavaScript entry has no automatic style import. The portable starter includes the same file.
 
 ```tsx
-import '@bingo/core/form.css'
+import 'bingox/form.css'
 
 function Quantity(props: { name: string }) {
   let count = 1
@@ -100,8 +100,8 @@ Leave off `bingo-form-windowed` if labels must paint outside their bounds. Test 
 ## Reproduce the checks
 
 - `npm run test:grid` exercises the built example and verifies focus, keyboard navigation and field identity with the optional windowed class. It also checks narrow inline forms with and without offscreen rendering, including message wrapping and keyboard focus. `npm run test:touch` checks touch input and orientation changes in the main playground.
-- `npm run bench:form-frames` repeats the original 1,000-field workload for native JavaScript, Bingo, the archived Bingo build, React, Vue and Solid. Each appears once at every position in six rounds per browser. Reports are written to `test-results/browsers/form-frames-firefox.md` and `test-results/browsers/form-frames-webkit.md`.
-- `npm run bench:form-grid` compares the default and grid layouts on native JavaScript and Bingo. It uses four balanced orders for each of Firefox and WebKit. Both variants of an implementation use identical JavaScript. The harness targets the existing form with the stylesheet rules, checks all 1,000 controls have layout boxes and measures 12 input events per frame. See `test-results/browsers/form-grid.md` and its JSON companion. Run `node scripts/form-grid.mjs --verify` to recheck those samples without a browser.
+- `npm run bench:form-frames` repeats the original 1,000-field workload for native JavaScript, BingoX, the archived Bingo build, React, Vue and Solid. Each appears once at every position in six rounds per browser. Reports are written to `test-results/browsers/form-frames-firefox.md` and `test-results/browsers/form-frames-webkit.md`.
+- `npm run bench:form-grid` compares the default and grid layouts on native JavaScript and BingoX. It uses four balanced orders for each of Firefox and WebKit. Both variants of an implementation use identical JavaScript. The harness targets the existing form with the stylesheet rules, checks all 1,000 controls have layout boxes and measures 12 input events per frame. See `test-results/browsers/form-grid.md` and its JSON companion. Run `node scripts/form-grid.mjs --verify` to recheck those samples without a browser.
 
 Run `npm run bench:form-grid -- --windowed` to exercise the grid with offscreen rendering against the same unstyled control. These grid measurements exclude the inline layout. It checks computed content visibility where supported and writes `form-grid-windowed.md` and `form-grid-windowed.json` separately. Recheck these samples with `node scripts/form-grid.mjs --windowed --verify`.
 

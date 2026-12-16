@@ -1,4 +1,4 @@
-import { derived } from '@bingo/core'
+import { derived } from 'bingox'
 import data from '../../../benchmarks/results/summary.json'
 import { Copy, Icon } from './ui'
 import './comparison.css'
@@ -10,8 +10,8 @@ type RecordRow = (typeof summary)['10000']['bingo']
 const ids = ['native', 'bingo', 'before', 'react', 'vue', 'solid'] as const
 const titles = {
   native: 'Vanilla JS',
-  bingo: 'Bingo',
-  before: 'Bingo',
+  bingo: 'BingoX',
+  before: 'BingoX',
   react: 'React',
   vue: 'Vue',
   solid: 'Solid',
@@ -165,7 +165,7 @@ export function Comparison() {
       </section>
       <section class="panel gain">
         <h3>
-          Bingo before and after <small>DOM commit time and JS heap growth after mount</small>
+          BingoX before and after <small>DOM commit time and JS heap growth after mount</small>
         </h3>
         {improvements(selected)}
       </section>
@@ -200,7 +200,7 @@ export function Comparison() {
             <p>
               In this implementation, swapping the first and last rows moved{' '}
               {current.react.moves.toLocaleString('en-US')} rows in React and {current.bingo.moves}{' '}
-              in Bingo. We count moves separately. This operation alone cannot predict performance
+              in BingoX. We count moves separately. This operation alone cannot predict performance
               on other interactions.
             </p>
           </>

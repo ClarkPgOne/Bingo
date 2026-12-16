@@ -11,7 +11,7 @@ function starter() {
   onTestFinished(() => rmSync(parent, { recursive: true, force: true }))
   const target = join(parent, 'my-demo')
   const create = () =>
-    spawnSync(process.execPath, ['packages/create-bingo/index.mjs', target], { encoding: 'utf8' })
+    spawnSync(process.execPath, ['packages/create-bingox/index.mjs', target], { encoding: 'utf8' })
   const initial = create()
   expect(initial.status, initial.stderr).toBe(0)
   return { target, create }
@@ -20,9 +20,10 @@ function starter() {
 it('builds a portable app and refuses to overwrite an existing directory', () => {
   const { target, create } = starter()
   const manifest = JSON.parse(readFileSync(join(target, 'package.json'), 'utf8'))
-  expect(manifest.dependencies['@bingo/core']).toBe('file:vendor/core')
-  expect(manifest.dependencies['@bingo/store']).toBe('file:vendor/store')
-  expect(manifest.dependencies['@bingo/router']).toBe('file:vendor/router')
+  expect(manifest.dependencies.bingox).toBe('file:vendor/core')
+  expect(manifest.devDependencies['@bingox/vite-plugin']).toBe('file:vendor/vite-plugin')
+  expect(manifest.dependencies['@bingox/store']).toBe('file:vendor/store')
+  expect(manifest.dependencies['@bingox/router']).toBe('file:vendor/router')
   const router = JSON.parse(readFileSync(join(target, 'vendor/router/package.json'), 'utf8'))
   const core = JSON.parse(readFileSync(join(target, 'vendor/core/package.json'), 'utf8'))
   expect(core.exports['./dense.css']).toBe('./dense.css')
@@ -30,7 +31,7 @@ it('builds a portable app and refuses to overwrite an existing directory', () =>
   expect(readFileSync(join(target, 'vendor/core/dense.css'), 'utf8')).toBe(
     readFileSync('packages/core/dense.css', 'utf8'),
   )
-  expect(readFileSync(join(target, 'src/main.tsx'), 'utf8')).toContain('@bingo/core/dense.css')
+  expect(readFileSync(join(target, 'src/main.tsx'), 'utf8')).toContain('bingox/dense.css')
   expect(core.exports['./form.css']).toBe('./form.css')
   expect(core.sideEffects).toContain('./form.css')
   expect(readFileSync(join(target, 'vendor/core/form.css'), 'utf8')).toBe(
@@ -38,10 +39,13 @@ it('builds a portable app and refuses to overwrite an existing directory', () =>
   )
   for (const name of ['core', 'router', 'store', 'vite-plugin']) {
     const dir = join(target, 'vendor', name)
-    expect(JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8')).license).toBe('MIT')
+    expect(JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8'))).toMatchObject({
+      name: name === 'core' ? 'bingox' : '@bingox/' + name,
+      license: 'MIT',
+    })
     expect(readFileSync(join(dir, 'LICENSE'), 'utf8')).toBe(readFileSync('LICENSE', 'utf8'))
   }
-  expect(router.peerDependencies['@bingo/core']).toBe(core.version)
+  expect(router.peerDependencies.bingox).toBe(core.version)
   expect(existsSync(join(target, 'vendor/router', router.types))).toBe(true)
   expect(existsSync(join(target, 'vendor/core/core/index.d.ts'))).toBe(true)
   expect(existsSync(join(target, 'vendor/core/core/lazy.d.ts'))).toBe(true)
@@ -72,24 +76,25 @@ it('shares core with the router, store and frame entry and resolves their declar
   const { target } = starter()
   // Resolve only the app's local dependencies, without a registry or the workspace aliases.
   for (const pkg of ['core', 'router', 'store']) {
-    cpSync(join(target, 'vendor', pkg), join(target, 'node_modules/@bingo', pkg), {
+    const name = pkg === 'core' ? 'bingox' : '@bingox/' + pkg
+    cpSync(join(target, 'vendor', pkg), join(target, 'node_modules', name), {
       recursive: true,
     })
   }
   writeFileSync(
     join(target, 'demo.ts'),
     `
-    import { createRoot, effect, flushSync } from '@bingo/core'
-    import { formElement } from '@bingo/core/forms'
-    import { renderToString, renderToStream } from '@bingo/core/server'
-    import { embed } from '@bingo/core/embed'
-    import { hydrate } from '@bingo/core/hydrate'
-    import { connectDevtools } from '@bingo/core/devtools'
-    import { trace } from '@bingo/core/debug'
-    import {activateWhenVisible} from '@bingo/core/island'
-    import { scheduleFrames, type FrameTask } from '@bingo/core/frame'
-    import { reactive, createStore } from '@bingo/store'
-    import { createRouter, type Routes } from '@bingo/router'
+    import { createRoot, effect, flushSync } from 'bingox'
+    import { formElement } from 'bingox/forms'
+    import { renderToString, renderToStream } from 'bingox/server'
+    import { embed } from 'bingox/embed'
+    import { hydrate } from 'bingox/hydrate'
+    import { connectDevtools } from 'bingox/devtools'
+    import { trace } from 'bingox/debug'
+    import {activateWhenVisible} from 'bingox/island'
+    import { scheduleFrames, type FrameTask } from 'bingox/frame'
+    import { reactive, createStore } from '@bingox/store'
+    import { createRouter, type Routes } from '@bingox/router'
     Object.assign(globalThis, {
       window: new EventTarget(),
       location: new URL('https://example.test/#/'),

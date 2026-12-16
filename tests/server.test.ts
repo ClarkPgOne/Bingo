@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it, vi } from 'vitest'
-import { compile } from '@bingo/compiler'
-import { effect, flushSync, For, onCleanup, type ForProps } from '@bingo/core'
+import { compile } from '@bingox/compiler'
+import { effect, flushSync, For, onCleanup, type ForProps } from 'bingox'
 import {
   component,
   computed,
@@ -11,8 +11,8 @@ import {
   renderToString,
   renderToStream,
   signal,
-} from '@bingo/core/server'
-import bingo from '@bingo/vite-plugin'
+} from 'bingox/server'
+import bingo from '@bingox/vite-plugin'
 
 describe('server snapshots', () => {
   it('escapes untrusted text and attributes exactly once across nested components', () => {
@@ -244,7 +244,7 @@ describe('server snapshots', () => {
 
 describe('server compilation', () => {
   const source = `
-    import { mount } from '@bingo/core'
+    import { mount } from 'bingox'
     function App() {
       let count = 2
       const twice = count * 2
@@ -258,20 +258,20 @@ describe('server compilation', () => {
     expect(client).toContain('template as')
     expect(client).toContain('import.meta.hot')
     const server = compile(source, { ...options, server: true }).code
-    expect(server).toContain('@bingo/core/server')
+    expect(server).toContain('bingox/server')
     expect(server).toContain('computed as')
     expect(server).toContain('signal as')
     expect(server).toContain('element as')
     expect(server).not.toMatch(/template as|firstChild|childNodes|cloneNode|import\.meta\.hot/)
     const custom = compile(source, { server: true, runtime: 'custom/server' }).code
     expect(custom).toContain('custom/server')
-    expect(custom).not.toContain('@bingo/core/server')
+    expect(custom).not.toContain('bingox/server')
   })
 
   it('uses the server list helper for projected rows without dropping index reads', () => {
     const code = compile(
       `
-      import { For } from '@bingo/core'
+      import { For } from 'bingox'
       function List() {
         return <ul><For each={items} by={item => item.id}>
           {(item,index) => <li class="row">{index() + item().label}</li>}
@@ -279,7 +279,7 @@ describe('server compilation', () => {
       }`,
       { server: true },
     ).code
-    expect(code).toContain('@bingo/core/server')
+    expect(code).toContain('bingox/server')
     expect(code).toContain('listBlock as')
     expect(code).toContain('index + item.label')
   })
@@ -293,10 +293,10 @@ describe('server compilation', () => {
       ) => { code: string }
       return run(source, id, { ssr }).code
     }
-    expect(transform(true, true)).toContain('@bingo/core/server')
-    expect(transform(false, true)).not.toContain('@bingo/core/server')
-    expect(transform(true, false)).not.toContain('@bingo/core/server')
-    expect(transform(true, true, '/app.tsx?compiled')).not.toContain('@bingo/core/server')
+    expect(transform(true, true)).toContain('bingox/server')
+    expect(transform(false, true)).not.toContain('bingox/server')
+    expect(transform(true, false)).not.toContain('bingox/server')
+    expect(transform(true, true, '/app.tsx?compiled')).not.toContain('bingox/server')
   })
 })
 

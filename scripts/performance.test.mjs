@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
+import { legacyImports } from './bench-imports.mjs'
 import { compare } from './performance.mjs'
 
 const pairs = (baseline, current, n = 16) =>
@@ -46,4 +47,17 @@ test('requires more than one clock tick when time is quantized', () => {
   assert.equal(compare(pairs(1, 2.000000000000001), 1).regression, false)
   assert.equal(compare(pairs(6 / 24, 7 / 24), 1 / 24).regression, false)
   assert.equal(compare(pairs(6 / 24, 8 / 24), 1 / 24).regression, true)
+})
+
+test('adapts package imports for pre-rename builds without changing the measured data', () => {
+  const view = `import { mount } from 'bingox'
+import { reactive } from "@bingox/store"
+import { compile } from '@bingox/compiler'
+const label = 'from "bingox"'`
+  const legacy = `import { mount } from '@bingo/core'
+import { reactive } from "@bingo/store"
+import { compile } from '@bingo/compiler'
+const label = 'from "bingox"'`
+  assert.equal(legacyImports(view), legacy)
+  assert.equal(legacyImports(legacy), legacy)
 })

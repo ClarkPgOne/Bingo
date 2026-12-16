@@ -1,4 +1,4 @@
-import { computed, For, mount, signal } from '@bingo/core'
+import { computed, For, mount, signal } from 'bingox'
 import { createFeed, type Entry } from './feed'
 import './panel.css'
 
@@ -171,12 +171,12 @@ function details(entry: Entry, feed: Feed) {
 
 const empty = {
   Disconnected: [
-    'Connect to Bingo',
-    'Open a development build that calls connectDevtools() inside a Bingo root.',
+    'Connect to BingoX',
+    'Open a development build that calls connectDevtools() inside a BingoX root.',
   ],
   'Invalid snapshot': [
     'Invalid snapshot',
-    'The inspected page returned unsupported data. Check the Bingo bridge version.',
+    'The inspected page returned unsupported data. Check the BingoX bridge version.',
   ],
   Live: ['No events yet', 'Change a value on the page to see its updates here.'],
   Paused: ['Updates paused', 'Resume to read the latest changes from the page.'],
@@ -232,7 +232,7 @@ function Panel() {
           <span class="brand" aria-hidden="true">
             B
           </span>
-          Bingo
+          BingoX
         </h1>
         <span role="status" data-status={status.value}>
           {status.value}

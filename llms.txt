@@ -1,23 +1,25 @@
-# Bingo
+# BingoX
 
-> Bingo 1.1 is a TypeScript and JSX UI framework that compiles bindings to direct DOM updates. Import its Vite plugin in the build, then use signals or compiler-managed component state in views.
+> BingoX 1.1 is a TypeScript and JSX UI framework that compiles bindings to direct DOM updates. Import its Vite plugin in the build, then use signals or compiler-managed component state in views.
 
 ## Start
 
-- [Installation and scope](https://github.com/ClarkPgOne/Bingo/blob/main/docs/release.md)
-- [Component and API guide](https://github.com/ClarkPgOne/Bingo/blob/main/docs/guide.md)
-- [Automatic calculations](https://github.com/ClarkPgOne/Bingo/blob/main/docs/automatic.md)
-- [Proxy and record state](https://github.com/ClarkPgOne/Bingo/blob/main/docs/deep.md)
+These examples use the BingoX checkout on main. Use npm create bingox@1.1.0 my-app for the npm distribution or npm run create:app -- ../my-app from the installed workspace. Its vendor directory supplies bingox, @bingox/router, @bingox/store and @bingox/vite-plugin locally.
+
+- [Installation and scope](https://github.com/ClarkPgOne/bingox/blob/main/docs/release.md)
+- [Component and API guide](https://github.com/ClarkPgOne/bingox/blob/main/docs/guide.md)
+- [Automatic calculations](https://github.com/ClarkPgOne/bingox/blob/main/docs/automatic.md)
+- [Proxy and record state](https://github.com/ClarkPgOne/bingox/blob/main/docs/deep.md)
 
 ## Component conventions
 
 Use a capitalized function in JSX or TSX. Component setup runs once per mount. A top-level let in a compiled component becomes a writable signal. Use explicit signal() and .value in ordinary TypeScript. Destructuring captures snapshots. Keep calculations pure. Use derived(() => calculate(...)) inside a component for arbitrary live calculations. In automatic mode the compiler also infers supported arithmetic and array operations. Supply explicit attributes. Use stable unique keys and For for nontrivial list renderers. Register cleanup inside the owning component or effect. Call the disposer returned by mount. Use nextTick() before reading updated DOM.
 
 ```tsx
-import { mount } from '@bingo/core'
+import { mount } from 'bingox'
 
 function Search() {
-  'use bingo'
+  'use bingox'
   let term = ''
   const names = ['Amber', 'Sky', 'Sage']
   const matches = names.filter(name => term === '' || name[0] === term[0])
@@ -29,10 +31,10 @@ mount(Search, '#app')
 
 ## Optional capabilities
 
-- [Multiple selection and composition](https://github.com/ClarkPgOne/Bingo/blob/main/docs/forms.md)
-- [Hash and History routing](https://github.com/ClarkPgOne/Bingo/blob/main/docs/router.md)
-- [Server rendering, ordered streams and hydration](https://github.com/ClarkPgOne/Bingo/blob/main/docs/server.md)
-- [Static generation](https://github.com/ClarkPgOne/Bingo/blob/main/docs/static.md)
-- [Compiler diagnostics and component metadata](https://github.com/ClarkPgOne/Bingo/blob/main/docs/diagnostics.md)
-- [Embedding in HTML, React or Vue](https://github.com/ClarkPgOne/Bingo/blob/main/docs/embedding.md)
-- [Update tracing](https://github.com/ClarkPgOne/Bingo/blob/main/docs/debug.md)
+- [Multiple selection and composition](https://github.com/ClarkPgOne/bingox/blob/main/docs/forms.md)
+- [Hash and History routing](https://github.com/ClarkPgOne/bingox/blob/main/docs/router.md)
+- [Server rendering, ordered streams and hydration](https://github.com/ClarkPgOne/bingox/blob/main/docs/server.md)
+- [Static generation](https://github.com/ClarkPgOne/bingox/blob/main/docs/static.md)
+- [Compiler diagnostics and component metadata](https://github.com/ClarkPgOne/bingox/blob/main/docs/diagnostics.md)
+- [Embedding in HTML, React or Vue](https://github.com/ClarkPgOne/bingox/blob/main/docs/embedding.md)
+- [Update tracing](https://github.com/ClarkPgOne/bingox/blob/main/docs/debug.md)

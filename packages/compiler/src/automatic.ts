@@ -1,8 +1,13 @@
 import type { NodePath } from '@babel/core'
 import * as t from '@babel/types'
 
+export function isAutomaticDirective(directive: t.Directive) {
+  const name = directive.value.value
+  return name === 'use bingox' || name === 'use bingo'
+}
+
 function optedIn(block: t.BlockStatement | t.Program) {
-  return block.directives.some((d) => d.value.value === 'use bingo')
+  return block.directives.some(isAutomaticDirective)
 }
 
 // Directives belong to their module or enclosing function, including nested row callbacks.
@@ -63,8 +68,8 @@ export function signalHandle(path: NodePath<t.VariableDeclarator>, fn: t.Identif
   if (!t.isIdentifier(imported)) return false
   const source = spec.parentPath.node.source.value
   return (
-    (source === '@bingo/core' && (imported.name === 'signal' || imported.name === 'computed')) ||
-    (source === '@bingo/store' && imported.name === 'deepSignal')
+    (source === 'bingox' && (imported.name === 'signal' || imported.name === 'computed')) ||
+    (source === '@bingox/store' && imported.name === 'deepSignal')
   )
 }
 

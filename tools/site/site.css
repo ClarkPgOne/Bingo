@@ -181,7 +181,7 @@ article h1 + p {
   color: var(--muted);
   font-size: 1.12em;
 }
-article h1#bingo + p {
+article h1#bingox + p {
   color: var(--link);
   font-size: 1.3em;
   line-height: 1.4;

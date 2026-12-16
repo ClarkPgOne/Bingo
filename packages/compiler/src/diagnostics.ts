@@ -59,7 +59,7 @@ export interface CompilerDiagnostic {
   column?: number
 }
 
-const rule = Symbol('Bingo compiler rule')
+const rule = Symbol('BingoX compiler rule')
 type Failure = Error & {
   [rule]?: Rule
   code?: string
@@ -69,7 +69,7 @@ type Failure = Error & {
 }
 
 export function compilerError(path: NodePath, code: Rule) {
-  const error: Failure = path.buildCodeFrameError('Bingo: ' + rules[code][0])
+  const error: Failure = path.buildCodeFrameError('BingoX: ' + rules[code][0])
   error[rule] = code
   const start = path.node.loc?.start
   if (start) error.loc = { line: start.line, column: start.column }

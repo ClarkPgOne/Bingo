@@ -53,7 +53,7 @@ function drain() {
 /** @internal Preserve a lone failure and surface every error in a failed batch. */
 export function reportErrors(errors: unknown[], aggregate?: boolean) {
   if (!aggregate && errors.length === 1) throw errors[0]
-  if (errors.length) throw new AggregateError(errors, 'Bingo: batch failed')
+  if (errors.length) throw new AggregateError(errors, 'BingoX: batch failed')
 }
 function flush() {
   const initial = queue.length
@@ -73,7 +73,7 @@ function flush() {
         const count = (runs.get(job) ?? 0) + 1
         // Only a job reaching the cap needs to check for its one possible initial run.
         if (count > 100 || (count === 100 && queue.indexOf(job) < initial)) {
-          errors.push(new Error('Bingo: circular updates'))
+          errors.push(new Error('BingoX: circular updates'))
           break
         }
         runs.set(job, count)

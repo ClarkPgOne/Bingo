@@ -3,10 +3,10 @@
 import assert from 'node:assert/strict'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { createHash } from 'node:crypto'
-const file = 'dist/bingo.min.js'
+const file = 'dist/bingox.min.js'
 assert.ok(global.gc && process.execArgv.includes('--jitless'), 'Use npm run bench:readers')
 const code = readFileSync(file)
-const api = await import('../dist/bingo.min.js')
+const api = await import('../dist/bingox.min.js')
 const rows = 10000
 const warmups = 3
 const rounds = 6

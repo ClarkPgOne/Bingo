@@ -32,7 +32,7 @@ class PendingBody {
 function output(body: Body, selection?: Selection) {
   if (body instanceof PendingBody)
     throw new TypeError(
-      'Bingo: renderToString is synchronous. Use renderToStringAsync or renderToStream',
+      'BingoX: renderToString is synchronous. Use renderToStringAsync or renderToStream',
     )
   return typeof body === 'string' ? body : body(selection)
 }
@@ -87,7 +87,7 @@ function scalar(value: unknown) {
     return String(value)
   // Report an accidental async view as a rendering error, even if its work rejects later.
   if (value instanceof Promise) value.catch(() => {})
-  throw new TypeError('Bingo: server rendering requires synchronous, primitive values or JSX')
+  throw new TypeError('BingoX: server rendering requires synchronous, primitive values or JSX')
 }
 
 function render(child: unknown): Body {
@@ -254,7 +254,7 @@ export async function* renderToStream(
             )
       signal?.throwIfAborted()
       if (typeof view !== 'function')
-        throw new TypeError('Bingo: a stream section must resolve to a synchronous view')
+        throw new TypeError('BingoX: a stream section must resolve to a synchronous view')
       const chunk = await renderToStringAsync(view, { keyed: options?.keyed, signal })
       signal?.throwIfAborted()
       yield chunk
@@ -309,7 +309,7 @@ export function listBlock<T>(
   const markers: string[] | undefined = keyed ? [] : undefined
   for (const item of each) {
     const key = by(item)
-    if (keys.has(key)) throw new Error('Bingo: duplicate key in <For>')
+    if (keys.has(key)) throw new Error('BingoX: duplicate key in <For>')
     keys.add(key)
     markers?.push(rowKey(key))
   }
@@ -338,11 +338,11 @@ const voidTag = /^(area|br|col|hr|img|input|link|meta|param|source|track|wbr)$/i
 
 // CSS comes from the application. Escape the resulting declaration list as an HTML attribute.
 function styleText(style: object) {
-  if ('then' in style) throw new TypeError('Bingo: expected synchronous styles')
+  if ('then' in style) throw new TypeError('BingoX: expected synchronous styles')
   const declarations: string[] = []
   for (const [name, value] of Object.entries(style)) {
     if (value == null) continue
-    if (!/^[a-zA-Z_-][\w-]*$/.test(name)) throw new Error('Bingo: invalid CSS property name')
+    if (!/^[a-zA-Z_-][\w-]*$/.test(name)) throw new Error('BingoX: invalid CSS property name')
     const property = name.startsWith('--')
       ? name
       : name.replace(/[A-Z]/g, (c) => '-' + c.toLowerCase())
@@ -358,7 +358,7 @@ export function element(
   svg = false,
 ) {
   if (svg || typeof tag !== 'string' || !/^[a-z][a-z0-9-]*$/i.test(tag) || unsupported.test(tag))
-    throw new Error('Bingo: unsupported or unsafe server tag: ' + tag)
+    throw new Error('BingoX: unsupported or unsafe server tag: ' + tag)
   const name = tag.toLowerCase()
   const props = children === null ? null : (data as Attributes | null)
   let content = render(children === null ? data?.value : children)
@@ -369,7 +369,7 @@ export function element(
   let multiple = false
   for (const raw of Object.keys(props ?? {})) {
     if (!/^[a-z_:][\w:.-]*$/i.test(raw) || /^srcdoc$/i.test(raw))
-      throw new Error('Bingo: unsafe server attribute: ' + raw)
+      throw new Error('BingoX: unsafe server attribute: ' + raw)
     if (/^(on|ref$)/i.test(raw)) continue
     let key = raw === 'className' ? 'class' : raw === 'htmlFor' ? 'for' : raw
     let value = props![raw]
@@ -382,12 +382,14 @@ export function element(
       value = Array.isArray(value) ? value[0]() : (value as Source).value
       if (key === 'bind:values') {
         if (name !== 'select' || !Array.isArray(value) || value.some((v) => typeof v !== 'string'))
-          throw new TypeError('Bingo: bind:values expects an array of strings on a multiple select')
+          throw new TypeError(
+            'BingoX: bind:values expects an array of strings on a multiple select',
+          )
         choice = new Set(value.map(escape))
         continue
       }
       if (key === 'bind:committed' && typeof value !== 'string')
-        throw new TypeError('Bingo: bind:committed expects a string')
+        throw new TypeError('BingoX: bind:committed expects a string')
       key = key === 'bind:committed' ? 'value' : key.slice(5)
     } else if (typeof value === 'function') value = value()
     if (value == null) continue
@@ -416,14 +418,14 @@ export function element(
       /^(href|src|action|formaction|poster|cite|xlink:href)$/i.test(key) &&
       /^(javascript|vbscript|data):/i.test(text.replace(/[\u0000-\u0020]/g, ''))
     )
-      throw new Error('Bingo: unsafe server URL in ' + key)
+      throw new Error('BingoX: unsafe server URL in ' + key)
     start += ' ' + key + '="' + escape(text) + '"'
   }
   if (choice instanceof Set) {
-    if (!multiple) throw new TypeError('Bingo: bind:values requires a multiple select')
+    if (!multiple) throw new TypeError('BingoX: bind:values requires a multiple select')
   } else if (choice !== undefined && multiple)
     throw new TypeError(
-      'Bingo: use bind:values or selected on individual options for multiple selects',
+      'BingoX: use bind:values or selected on individual options for multiple selects',
     )
   const end = '</' + tag + '>'
   // Selection must be resolved in document order, including asynchronous
@@ -435,7 +437,7 @@ export function element(
     const selection = typeof choice === 'string' ? { value: choice, matched: false } : choice
     let body = output(content, selection)
     if (name === 'option') {
-      if (body.includes('<')) throw new TypeError('Bingo: option children must be text')
+      if (body.includes('<')) throw new TypeError('BingoX: option children must be text')
       // A missing value uses the label with HTML spaces collapsed and trimmed.
       const value = optionValue ?? body.replace(/[\t\n\f\r ]+/g, ' ').replace(/^ | $/g, '')
       return (selection) => {
@@ -450,11 +452,11 @@ export function element(
       }
     }
     if (name === 'textarea') {
-      if (body.includes('<')) throw new TypeError('Bingo: textarea children must be text')
+      if (body.includes('<')) throw new TypeError('BingoX: textarea children must be text')
       body = body.replace(/\r\n?/g, '\n')
     }
     if (voidTag.test(tag)) {
-      if (body) throw new Error('Bingo: void elements cannot contain children')
+      if (body) throw new Error('BingoX: void elements cannot contain children')
       return start + '>'
     }
     // The HTML parser consumes the first newline immediately after these opening tags.

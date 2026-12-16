@@ -14,8 +14,8 @@ MANIFEST = "http://schemas.microsoft.com/developer/vsx-schema/2011"
 CONTENT = "http://schemas.openxmlformats.org/package/2006/content-types"
 PACKAGE = json.loads((HERE / "package.json").read_text(encoding="utf8"))
 VERSION = json.loads((ROOT / "package.json").read_text(encoding="utf8"))["version"]
-ARCHIVE = OUTPUT / f"bingo-snippets-{VERSION}.vsix"
-SNIPPETS = "bingo.code-snippets"
+ARCHIVE = OUTPUT / f"bingox-snippets-{VERSION}.vsix"
+SNIPPETS = "bingox.code-snippets"
 ASSETS = {
     "Microsoft.VisualStudio.Code.Manifest": "extension/package.json",
     "Microsoft.VisualStudio.Services.Content.Details": "extension/README.md",
@@ -63,7 +63,7 @@ def files():
     # The installed extension does not include the rest of the documentation site.
     readme = (ROOT / "docs/editor.md").read_text(encoding="utf8")
     readme = re.sub(r"\]\(([a-z0-9-]+\.md)\)",
-                    r"](https://github.com/ClarkPgOne/Bingo/blob/main/docs/\1)", readme)
+                    r"](https://github.com/ClarkPgOne/bingox/blob/main/docs/\1)", readme)
     return {
         "[Content_Types].xml": content_types(),
         "extension.vsixmanifest": manifest(),

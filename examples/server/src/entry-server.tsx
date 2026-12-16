@@ -1,4 +1,4 @@
-import { renderToStream } from '@bingo/core/server'
+import { renderToStream } from 'bingox/server'
 import { Quantity } from './Quantity'
 
 const finishes = [
@@ -10,14 +10,14 @@ const finishes = [
 type Finish = (typeof finishes)[number]
 
 function Product({ selected, prerender }: { selected: Finish; prerender: boolean }) {
-  'use bingo'
+  'use bingox'
   return (
     <>
       <header data-finish={selected.id}>
         <strong>
           <span aria-hidden="true">✳</span> Paper Trail
         </strong>
-        <small>Bingo / Server demo</small>
+        <small>BingoX / Server demo</small>
       </header>
       <section class="feature" data-finish={selected.id}>
         <div class="copy">

@@ -1,5 +1,5 @@
 import { defineConfig } from 'vite'
-import bingo from '@bingo/vite-plugin'
+import bingox from '@bingox/vite-plugin'
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 
@@ -7,7 +7,7 @@ const { version } = JSON.parse(readFileSync(new URL('./package.json', import.met
 
 export default defineConfig({
   define: { __BINGO_VERSION__: JSON.stringify(version) },
-  plugins: [bingo({ debug: (file) => /\/demos\/(Counter|Cart)\.tsx$/.test(file) })],
+  plugins: [bingox({ debug: (file) => /\/demos\/(Counter|Cart)\.tsx$/.test(file) })],
   build: {
     target: 'es2022',
     sourcemap: true,

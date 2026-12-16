@@ -26,17 +26,17 @@ try {
       cwd,
     })
   const packages = [
-    'create-bingo',
-    'bingo-core',
-    'bingo-router',
-    'bingo-store',
-    'bingo-scheduler',
-    'bingo-reactivity',
-    'bingo-runtime-dom',
+    'create-bingox',
+    'bingox',
+    'bingox-router',
+    'bingox-store',
+    'bingox-scheduler',
+    'bingox-reactivity',
+    'bingox-runtime-dom',
   ]
   writeFileSync(join(staging, 'package.json'), '{"private":true,"type":"module"}')
   install(staging, ['--offline', ...packages.map((n) => archives.get(n))])
-  const cli = join(staging, 'node_modules/create-bingo/index.mjs')
+  const cli = join(staging, 'node_modules/create-bingox/index.mjs')
   const target = join(project, 'release-demo')
   // Exercise the documented npm command with the exact file path and an empty cache.
   execFileSync(
@@ -45,9 +45,9 @@ try {
       'exec',
       '--offline',
       '--yes',
-      '--package=' + archives.get('create-bingo'),
+      '--package=' + archives.get('create-bingox'),
       '--',
-      'create-bingo',
+      'create-bingox',
       'release-demo',
     ],
     {
@@ -58,17 +58,17 @@ try {
   )
   const app = JSON.parse(readFileSync(join(target, 'package.json'), 'utf8'))
   assert.equal(app.name, 'release-demo')
-  assert.equal(app.dependencies['@bingo/core'], 'file:vendor/core')
+  assert.equal(app.dependencies.bingox, 'file:vendor/core')
   assert.equal(spawnSync(process.execPath, [cli, target], { cwd: staging }).status, 1)
   writeFileSync(
     join(staging, 'check.mjs'),
     `
     import assert from 'node:assert/strict'
-    import { signal, effect, flushSync } from '@bingo/core'
-    import { renderToString } from '@bingo/core/server'
-    import { formElement } from '@bingo/core/forms'
-    import { reactive } from '@bingo/store'
-    import { matchRoute } from '@bingo/router'
+    import { signal, effect, flushSync } from 'bingox'
+    import { renderToString } from 'bingox/server'
+    import { formElement } from 'bingox/forms'
+    import { reactive } from '@bingox/store'
+    import { matchRoute } from '@bingox/router'
     const state = reactive({ n: 1 })
     const text = signal('')
     const stop = effect(()=> text.value=String(state.n))
@@ -85,8 +85,8 @@ try {
   if (process.argv.includes('--build-app')) {
     const { devDependencies } = JSON.parse(readFileSync('package.json', 'utf8'))
     install(staging, [
-      archives.get('bingo-compiler'),
-      archives.get('bingo-vite-plugin'),
+      archives.get('bingox-compiler'),
+      archives.get('bingox-vite-plugin'),
       'vite@' + devDependencies.vite,
       'typescript@' + devDependencies.typescript,
     ])
@@ -96,9 +96,9 @@ try {
         '--input-type=module',
         '-e',
         `
-      import { compile } from '@bingo/compiler'
-      import bingo from '@bingo/vite-plugin'
-      if (!compile('function Test(){return <p>ok</p>}').code.includes('@bingo/core') ||
+      import { compile } from '@bingox/compiler'
+      import bingo from '@bingox/vite-plugin'
+      if (!compile('function Test(){return <p>ok</p>}').code.includes('bingox') ||
         bingo().name !== 'bingo:jsx') throw Error('Packaged build tools did not load')
     `,
       ],

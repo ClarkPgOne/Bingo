@@ -1,4 +1,4 @@
-import { For, mount, signal, flushSync } from '@bingo/core'
+import { For, mount, signal, flushSync } from 'bingox'
 
 export const scenarios = [
   'Create rows',

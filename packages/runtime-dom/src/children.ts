@@ -1,4 +1,4 @@
-import { Reaction } from '@bingo/reactivity'
+import { Reaction } from '@bingox/reactivity'
 
 export type Child =
   | Node

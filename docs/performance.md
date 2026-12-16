@@ -1,4 +1,4 @@
-# Bingo list rendering and memory benchmarks
+# BingoX list rendering and memory (historical Bingo data)
 
 This report captures the December 14, 2026 run on an Apple M2 Pro with macOS arm64 and headless Chrome 158.0.8127.108. Each implementation used a separate production build. The comparison page shows the latest [summary.json](../benchmarks/results/summary.json).
 

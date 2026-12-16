@@ -19,7 +19,7 @@ npm run bench:performance -- --baseline=test-results/base.json
 To use a different checkout as the reference, install its own locked dependencies and run `npm run build:lib` there first. Then run the following commands in the current checkout.
 
 ```sh
-npm run bench:performance -- --snapshot=test-results/base.json --source=../Bingo-base
+npm run bench:performance -- --snapshot=test-results/base.json --source=../bingox-base
 npm run bench:performance -- --baseline=test-results/base.json
 ```
 

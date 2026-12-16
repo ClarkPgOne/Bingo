@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest'
-import { For, mount, nextTick, onCleanup, signal } from '@bingo/core'
+import { For, mount, nextTick, onCleanup, signal } from 'bingox'
 
 it('uses the longest surviving subsequence after removals, then swaps only displaced nodes', async () => {
   const host = document.createElement('main')
@@ -342,7 +342,7 @@ it('checks live text across mixed edit widths and external DOM changes', async (
     await nextTick()
     expect([a.data, b.data]).toEqual(['B', 'YY'])
     // An external renderer has already installed the next values. One of
-    // them differs in UTF-16 width from the last value observed by Bingo.
+    // them differs in UTF-16 width from the last value observed by BingoX.
     a.data = '🟢'
     b.data = 'ZZ'
     observer.takeRecords()

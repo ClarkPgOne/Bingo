@@ -1,5 +1,5 @@
 {
-  "name": "@bingo/core",
+  "name": "bingox",
   "version": "1.1.0",
   "type": "module",
   "private": true,
@@ -54,8 +54,8 @@
     "dense.css"
   ],
   "dependencies": {
-    "@bingo/scheduler": "workspace:*",
-    "@bingo/reactivity": "workspace:*",
-    "@bingo/runtime-dom": "workspace:*"
+    "@bingox/scheduler": "workspace:*",
+    "@bingox/reactivity": "workspace:*",
+    "@bingox/runtime-dom": "workspace:*"
   }
 }
