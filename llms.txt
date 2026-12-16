@@ -14,9 +14,13 @@ For explicit signals and effects in an existing JavaScript or TypeScript project
 - [Automatic calculations](https://github.com/ClarkPgOne/bingox/blob/main/docs/automatic.md)
 - [Proxy and record state](https://github.com/ClarkPgOne/bingox/blob/main/docs/deep.md)
 
+## Context in the v1.1 development build
+
+Import createContext from bingox/components. In a component, declare let theme = 'light' and call Theme.provide(theme). Read const theme = Theme.use() in a descendant. To allow changes, pass an update callback to Theme.provide and capture Theme.useSetter() during setup. See [Context and isolation](https://github.com/ClarkPgOne/bingox/blob/main/docs/communication.md#context-and-isolation).
+
 ## Component conventions
 
-Use a capitalized function in JSX or TSX. Component setup runs once per mount. A top-level let in a compiled component becomes a writable signal. Use explicit signal() and .value in ordinary TypeScript. Destructuring captures snapshots. Keep calculations pure. Use derived(() => calculate(...)) inside a component for arbitrary live calculations. In automatic mode the compiler also infers supported arithmetic and array operations. Supply explicit attributes. Use stable unique keys and For for nontrivial list renderers. Register cleanup inside the owning component or effect. Call the disposer returned by mount. Use nextTick() before reading updated DOM.
+Use a capitalized function in JSX or TSX. Component setup runs once per mount. A top-level let in a compiled component becomes a writable signal. Use explicit signal() and .value in ordinary TypeScript. In 1.0.0, destructuring captures snapshots. The v1.1 development compiler tracks simple props destructuring and custom bind:name pairs. See [Component communication](https://github.com/ClarkPgOne/bingox/blob/main/docs/communication.md) for the optional bingox/components entry. Keep calculations pure. Use derived(() => calculate(...)) inside a component for arbitrary live calculations. In automatic mode the compiler also infers supported arithmetic and array operations. Supply explicit attributes. Use stable unique keys and For for nontrivial list renderers. Register cleanup inside the owning component or effect. Call the disposer returned by mount. Use nextTick() before reading updated DOM.
 
 ```tsx
 import { mount } from 'bingox'

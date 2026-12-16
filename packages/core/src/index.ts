@@ -1,5 +1,6 @@
 export {
   isTracking,
+  scopeContext,
   createDependency,
   Dependency,
   signal,

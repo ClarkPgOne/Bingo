@@ -16,6 +16,10 @@ import Cart from './demos/Cart'
 import cart from './demos/Cart.tsx?raw'
 import compiledCart from './demos/Cart.tsx?compiled'
 
+import Props from './demos/Props'
+import props from './demos/Props.tsx?raw'
+import compiledProps from './demos/Props.tsx?compiled'
+
 type Demo = {
   name: string
   icon: IconName
@@ -50,6 +54,14 @@ const demos: Demo[] = [
     compiled: compiledTodos,
   },
   { name: 'Cart', title: 'Cart', icon: 'cart', view: Cart, source: cart, compiled: compiledCart },
+  {
+    name: 'Props',
+    title: 'Props',
+    icon: 'pulse',
+    view: Props,
+    source: props,
+    compiled: compiledProps,
+  },
 ]
 
 function changes(records: MutationRecord[]) {

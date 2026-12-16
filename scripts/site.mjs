@@ -6,7 +6,10 @@ import { escape, render, repo } from '../tools/site/render.mjs'
 const output = resolve('dist/site')
 const { version } = JSON.parse(await readFile('package.json', 'utf8'))
 const groups = [
-  ['Start', ['index', 'getting-started', 'guide', 'automatic', 'deep', 'router', 'forms']],
+  [
+    'Start',
+    ['index', 'getting-started', 'guide', 'communication', 'automatic', 'deep', 'router', 'forms'],
+  ],
   ['Build', ['server', 'static', 'embedding', 'frame', 'form-grid', 'mobile']],
   ['Inspect', ['debug', 'devtools', 'editor', 'diagnostics', 'architecture']],
   [

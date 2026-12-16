@@ -67,7 +67,7 @@ export function teardown() {
 Call `teardown()` before removing the container. In TypeScript, `embed(view, target, initial)` infers the component's prop type and returns an `Embedded<Props>`. The target can be an element or a selector.
 
 - `update(next)` replaces the complete set of own enumerable props. Include callbacks you want to keep. Omitting an optional property removes it.
-- Read `props.label` directly in JSX. Destructuring during setup captures only the first value. The props object is read-only and shallow. Replace nested objects or arrays when they change.
+- Read `props.label` directly in JSX. For a snapshot in either version, use `const initial = props.label`. The v1.1 compiler keeps [simple destructured props](communication.md#live-props-and-defaults) live. The props object is read-only and shallow. Replace nested objects or arrays when they change.
 - Updates preserve local state and use BingoX's normal queue. Await `nextTick()` from `bingox` before reading updated DOM.
 - `dispose()` releases listeners and effects, runs cleanup and clears the container. Further updates and repeated disposal are harmless. Mounting another BingoX root into that container also disposes the old root.
 

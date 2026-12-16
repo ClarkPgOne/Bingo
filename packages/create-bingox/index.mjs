@@ -6,11 +6,15 @@ import { fileURLToPath } from 'node:url'
 import { build } from 'esbuild'
 
 const here = dirname(fileURLToPath(import.meta.url))
-const entries = ['forms', 'frame', 'server', 'island', 'hydrate', 'embed', 'debug', 'devtools']
 const packages = resolve(here, '..')
 const json = async (path) => JSON.parse(await readFile(path, 'utf8'))
 const workspace = await json(join(packages, '../package.json'))
 const compiler = await json(join(packages, 'compiler/package.json'))
+// Use the same public JS subpaths in the starter, standalone npm package and workspace.
+const coreManifest = await json(join(packages, 'core/package.json'))
+const entries = Object.keys(coreManifest.exports)
+  .filter((key) => key.startsWith('./') && !key.endsWith('.css'))
+  .map((key) => key.slice(2))
 const manifest = (dir, data) =>
   writeFile(join(dir, 'package.json'), JSON.stringify(data, null, 2) + '\n')
 
@@ -60,7 +64,7 @@ for (const pkg of ['core', 'router', 'store', 'vite-plugin']) {
       await cp(join(packages, 'core', file), join(dir, file))
   if (core || store) {
     // Share the core owner and the store's canonical proxy cache across optional entries.
-    const modules = core ? [...entries, 'row-key'] : ['deep', 'debug']
+    const modules = core ? [...entries, 'row-key', 'readonly-context'] : ['deep', 'debug']
     await build({
       entryPoints: modules.map((name) => join(src, name + '.js')),
       bundle: false,

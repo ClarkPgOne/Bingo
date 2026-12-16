@@ -27,9 +27,43 @@ export type DOMAttributes<E extends Element> = {
 type Tags = HTMLElementTagNameMap & Omit<SVGElementTagNameMap, keyof HTMLElementTagNameMap>
 type Elements = { [K in keyof Tags]: DOMAttributes<Tags[K]> }
 
+type Update<K extends string> = `onUpdate${Capitalize<K>}`
+type BindingKey<P> = {
+  [K in keyof P & string]: K extends 'children' | 'ref' | 'key' | 'constructor' | 'prototype'
+    ? never
+    : K extends Capitalize<K> | `onUpdate${string}`
+      ? never
+      : Update<K> extends keyof P
+        ? NonNullable<P[Update<K>]> extends (...args: infer Args) => unknown
+          ? Args extends [P[K]]
+            ? K
+            : never
+          : never
+        : never
+}[keyof P & string]
+
+type BindingPair<P, K extends keyof P & string> =
+  | (Pick<P, K | (Update<K> & keyof P)> & { [A in `bind:${K}`]?: never })
+  | ({ [A in `bind:${K}`]: P[K] } & { [A in K | Update<K>]?: never })
+
+// Intersect the per-model choices without merging unrelated required props.
+// A component with two models can use shorthand for either, both or neither.
+type Bindings<P, K extends keyof P & string = BindingKey<P>> = [K] extends [never]
+  ? P
+  : Omit<P, K | Update<K>> &
+      ({ [A in K]: (props: BindingPair<P, A>) => void }[K] extends (props: infer Choices) => void
+        ? Choices
+        : never)
+
+type ComponentAttributes<P> = P extends unknown
+  ? Bindings<P> &
+      ('ref' extends keyof P ? unknown : { ref?: { current: any } | ((instance: any) => void) })
+  : never
+
 declare global {
   namespace JSX {
     type Element = Node
+    type LibraryManagedAttributes<C, P> = ComponentAttributes<P>
     type ElementType = keyof IntrinsicElements | ((props: any) => Child)
     interface ElementChildrenAttribute {
       children: {}

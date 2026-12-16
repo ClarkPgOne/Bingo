@@ -85,7 +85,7 @@ function App() {
 
 - A child path is relative to its layout. A leading slash on a child is optional. Use `''` for the layout's index page. Use `*` to catch unmatched descendants. The deepest matching fallback wins. Explicit pages beat fallbacks. At a nested level, literal child paths take precedence over sibling parameter patterns.
 - A layout keeps its DOM, subscriptions and local state while its matched path prefix remains active. Navigating from `/teams/ops/projects/3` to `/teams/ops/projects/7` replaces only the page. Navigating to `/teams/design/projects/7` replaces both layouts and the page. Cleanup follows the normal component lifecycle.
-- Layout props expose the current page's parameters and query using getters. Read `props.params` and `props.query` inside JSX or a reactive calculation to follow child and query changes. Destructuring those values at setup captures a snapshot. The child outlet itself can be destructured. Leave it as a child expression so it can react to navigation.
+- Layout props expose the current page's parameters and query using getters. Read `props.params` and `props.query` inside JSX or a reactive calculation to follow child and query changes. For a snapshot, assign a property directly during setup. The v1.1 development compiler supports [live destructured props](communication.md#live-props-and-defaults). The child outlet itself can be destructured. Leave it as a child expression so it can react to navigation.
 - Each router compiles its table at creation. Avoid mutating the table afterwards. Give nested parameters distinct names and define each full page path only once. Duplicate paths and circular tables throw during setup.
 
 ## Guards and redirects

@@ -1,5 +1,6 @@
 import type { NodePath } from '@babel/core'
 import * as t from '@babel/types'
+import { isDestructuredProp } from './destructure.js'
 
 // Only attributes that can be applied once to an inert HTML template are safe.
 export function staticAttribute(a: t.JSXAttribute | t.JSXSpreadAttribute) {
@@ -303,6 +304,7 @@ export function projectProps(program: NodePath<t.Program>, patterns: boolean) {
   const calls = new WeakMap<t.JSXElement, t.Expression>()
   const direct = new WeakSet<t.JSXElement | t.JSXFragment>()
   const renderers: (() => void)[] = []
+  const specialized = new WeakSet<t.Function>()
   function project(path: NodePath, host: NodePath, fn: View, id: t.Identifier) {
     const { params, body, async, generator } = fn
     if (async || generator || !/^[A-Z]/.test(id.name) || params.length > 1) return
@@ -408,6 +410,9 @@ export function projectProps(program: NodePath<t.Program>, patterns: boolean) {
         return
       if (t.isIdentifier(value)) {
         const binding = ref.scope.getBinding(value.name)
+        // Live destructured props lower to reads after projection. They cannot
+        // be passed as a stable argument even when the binding is constant.
+        if (binding && isDestructuredProp(binding.path)) return
         if (!binding?.constant || (binding.kind !== 'param' && binding.kind !== 'const')) return
       }
       sites.push([tag.parentPath.node, value])
@@ -423,7 +428,10 @@ export function projectProps(program: NodePath<t.Program>, patterns: boolean) {
       return
     if (snapshot && t.isIdentifier(param)) snapshot.init = t.identifier(param.name)
     for (const [call, value] of sites) calls.set(call, value)
-    if (render) renderers.push(render)
+    if (render) {
+      specialized.add(fn)
+      renderers.push(render)
+    }
   }
   program.traverse({
     FunctionDeclaration(path) {
@@ -446,6 +454,7 @@ export function projectProps(program: NodePath<t.Program>, patterns: boolean) {
   return {
     calls,
     direct,
+    specialized,
     finish() {
       for (const render of renderers) render()
     },

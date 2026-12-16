@@ -1,6 +1,11 @@
 import { transformSync, type NodePath, type PluginObj } from '@babel/core'
 import * as t from '@babel/types'
+import { transformCommunication } from './communication.js'
+import { planContexts } from './context.js'
+import { isComponentFunction, unboundRead } from './component.js'
+import { transformDestructuredProps } from './destructure.js'
 import { inlineComponents } from './inline.js'
+import { componentModel, componentProps } from './model.js'
 import { projectProps, staticAttribute } from './props.js'
 import {
   automaticMode,
@@ -42,16 +47,7 @@ type Helper =
 
 function isComponent(path: NodePath) {
   const fn = path.parentPath?.parentPath?.parentPath
-  if (!fn || !fn.isFunction() || !t.isBlockStatement(fn.node.body)) return false
-  const id =
-    (fn.isFunctionDeclaration() || fn.isFunctionExpression()) && fn.node.id
-      ? fn.node.id
-      : fn.parentPath.isVariableDeclarator()
-        ? fn.parentPath.node.id
-        : undefined
-  return (
-    fn.parentPath.isExportDefaultDeclaration() || (t.isIdentifier(id) && /^[A-Z]/.test(id.name))
-  )
+  return !!fn && fn.isFunction() && t.isBlockStatement(fn.node.body) && isComponentFunction(fn)
 }
 
 function transformState(
@@ -61,6 +57,7 @@ function transformState(
   debug: boolean,
   debugStore: boolean,
 ) {
+  const contexts = planContexts(program)
   const sources = new Map<t.Identifier, AutomaticSource>()
   const tracked = new Map<t.Identifier, 'signal' | 'computed'>()
   // Discover declarations first. A closure may reference a variable declared later.
@@ -71,7 +68,16 @@ function transformState(
       const kind = path.parentPath.node.kind
       if (!t.isIdentifier(id)) return
       const auto = enabled(path)
-      const deep = auto && init ? collection(init) : undefined
+      const consumer = contexts.reads.get(id)
+      if (consumer && init) {
+        path.node.init = contexts.read(consumer, init)
+        id.typeAnnotation = null
+        tracked.set(id, 'computed')
+        sources.set(id, undefined)
+        return
+      }
+      const providers = !auto && contexts.deep.get(id)
+      const deep = (auto || providers) && init ? collection(init) : undefined
       let mode: 'signal' | 'computed'
       let inferred: ReturnType<typeof inferCalculation> = false
       if (kind === 'let') {
@@ -82,6 +88,7 @@ function transformState(
       } else if (kind === 'const' && init && deep) {
         path.node.init = t.callExpression(helper('reactive'), [init])
         if (debugStore) path.node.init.arguments.push(t.stringLiteral(id.name))
+        if (providers) path.node.init = contexts.guard(providers, path.node.init, init)
         sources.set(id, deep)
         return
       } else if (
@@ -109,11 +116,16 @@ function transformState(
       if ((deep ? debugStore : debug) && t.isCallExpression(path.node.init)) {
         path.node.init.arguments.push(t.stringLiteral(id.name))
       }
+      if (providers && init && deep && t.isCallExpression(path.node.init)) {
+        const shallow = t.callExpression(helper('signal'), [t.cloneNode(init, true)])
+        path.node.init = contexts.guard(providers, path.node.init, shallow)
+      }
       id.typeAnnotation = null
       sources.set(id, inferred === 'array' ? 'array' : deep)
       tracked.set(id, mode)
     },
   })
+  contexts.link(tracked)
   program.traverse({
     // Keyed maps and state discovery have both consumed module and function directives.
     Directive(path) {
@@ -128,10 +140,14 @@ function transformState(
         (parent.isAssignmentExpression() && path.key === 'left') || parent.isUpdateExpression()
       if (!write && !path.isReferencedIdentifier()) return
       if (write && tracked.get(binding.identifier) === 'computed') {
-        throw compilerError(path, 'BINGO_DERIVED_WRITE')
+        throw compilerError(
+          path,
+          contexts.reads.has(binding.identifier) ? 'BINGO_CONTEXT_READ' : 'BINGO_DERIVED_WRITE',
+        )
       }
       if (parent.isObjectProperty() && parent.node.shorthand) parent.node.shorthand = false
-      path.replaceWith(t.memberExpression(t.identifier(path.node.name), t.identifier('value')))
+      const read = t.memberExpression(t.identifier(path.node.name), t.identifier('value'))
+      path.replaceWith(contexts.reads.has(binding.identifier) ? unboundRead(path, read) : read)
       path.skip()
     },
     AssignmentExpression(path) {
@@ -330,6 +346,7 @@ function plugin({
         }
         // Direct eval can call or reassign a component without leaving a binding reference.
         const dynamicScope = program.scope.hasGlobal('eval')
+        transformCommunication(program, server)
         const enabled = automaticMode(program, automatic)
         const keyedImport = lowerKeyedMaps(program, enabled)
         if (!dynamicScope) inlineComponents(program)
@@ -341,6 +358,7 @@ function plugin({
         const projected = dynamicScope
           ? undefined
           : projectProps(program, !server && !hydrate && !hot && !debug && runtime === 'bingox')
+        if (!dynamicScope) transformDestructuredProps(program, projected?.specialized)
         const lazy = (expr: t.Expression) => t.arrowFunctionExpression([], expr)
         const built = new WeakSet<t.Expression>()
         const hoisted: t.VariableDeclaration[] = []
@@ -449,6 +467,12 @@ function plugin({
               : (attr.value ?? t.booleanLiteral(true))
             if (!t.isExpression(expr)) throw compilerError(attrPath, 'BINGO_ATTRIBUTE')
             if (!native) {
+              if (key.startsWith('bind:')) {
+                const model = key.slice(5)
+                const update = componentModel(attrPath, model, expr, opening!.attributes, tracked)
+                props.push(getter(model, expr), update)
+                continue
+              }
               // Static literals and stable function parameters do not need a getter per instance.
               // Leave live bindings, mutable variables and late-initialized declarations lazy.
               const source = t.isIdentifier(expr) ? path.scope.getBinding(expr.name) : undefined
@@ -518,6 +542,9 @@ function plugin({
                 throw compilerError(attrPath, 'BINGO_BINDING')
               }
               const binding = t.isIdentifier(expr.object) && path.scope.getBinding(expr.object.name)
+              if (binding && componentProps(binding.path)) {
+                throw compilerError(attrPath, 'BINGO_PROP_BINDING')
+              }
               if (binding && tracked.get(binding.identifier) === 'computed') {
                 throw compilerError(attrPath, 'BINGO_DERIVED_BINDING')
               }

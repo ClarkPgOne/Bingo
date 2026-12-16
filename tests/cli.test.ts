@@ -51,6 +51,7 @@ it('builds a portable app and refuses to overwrite an existing directory', () =>
   expect(existsSync(join(target, 'vendor/core/core/lazy.d.ts'))).toBe(true)
   expect(existsSync(join(target, 'vendor/core/core/frame.d.ts'))).toBe(true)
   for (const name of [
+    'components',
     'forms',
     'frame',
     'island',
@@ -72,7 +73,7 @@ it('builds a portable app and refuses to overwrite an existing directory', () =>
   expect(readFileSync(source, 'utf8')).toBe(original)
 })
 
-it('shares core with the router, store and frame entry and resolves their declarations', () => {
+it('shares core across starter packages and resolves their declarations', () => {
   const { target } = starter()
   // Resolve only the app's local dependencies, without a registry or the workspace aliases.
   for (const pkg of ['core', 'router', 'store']) {
@@ -85,6 +86,7 @@ it('shares core with the router, store and frame entry and resolves their declar
     join(target, 'demo.ts'),
     `
     import { createRoot, effect, flushSync } from 'bingox'
+    import { createRef } from 'bingox/components'
     import { formElement } from 'bingox/forms'
     import { renderToString, renderToStream } from 'bingox/server'
     import { embed } from 'bingox/embed'
@@ -99,6 +101,8 @@ it('shares core with the router, store and frame entry and resolves their declar
       window: new EventTarget(),
       location: new URL('https://example.test/#/'),
     })
+    const panel = createRef<{ focus(): void }>()
+    if (panel.current !== null) throw Error('Unexpected initial component ref')
     if (![formElement, activateWhenVisible, renderToStream, embed, hydrate, trace, connectDevtools].every(fn => typeof fn === 'function') || renderToString(()=>'<hello>') !== '&lt;hello&gt;')
       throw Error('Missing optional entries')
     const routes: Routes = {

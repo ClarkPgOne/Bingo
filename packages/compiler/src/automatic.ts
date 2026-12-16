@@ -1,5 +1,6 @@
 import type { NodePath } from '@babel/core'
 import * as t from '@babel/types'
+import { isDestructuredProp } from './destructure.js'
 
 export function isAutomaticDirective(directive: t.Directive) {
   const name = directive.value.value
@@ -19,7 +20,7 @@ export function automaticMode(program: NodePath<t.Program>, all: boolean) {
     )
 }
 
-function unwrap(node: t.Node) {
+export function unwrap(node: t.Node) {
   while (
     t.isTSAsExpression(node) ||
     t.isTSSatisfiesExpression(node) ||
@@ -89,7 +90,11 @@ export function inferCalculation(
       const binding = path.scope.getBinding(node.name)
       if (!binding) return node.name === 'undefined'
       if (sources.get(binding.identifier) === 'handle') return false
-      if (sources.has(binding.identifier)) {
+      if (
+        sources.has(binding.identifier) ||
+        ((binding.path.node.end ?? Infinity) < (path.node.start ?? 0) &&
+          isDestructuredProp(binding.path))
+      ) {
         reactive = true
         return true
       }

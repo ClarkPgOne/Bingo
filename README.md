@@ -50,6 +50,10 @@ Use [explicit signals and effects](docs/getting-started.md#install-the-runtime) 
 
 For a reproducible setup, see the [versioned npm commands and GitHub downloads](docs/release.md#create-an-app). See the [changelog](CHANGELOG.md) for release history.
 
+## In development for v1.1
+
+Try [component communication](docs/communication.md) in the **Props** playground example. The local compiler supports reactive props destructuring and custom two-way bindings. The optional `bingox/components` entry adds scoped context, typed events, public handles and named slots. Share state with `Theme.provide(theme)` and `const theme = Theme.use()`. A [provider callback](docs/communication.md#grant-updates-explicitly) grants write access. Use the [local starter](#create-a-standalone-application) for these features. The published 1.0.0 packages retain their original APIs.
+
 ## Working with BingoX
 
 | Task | Example |
@@ -196,7 +200,7 @@ Install the test browsers with `pnpm exec playwright install chromium firefox we
 
 ## Scope
 
-Signals are shallow by default. Component setup runs once per mount, destructuring captures snapshots and JSX requires explicit attributes. Hot updates preserve compatible direct instances, keyed rows and uniquely identifiable nested branches. Server rendering supports [asynchronous children](docs/server.md#nest-asynchronous-server-components) in document order and [opt-in event replay](docs/server.md#replay-interactions-while-loading) during deferred activation. Hydration can use public keys to match reordered initial rows. The [roadmap](docs/roadmap.md) tracks performance goals, device coverage and remaining limitations.
+Signals are shallow by default. Component setup runs once per mount and JSX requires explicit attributes. See the [prop migration notes](docs/communication.md#live-props-and-defaults) for the change to destructuring in v1.1. Hot updates preserve compatible direct instances, keyed rows and uniquely identifiable nested branches. Server rendering supports [asynchronous children](docs/server.md#nest-asynchronous-server-components) in document order and [opt-in event replay](docs/server.md#replay-interactions-while-loading) during deferred activation. Hydration can use public keys to match reordered initial rows. The [roadmap](docs/roadmap.md) tracks performance goals, device coverage and remaining limitations.
 
 ## Contributing
 

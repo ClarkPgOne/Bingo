@@ -50,6 +50,7 @@ try {
   const source = readFileSync(join(scratch, 'sample/src/main.tsx'), 'utf8')
   assert.ok(source.includes("from 'bingox'"))
   const core = json(join(scratch, 'node_modules/bingox/package.json'))
+  assert.deepEqual(json(join(scratch, 'sample/vendor/core/package.json')).exports, core.exports)
   const entries = Object.keys(core.exports)
     .filter((k) => !k.endsWith('.css'))
     .map((k) => 'bingox' + k.slice(1))
@@ -57,23 +58,76 @@ try {
     join(scratch, 'check.mjs'),
     `
     import assert from 'node:assert/strict'
-    import { signal, effect, flushSync } from 'bingox'
+    import { createRoot, signal, effect, flushSync } from 'bingox'
+    import { createContext, inject, provide } from 'bingox/components'
     import { renderToString } from 'bingox/server'
     for (const name of ${JSON.stringify(entries)}) await import(name)
-    const count=signal(0)
+    const count = signal(0)
+    const counter = createContext(signal(-1))
+    const mode = createContext('light')
+    assert.equal(mode.use(), 'light')
+    assert.throws(() => mode.useSetter(), /read-only/)
+    const profile = createContext({ user: { name: 'Guest' } })
+    assert.throws(() => { profile.use().user.name = 'edited' }, /read-only/)
     let seen
-    const stop=effect(()=>{seen=count.value})
+    const dispose = createRoot((dispose) => {
+      mode.provide('dark', value => { seen = value })
+      assert.equal(mode.use(), 'dark')
+      mode.useSetter()('requested')
+      assert.equal(seen, 'requested')
+      provide(counter, count)
+      const shared = inject(counter)
+      effect(() => { seen = shared.value })
+      return dispose
+    })
     count.value++
     flushSync()
-    assert.equal(seen,1)
-    assert.equal(renderToString(()=>String(count.value)),'1')
-    stop()
+    assert.equal(seen, 1)
+    assert.equal(renderToString(() => String(count.value)), '1')
+    dispose()
+    count.value++
+    flushSync()
+    assert.equal(seen, 1)
+    createRoot((dispose) => {
+      assert.equal(inject(counter).value, -1)
+      assert.equal(mode.use(), 'light')
+      dispose()
+    })
   `,
   )
   run(process.execPath, ['check.mjs'])
   writeFileSync(
-    join(scratch, 'check.ts'),
-    "import { signal } from 'bingox'\nimport { renderToString } from 'bingox/server'\nconst s = signal(0)\nconst html: string = renderToString(() => String(s.value))\n",
+    join(scratch, 'check.tsx'),
+    `
+    import { createRoot, signal } from 'bingox'
+    import { createContext, inject, provide } from 'bingox/components'
+    import { renderToString } from 'bingox/server'
+    const s = signal(0)
+    const counter = createContext(s)
+    const account = createContext({ name: 'Guest', tags: ['new'] })
+    const profile = account.use()
+    const label: string = profile.name
+    // @ts-expect-error Nested arrays returned from use are read-only.
+    profile.tags.push('admin')
+    const theme = createContext('light')
+    theme.provide('dark', value => value.toUpperCase())
+    theme.useSetter()('light')
+    // @ts-expect-error The writer must match the token type.
+    theme.useSetter()(123)
+    // @ts-expect-error The provider must match the token type.
+    theme.provide(true)
+    const optional: number | undefined = createContext<number>().use()
+    createRoot((dispose) => {
+      provide(counter, s)
+      const value: number = inject(counter).value
+      const html: string = renderToString(() => String(value))
+      dispose()
+    })
+    declare function Field(props: { value: number, onUpdateValue: (next: number) => void }): JSX.Element
+    const field = <Field bind:value={s.value} />
+    // @ts-expect-error A string cannot drive the number model.
+    const invalid = <Field bind:value="string" />
+    `,
   )
   run(process.execPath, [
     resolve('node_modules/typescript/bin/tsc'),
@@ -83,7 +137,9 @@ try {
     'ES2022',
     '--strict',
     '--noEmit',
-    'check.ts',
+    '--jsx',
+    'preserve',
+    'check.tsx',
   ])
   console.log('Offline installation, runtime exports, declarations and starter verified.')
 } finally {

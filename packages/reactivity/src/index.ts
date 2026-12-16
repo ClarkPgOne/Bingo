@@ -12,16 +12,30 @@ type Cleanup = () => void
 type Task = Cleanup | { stop(): void }
 let owner: Scope | undefined
 let active: Reaction | undefined
+// An immutable provider chain. Only providers and their observers retain a frame.
+type Frame = { readonly values: object; capture<T>(result: T): T }
+let context: Frame | undefined
+
+/** @internal Shared by the optional component and server entries. */
+export function scopeContext(frame?: Frame | null) {
+  if (frame !== undefined && owner) context = frame ?? undefined
+  return context
+}
 
 export function untrack<T>(fn: () => T): T
 export function untrack<A, T>(fn: (value: A) => T, value: A): T
 export function untrack<A, T>(fn: (value?: A) => T, value?: A): T {
-  const previous = active
+  const previous = active,
+    parent = context
   active = undefined
   try {
-    return arguments.length === 1 ? fn() : fn(value)
+    if (arguments.length === 1) return fn()
+    const result = fn(value)
+    // A provider may return a reader instead of immediately constructing a DOM subtree.
+    return context && context !== parent ? context.capture(result) : result
   } finally {
     active = previous
+    context = parent
   }
 }
 
@@ -218,10 +232,12 @@ export abstract class Reaction<Result = unknown> extends Scope {
   declare private secondDep?: Dependency
   declare private rest?: Dependency[]
   declare protected stopped?: boolean
+  declare private context?: Frame
   declare protected parent: Scope | undefined
   // Bindings owned only by their scope need no permanent reference back to it.
   constructor(attached = true, retainParent = true) {
     super()
+    if (context) this.context = context
     if (attached) {
       if (retainParent) this.parent = owner
       owner?.add(this)
@@ -254,6 +270,7 @@ export abstract class Reaction<Result = unknown> extends Scope {
   stop() {
     if (this.stopped) return
     this.stopped = true
+    if (this.context) this.context = undefined
     cancel(this)
     this.parent?.delete(this)
     this.parent = undefined
@@ -262,12 +279,15 @@ export abstract class Reaction<Result = unknown> extends Scope {
   // Reruns keep any new dependencies on failure so a later write can recover.
   protected track() {
     const previous = active,
+      frame = context,
       parent = owner
+    context = this.context
     owner = active = this
     try {
       return this.execute()
     } finally {
       active = previous
+      context = frame
       owner = parent
       if (this.stopped) this.reset()
     }

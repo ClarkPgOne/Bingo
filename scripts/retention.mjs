@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { setImmediate } from 'node:timers/promises'
 import * as current from 'bingox'
+import { createContext } from 'bingox/components'
 import * as before from '../benchmarks/complex/before-core.js'
 import { reactive } from '@bingox/store'
 
@@ -40,6 +41,37 @@ for (const [id, api] of Object.entries({ before, current })) {
   }
 }
 for (const handle of handles) handle()
+
+// Neither the read-only cache nor a stopped reaction may keep the provider's
+// frame, original data, child views or update callback alive after disposal.
+const Shared = createContext()
+function contextSample() {
+  const payload = reactive({ child: { value: 1 } })
+  const refs = [new WeakRef(payload), new WeakRef(payload.child)]
+  const dispose = current.createRoot((release) => {
+    Shared.provide(payload, (next) => {
+      payload.child = next.child
+    })
+    current.component(() => {
+      const view = Shared.use()
+      refs.push(new WeakRef(view), new WeakRef(view.child), new WeakRef(Shared.useSetter()))
+      handles.push(
+        current.effect(() => {
+          void view.child.value
+        }),
+      )
+      return null
+    }, {})
+    return release
+  })
+  dispose()
+  handles.push(dispose)
+  return refs
+}
+const contexts = Array.from({ length: count }, contextSample).flat()
+const contextRetained = await retained(contexts)
+console.log('disposed contexts', contextRetained + '/' + contexts.length, 'objects still reachable')
+assert.equal(contextRetained, 0, 'disposed contexts retained providers or read-only views')
 
 const state = reactive({ child: { value: 0 } })
 const stop = current.effect(() => {

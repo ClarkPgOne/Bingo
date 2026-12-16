@@ -119,7 +119,13 @@ try {
     )
 
     execFileSync('npm', ['run', 'build'], { cwd: target, stdio: 'inherit' })
-    console.log('Generated application build passed')
+    // Compile the exact public example against the generated vendor packages.
+    const guide = readFileSync('docs/communication.md', 'utf8')
+    const example = guide.split('```tsx\n')[1]?.split('\n```')[0]
+    assert.ok(example?.includes("from 'bingox/components'"))
+    writeFileSync(source, example)
+    execFileSync('npm', ['run', 'build'], { cwd: target, stdio: 'inherit' })
+    console.log('Generated application and component communication builds passed')
   }
 } finally {
   rmSync(project, { recursive: true, force: true })

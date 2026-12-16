@@ -34,9 +34,29 @@ const rules = {
     'bind:value / bind:checked requires a component let or a writable signal.value',
     'Use bind:value or bind:checked with a component-level let or a writable property.',
   ],
+  BINGO_COMPONENT_BINDING: [
+    'a component binding requires a writable target and an unambiguous prop pair',
+    'Use bind:value={state} with a component let, signal.value or writable field. Omit competing value and onUpdateValue props. Use a lower camel case prop name.',
+  ],
   BINGO_FORM_BINDING: [
     'incompatible form control or competing value bindings',
     'Use bind:values on <select multiple> or bind:committed on a text input or textarea. Use one binding without a separate value or checked attribute.',
+  ],
+  BINGO_CONTEXT_READ: [
+    'context consumers are read-only',
+    'Use const value = Token.use() in component setup. To request a change, capture Token.useSetter() from a provider with an update callback.',
+  ],
+  BINGO_COMMUNICATION: [
+    'component macros need a component and a valid argument',
+    'Use emit(event, ...args) or expose(handle) inside a component. Use a plain props parameter for complex destructuring or nonliteral defaults.',
+  ],
+  BINGO_EXPOSE: [
+    'expose needs a single top-level call',
+    'Call expose(handle) once during component setup, outside callbacks and branches.',
+  ],
+  BINGO_PROP_BINDING: [
+    'component props are read-only',
+    'Pass an update callback or bind to local writable state instead.',
   ],
   BINGO_DERIVED_BINDING: [
     'cannot bind to a derived value',

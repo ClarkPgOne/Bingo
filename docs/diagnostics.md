@@ -33,6 +33,11 @@ The original compiler error retains its Babel code, message, stack and source fr
 | Code | Suggested repair |
 | --- | --- |
 | `BINGO_FORM_BINDING` | Use one [extended form binding](forms.md) on a compatible control without a competing value. |
+| `BINGO_COMPONENT_BINDING` | Bind a writable target to one model name and remove competing props or update listeners. |
+| `BINGO_PROP_BINDING` | Treat props as read-only. Emit an update or use a writable signal. |
+| `BINGO_CONTEXT_READ` | Declare a read as `const value = Token.use()` and request updates with `Token.useSetter()` when the provider grants them. |
+| `BINGO_COMMUNICATION` | Call `emit` or `expose` in a component with zero or one props parameter. |
+| `BINGO_EXPOSE` | Expose one handle directly in the component setup body. |
 | `BINGO_BINDING` | Use `bind:value` or `bind:checked` with a component-local `let` or a writable property. |
 | `BINGO_DERIVED_BINDING` | Bind the input to writable source state or display the derived value with `value={total}`. |
 | `BINGO_DERIVED_WRITE` | Change the inputs of the calculation instead of assigning to its result. |

@@ -9,6 +9,7 @@ import {
   listBlock as buildList,
   mount,
   onCleanup,
+  scopeContext,
   signal,
   untrack,
   type Child,
@@ -44,7 +45,11 @@ class Claim {
   constructor(
     readonly run: (position: Position) => void,
     readonly tag?: string,
-  ) {}
+  ) {
+    // Claiming a node can happen after the providing component has returned.
+    const frame = scopeContext()
+    if (frame) this.run = frame.capture(run)
+  }
 }
 let collecting = false
 

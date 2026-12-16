@@ -1,4 +1,4 @@
-import { createRoot, For } from './index.js'
+import { createRoot, For, scopeContext, untrack } from './index.js'
 import { listStart, listEnd, rowStart, rowEnd, rowKey } from './row-key.js'
 export { signal, computed } from './index.js'
 
@@ -205,11 +205,15 @@ export function defer<T>(
   load: (signal?: AbortSignal) => PromiseLike<T>,
   view: (data: T) => unknown,
 ): DeferredSection {
+  const frame = scopeContext()
   return new DeferredSection(async (signal) => {
     const data = await load(signal)
     // Wait outside the reactive scope. The synchronous view runs only after
     // the stream checks cancellation and establishes this request's key mode.
-    return () => view(data)
+    return () => {
+      if (frame) scopeContext(frame)
+      return view(data)
+    }
   })
 }
 
@@ -288,7 +292,7 @@ export function fragment(children: readonly unknown[]) {
 }
 
 export function component<P>(view: (props: P) => unknown, props: P): unknown {
-  return view === For ? listBlock(props as Rows<unknown>) : view(props)
+  return view === For ? listBlock(props as Rows<unknown>) : untrack(view, props)
 }
 
 export function listBlock<T>(props: Rows<T>): object

@@ -32,7 +32,7 @@ export function Greeting() {
 }
 ```
 
-- A simple top-level declaration such as `let x = ...` becomes a signal. Assignments, compound assignments, increments and decrements in event handlers write to that signal. Block variables, destructuring declarations and ordinary module variables keep their JavaScript semantics.
+- A simple top-level declaration such as `let x = ...` becomes a signal. Assignments, compound assignments, increments and decrements in event handlers write to that signal. Block variables and ordinary module variables keep their JavaScript semantics. The v1.1 compiler recognizes simple component prop patterns as described below.
 - `derived` is a compiler macro. Use a named import and a top-level `const`. Its value is computed on demand and recomputed after dependencies change. Keep the calculation pure.
 - Replace objects and arrays with expressions such as `profile = {...profile, name}` and `list = [...list, item]`. Direct mutations such as `profile.name = name` and `list.push(item)` do not notify shallow subscribers. For in-place updates, see [reactive and mutable](deep.md).
 - Put state-dependent branches in JSX expressions. A plain `if` during component setup runs only once.
@@ -72,9 +72,11 @@ export function List() {
 }
 ```
 
-Dynamic props use getters. Read `props.title` to get the current value. Destructuring captures the initial value. Access child content through `props.children`. The compiler requires explicit props and does not support JSX prop spreading.
+Dynamic props use getters. Read `props.title` to get the current value. In 1.0.0, destructuring captures the initial value. The [v1.1 development compiler](communication.md#live-props-and-defaults) tracks simple destructured props, aliases and literal defaults. Access child content through `props.children`. The compiler requires explicit props and does not support JSX prop spreading.
 
 The `by` function on `For` must return a stable key unique within the list. The row callback receives two readers, `row()` and `index()`, for the latest values. A new object with the same key replaces the row data and preserves the mounted DOM. Duplicate keys throw an error. Plain `array.map()` can render nodes too, but replacing the array rebuilds the entire expression.
+
+See [Component communication](communication.md) for custom two-way bindings, events, context, instance refs and named slots in the v1.1 development build.
 
 ## 3. Reactivity in plain TypeScript
 

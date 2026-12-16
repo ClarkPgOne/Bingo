@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.1.0 (unreleased)
+
+- Share local state with `Context.provide()` and `Context.use()`. Consumers read plain data through a read-only view. Providers can grant updates with `Context.useSetter()` and an explicit update callback.
+- Use [component communication](docs/communication.md) for custom two-way bindings, typed events, nested providers, component refs, public methods and scoped named slots.
+- Simple prop destructuring now stays live, including aliases and literal defaults. To capture a snapshot, assign a prop directly during setup.
+- Try **Props** in the playground or create an app with the local starter. The registry packages still contain 1.0.0.
+
 ## [BingoX 1.0.0](https://github.com/ClarkPgOne/bingox/releases/tag/v1.0.0)
 
 BingoX 1.0.0 is the first stable release under the new version scheme. It includes a TypeScript UI runtime, a JSX compiler and a Vite starter. Use Node.js 22.18 or newer.
