@@ -657,3 +657,268 @@ it('moves fragment rows inside live boundaries and updates stationary items duri
     dispose()
   }
 })
+
+it('validates cached sparse keys across failed and successful swaps, replacement and refill', async () => {
+  const host = document.createElement('main')
+  const marker = Symbol('same')
+  const other = Symbol('same')
+  const ids: PropertyKey[] = ['__proto__', marker, other, NaN, '0', 0]
+  const items = signal(ids.map((id, i) => ({ id, label: String(i) })))
+  const by = vi.fn((item: { id: PropertyKey }) => item.id)
+  const stop = mount(
+    () => (
+      <ol>
+        <For each={items.value} by={by}>
+          {(item, index) => <li>{item().label + ':' + index()}</li>}
+        </For>
+      </ol>
+    ),
+    host,
+  )
+  const nodes = () => [...host.querySelectorAll('li')]
+  const original = nodes()
+  try {
+    const swap = [5, 1, 2, 3, 4, 0]
+    const moved = swap.map((i) => ({ id: ids[i], label: 'new' + i }))
+    items.value = moved
+    await nextTick()
+    nodes().forEach((row, i) => {
+      expect(row).toBe(original[swap[i]])
+      expect(row.textContent).toBe('new' + swap[i] + ':' + i)
+    })
+    for (const key of [marker, NaN, -0, '0']) {
+      by.mockClear()
+      items.value = [...moved.slice(0, -1), { id: key, label: 'invalid' }]
+      await expect(nextTick()).rejects.toThrow(/duplicate/)
+      expect(by).toHaveBeenCalledTimes(ids.length)
+      nodes().forEach((row, i) => expect(row).toBe(original[swap[i]]))
+    }
+    items.value = ids.map((id, i) => ({ id, label: 'restored' + i }))
+    await nextTick()
+    nodes().forEach((row, i) => {
+      expect(row).toBe(original[i])
+      expect(row.textContent).toBe('restored' + i + ':' + i)
+    })
+    items.value = []
+    await nextTick()
+    expect(nodes()).toHaveLength(0)
+    items.value = moved
+    await nextTick()
+    nodes().forEach((row, i) => expect(row).not.toBe(original[swap[i]]))
+  } finally {
+    stop()
+  }
+})
+
+it('disposes every constructed row after a failed dense refill and allows another refill', async () => {
+  const host = document.createElement('main')
+  const values = signal<number[]>([])
+  const disposed: number[] = []
+  const stop = mount(
+    () => (
+      <ol>
+        <For each={values.value} by={(id) => id}>
+          {(item) => {
+            const value = item()
+            onCleanup(() => disposed.push(value))
+            return <li>{value}</li>
+          }}
+        </For>
+      </ol>
+    ),
+    host,
+  )
+  const list = host.querySelector('ol')!
+  const insert = vi.spyOn(list, 'insertBefore')
+  try {
+    insert.mockImplementationOnce(() => {
+      throw new Error('insertion failed')
+    })
+    values.value = [1, 2]
+    await expect(nextTick()).rejects.toThrow(/insertion failed/)
+    expect(disposed).toEqual([1])
+    expect(list.children).toHaveLength(0)
+    values.value = [1, 2]
+    await nextTick()
+    expect(list.textContent).toBe('12')
+  } finally {
+    insert.mockRestore()
+    stop()
+  }
+  expect(disposed).toEqual([1, 1, 2])
+})
+
+it('keeps mixed keys unique when insertion order and rendered positions diverge', async () => {
+  const root = document.createElement('main')
+  const symbol = Symbol('b')
+  const rows = signal<PropertyKey[]>(['a', symbol, 0, '0'])
+  const stop = mount(
+    () => (
+      <ol>
+        <For each={rows.value} by={(key) => key}>
+          {(key, index) => <li>{index() + ':' + String(key())}</li>}
+        </For>
+      </ol>
+    ),
+    root,
+  )
+  const nodes = () => [...root.querySelectorAll('li')]
+  const [a, b, zero, literal] = nodes()
+  try {
+    rows.value = ['0', 'a', symbol, 0]
+    await nextTick()
+    // The key at the second position matches insertion order. The first
+    // position already consumed it, so this update must still fail.
+    rows.value = [symbol, symbol, 'a', 0]
+    await expect(nextTick()).rejects.toThrow(/duplicate/)
+    nodes().forEach((node, i) => expect(node).toBe([literal, a, b, zero][i]))
+
+    // Earlier insertions must not affect a later duplicate check.
+    rows.value = ['added', symbol, '0', 0, 'added']
+    await expect(nextTick()).rejects.toThrow(/duplicate/)
+    nodes().forEach((node, i) => expect(node).toBe([literal, a, b, zero][i]))
+    rows.value = [0, 'added', symbol, '0', 'a']
+    await nextTick()
+    const final = nodes()
+    expect(final.map((node) => node.textContent)).toEqual([
+      '0:0',
+      '1:added',
+      '2:Symbol(b)',
+      '3:0',
+      '4:a',
+    ])
+    expect(final[0]).toBe(zero)
+    expect(final[2]).toBe(b)
+    expect(final[3]).toBe(literal)
+    expect(final[4]).toBe(a)
+  } finally {
+    stop()
+  }
+})
+
+it('recovers after a row throws following a tentative map insertion', async () => {
+  const root = document.createElement('main')
+  const rows = signal(['a', 'b'])
+  const cleaned: string[] = []
+  const stop = mount(
+    () => (
+      <ol>
+        <For each={rows.value} by={(key) => key}>
+          {(key) => {
+            const id = key()
+            onCleanup(() => cleaned.push(id))
+            if (id === 'bad') throw new Error('row setup failed')
+            return <li>{key()}</li>
+          }}
+        </For>
+      </ol>
+    ),
+    root,
+  )
+  const [a, b] = root.querySelectorAll('li')
+  try {
+    rows.value = ['x', 'b', 'bad']
+    await expect(nextTick()).rejects.toThrow('row setup failed')
+    expect(cleaned).toEqual(['bad', 'x'])
+    expect(root.textContent).toBe('ab')
+    rows.value = ['b', 'x', 'a', 'y']
+    await nextTick()
+    const current = root.querySelectorAll('li')
+    expect(root.textContent).toBe('bxay')
+    expect(current[0]).toBe(b)
+    expect(current[2]).toBe(a)
+  } finally {
+    stop()
+  }
+  expect(cleaned.sort()).toEqual(['a', 'b', 'bad', 'x', 'x', 'y'])
+})
+
+it('keeps an indexed row with undefined input live when a later item starts reading signals', async () => {
+  const host = document.createElement('section')
+  const label = signal('first')
+  const rows = signal<(typeof label | undefined)[]>([undefined])
+  const dispose = mount(
+    () => (
+      <ol>
+        <For each={rows.value} by={() => 'row'}>
+          {(item, index) => <li>{index() + ':' + (item()?.value ?? 'empty')}</li>}
+        </For>
+      </ol>
+    ),
+    host,
+  )
+  const row = host.querySelector('li')!
+  const text = row.firstChild
+  try {
+    expect(row.textContent).toBe('0:empty')
+    rows.value = [label]
+    await nextTick()
+    expect(row.textContent).toBe('0:first')
+    label.value = 'second'
+    await nextTick()
+    expect(row.textContent).toBe('0:second')
+    rows.value = [undefined]
+    await nextTick()
+    label.value = 'detached'
+    await nextTick()
+    expect(host.querySelector('li')).toBe(row)
+    expect(row.firstChild).toBe(text)
+    expect(row.textContent).toBe('0:empty')
+    rows.value = [label]
+    await nextTick()
+    expect(row.textContent).toBe('0:detached')
+    label.value = 'pending'
+  } finally {
+    dispose()
+  }
+  await nextTick()
+  expect(row.textContent).toBe('0:detached')
+})
+
+it('keeps row identity as a keyed list starts caching, fails validation and refills', async () => {
+  const host = document.createElement('section')
+  const keys = signal(['a', 'b', 'c'])
+  const dispose = mount(
+    () => (
+      <ol>
+        <For each={keys.value} by={(id) => id}>
+          {(item, i) => <li>{item() + i()}</li>}
+        </For>
+      </ol>
+    ),
+    host,
+  )
+  const rows = () => [...host.querySelectorAll('li')]
+  const [a, b, c] = rows()
+  try {
+    for (const ids of [
+      ['a', 'b', 'b'],
+      ['c', 'a', 'b'],
+      ['b', 'b', 'a'],
+      ['b', 'a', 'c'],
+    ]) {
+      const prior = rows()
+      keys.value = ids
+      if (new Set(ids).size !== ids.length) {
+        await expect(nextTick()).rejects.toThrow(/duplicate/)
+        rows().forEach((el, i) => expect(el).toBe(prior[i]))
+      } else {
+        await nextTick()
+        expect(rows()).toHaveLength(ids.length)
+        rows().forEach((el, i) => {
+          expect(el).toBe([a, b, c]['abc'.indexOf(ids[i])])
+          expect(el.textContent).toBe(ids[i] + i)
+        })
+      }
+    }
+    keys.value = []
+    await nextTick()
+    expect(rows()).toHaveLength(0)
+    keys.value = ['b', 'a', 'c']
+    await nextTick()
+    expect(rows().map((el) => el.textContent)).toEqual(['b0', 'a1', 'c2'])
+    expect(rows().some((el) => [a, b, c].includes(el))).toBe(false)
+  } finally {
+    dispose()
+  }
+})

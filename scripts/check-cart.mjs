@@ -1,13 +1,18 @@
 import assert from 'node:assert/strict'
 
-export async function checkCart(page, origin, folder) {
+export async function openCart(page, origin) {
   await page.setViewportSize({ width: 1440, height: 940 })
   await page.goto(origin.replace(/\/$/, '') + '/#/')
-  const click = (name) => page.getByRole('button', { name, exact: true }).click()
-  await click('Cart')
+  await page.getByRole('button', { name: 'Cart', exact: true }).click()
   const total = page.locator('.cart-summary strong')
   assert.equal(await total.textContent(), 'Total $23')
-  const notebook = page.getByLabel('Notebook quantity', { exact: true })
+  return page.getByLabel('Notebook quantity', { exact: true })
+}
+
+export async function checkCart(page, origin, folder) {
+  const notebook = await openCart(page, origin)
+  const total = page.locator('.cart-summary strong')
+  const click = (name) => page.getByRole('button', { name, exact: true }).click()
   const saved = await notebook.elementHandle()
   if (process.env.BINGO_TEST_TRACE === '1') {
     await notebook.fill('2')

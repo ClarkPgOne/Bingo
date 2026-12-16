@@ -1,6 +1,6 @@
 # Bingo roadmap
 
-This table covers the current development tree. The [1.0.0 delivery](release.md) describes the earlier distribution. The numbers below describe development stages. See the release guide for installation and scope.
+This table tracks development milestones. See the [1.1.0 release guide](release.md) for installation, compatibility and measured performance.
 
 | Milestone | Available | Remaining work |
 | --- | --- | --- |
@@ -11,12 +11,13 @@ This table covers the current development tree. The [1.0.0 delivery](release.md)
 | 0.6 | [Hash and History routing, nested layouts, asynchronous guards, redirects](router.md), store, lazy components and a [working inventory and order demo](../examples/playground/src/admin/Admin.tsx). | Test additional history traversal patterns. The demo uses tab storage. |
 | 0.7 | [Ordered streaming, hydration with opt-in public row keys, implicit table bodies, extended form bindings, nested asynchronous children, deferred activation and opt-in interaction replay](server.md), plus [static page generation](static.md). | Test mixed table sections. Out-of-order streaming patches remain open. |
 | 1.0 | [Nested state tracing](debug.md), an [experimental Chromium DevTools panel with per-connection filters](devtools.md), [HTML, React and Vue integration](embedding.md), [diagnostics and component metadata](diagnostics.md). | Expand host and browser coverage, infer ownership beyond explicitly connected roots and define a registry publishing channel. |
+| 1.1 | Recursive JSX optimizations, keyed list reconciliation, nested routing, asynchronous navigation guards, improved hot updates, server interaction replay and [paired performance checks](performance-checks.md). | Investigate recursive tree setup costs and WebKit form layout under continuous input. |
 
 ## Performance evidence
 
-The development core is checked against 4,608 gzip bytes. The [sustained edit benchmark](list-edits.md) complements first-update and mount measurements. Verify the default form and [automatic large-form layout](form-grid.md#automatic-layout-for-large-forms) separately.
+The core has a 4,608-byte gzip target and a 5,120-byte limit. The [sustained edit benchmark](list-edits.md) complements first-update and mount measurements. Verify the default form and [automatic large-form layout](form-grid.md#automatic-layout-for-large-forms) separately.
 
-See [the 1.0 measurements](release.md#measurements) for the delivery build. The historical [10,000-row test](performance.md) took 1.59× native DOM creation time with sequential keys against a 1.3× target. Recorded [tree mount times](browser-performance.md#first-mount-versus-the-15-target) were 1.99× in Chrome, 2.48× in Firefox and 2.00× in WebKit against 1.5×. These reports describe their recorded builds. Use `npm run bench:current` to generate a separate five-way comparison in `test-results/browsers/report.md`. This command keeps the archived measurements and the playground snapshot intact. Use paired trials before attributing a difference to a particular change. Run `npm run bench:form-frames` for six balanced trials each of the Firefox and WebKit form workload. The reports go to `test-results/browsers/form-frames-firefox.md` and `test-results/browsers/form-frames-webkit.md`. Browser interaction checks verify behavior and data consistency independently of those timing goals.
+See [the 1.1 measurements](release.md#measurements) for the delivery build. The historical [10,000-row test](performance.md) took 1.59× native DOM creation time with sequential keys against a 1.3× target. Recorded [tree mount times](browser-performance.md#first-mount-versus-the-15-target) were 1.99× in Chrome, 2.48× in Firefox and 2.00× in WebKit against 1.5×. These reports describe their recorded builds. Use `npm run bench:current` to generate a separate five-way comparison in `test-results/browsers/report.md`. This command keeps the archived measurements and the playground snapshot intact. Use paired trials before attributing a difference to a particular change. Run `npm run bench:form-frames` for six balanced trials each of the Firefox and WebKit form workload. The reports go to `test-results/browsers/form-frames-firefox.md` and `test-results/browsers/form-frames-webkit.md`. Browser interaction checks verify behavior and data consistency independently of those timing goals.
 
 ## Check a change
 

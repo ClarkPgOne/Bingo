@@ -18,6 +18,7 @@ export interface ForProps<T> {
 }
 
 interface Entry<T> {
+  key?: PropertyKey
   first: Node
   last?: Node
   position: number
@@ -32,28 +33,26 @@ type Projection<T> = {
 }
 
 // The row itself is the binding. Its read function and static attributes are shared by all rows.
-class ProjectedRow<T> extends Binding implements Entry<T> {
+class ProjectedRow<T> extends Binding<Projection<T>> implements Entry<T> {
   declare first: Node
   declare position: number
-  #value: T
-  readonly #spec: Projection<T>
+  declare input: T
+  declare protected reader: Projection<T>
   constructor(value: T, position: number, spec: Projection<T>) {
-    super(false)
+    super(spec, value, false)
     this.position = position
-    this.#value = value
-    this.#spec = spec
     this.first = spec.attrs ? element(spec.tag, spec.attrs, []) : document.createElement(spec.tag)
     this.insert(this.first)
   }
   protected execute() {
-    return this.renderValue(this.#spec.read(this.#value, this.position))
+    return this.renderValue(this.reader.read(this.input, this.position))
   }
   update(value: T, index: number) {
     if (
-      !Object.is(this.#value, value) ||
-      (this.#spec.indexed && this.position >= 0 && index !== this.position)
+      !Object.is(this.input, value) ||
+      (this.reader.indexed && this.position >= 0 && index !== this.position)
     ) {
-      this.#value = value
+      this.input = value
       this.invalidate()
     }
   }
@@ -145,12 +144,18 @@ export function listBlock<T>(
     const tail = document.createComment('')
     // Sequential integer IDs fit a compact array. Migrate once to a Map if the key space changes.
     const rows = new Map<PropertyKey, Entry<T>>()
+    // A new map is already in display order. Reuse the first update's validated
+    // row array on later passes, so a list that only edits text never retains one.
+    let order: Entry<T>[] | undefined
     let packed: Entry<T>[] | undefined
     let base: number
     // On the first out-of-range key, migrate the original rows, including any
     // already matched prefix. Keep using the same seen table for rollback.
     function promote(current: Entry<T>[]) {
-      for (const row of current) rows.set(base++, row)
+      for (const row of current) {
+        row.key = base++
+        rows.set(row.key, row)
+      }
       packed = undefined
     }
     function clear(remove = false, errors: unknown[] = []) {
@@ -160,6 +165,7 @@ export function listBlock<T>(
         if (remove) move(row)
       }
       rows.clear()
+      order = undefined
       packed = undefined
       reportErrors(errors)
     }
@@ -190,7 +196,8 @@ export function listBlock<T>(
           promote(packed)
         }
         const failures: unknown[] = []
-        const next: Entry<T>[] = new Array(fresh ? 0 : length)
+        const next: Entry<T>[] = fresh ? (packed ?? []) : new Array(length)
+        const cursor = !fresh && !packed && !order ? rows.values() : undefined
         let reordered = false,
           displaced = 0,
           previous = -1
@@ -200,8 +207,12 @@ export function listBlock<T>(
             // Sequential keys are unique on the first pass. Sparse keys still
             // need a map lookup to detect duplicates during setup.
             let row: Entry<T> | undefined
-            if (!packed) row = rows.get(key)
-            else if (!fresh) {
+            if (!packed) {
+              // Both the iterator and the cached order are hints. A mismatch, a
+              // late promotion or NaN falls back to the map. Always check seen.
+              const prior = order ? order[i] : cursor?.next().value
+              row = prior && prior.key === key ? prior : rows.get(key)
+            } else if (!fresh) {
               // Validate while looking up the row. An invalid dense key cannot
               // match a row in the old array, so it starts a new map entry.
               if (
@@ -216,11 +227,14 @@ export function listBlock<T>(
               row = spec
                 ? new ProjectedRow(items[i], i, spec)
                 : new Row(items[i], i, read as ForProps<T>['children'])
-              if (packed) packed[i] = row
-              else rows.set(key, row)
+              if (!packed) {
+                row.key = key
+                rows.set(key, row)
+              }
               // Fresh rows can be inserted immediately, including a fragment row
               // between existing siblings when a list is refilled after being empty.
               if (fresh) {
+                if (packed) packed[i] = row
                 target.insertBefore(row.last ? row.first.parentNode! : row.first, anchorNode)
                 continue
               }
@@ -241,6 +255,8 @@ export function listBlock<T>(
             if (!host) parent.insertBefore(tail, before)
             return
           }
+          // Failed validation leaves the last committed order intact.
+          if (!packed) order = length ? next : undefined
         } catch (error) {
           failures.push(error)
           if (fresh) clear(true, failures)

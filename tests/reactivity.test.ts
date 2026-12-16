@@ -346,3 +346,41 @@ it('resets a scope after removing its sole pending task and preserves later clea
   stop()
   expect(log).toEqual(['detached', 'nested', 'shared', 'last', 'shared'])
 })
+
+it('recovers after a failed rerun and releases every old dependency after a branch switch', async () => {
+  const first = signal(1)
+  const second = signal(2)
+  const third = signal(3)
+  const fallback = signal(4)
+  let broad = false
+  let runs = 0
+  const values: number[] = []
+  const stop = effect(() => {
+    runs++
+    if (broad) {
+      const total = first.value + second.value + third.value + first.value
+      if (total === 9) throw new Error('retry')
+      values.push(total)
+    } else values.push(fallback.value)
+  })
+  try {
+    broad = true
+    first.value = 2
+    fallback.value++
+    await expect(nextTick()).rejects.toThrow('retry')
+    third.value = 5
+    await nextTick()
+    expect(values).toEqual([4, 11])
+    broad = false
+    second.value++
+    await nextTick()
+    first.value++
+    second.value++
+    third.value++
+    await nextTick()
+    expect(values).toEqual([4, 11, 5])
+    expect(runs).toBe(4)
+  } finally {
+    stop()
+  }
+})

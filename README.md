@@ -2,7 +2,7 @@
 
 **Write state with `let`. Update the DOM where the value changes.**
 
-Bingo is a TypeScript UI framework. [Version 1.0.0](docs/release.md) ships as source and local installation archives under the MIT License. Its JSX compiler generates DOM operations and reactive reads. Each binding tracks the values it uses, so a change can update one text node, property or region. The browser runtime has no third-party dependencies.
+Bingo is a TypeScript UI framework. [Version 1.1.0](docs/release.md) ships as source and local installation archives under the MIT License. Its JSX compiler generates DOM operations and reactive reads. Each binding tracks the values it uses, so a change can update one text node, property or region. The browser runtime has no third-party dependencies.
 
 ```tsx
 import { mount, derived } from '@bingo/core'
@@ -57,7 +57,7 @@ npm run dev
 
 Start in `src/main.tsx`. Run `npm run build` to check types and bundle the app into `dist/`. The starter includes a portable copy of the runtime, router, store, type declarations and Vite plugin in `vendor/`. Later changes to this workspace do not automatically update that copy. The starter enables [hot updates across compatible local and imported components](docs/guide.md#5-hot-updates) in development.
 
-The workspace packages are private. Use the local starter or the `create-bingo-1.0.0.tgz` archive from this project. Installing an unscoped registry package by name can select unrelated software.
+The workspace packages are private. Use the local starter or the `create-bingo-1.1.0.tgz` archive from this project. Installing an unscoped registry package by name can select unrelated software.
 
 ## Working with Bingo
 
@@ -102,6 +102,7 @@ Read the [component and API guide](docs/guide.md), [compiler diagnostics and com
 | Command | Purpose |
 | --- | --- |
 | `npm run build:delivery` | Build the versioned archive with the installer, packages, documentation, static example and developer tools. |
+| `npm run test:delivery` | Build the distribution and verify the installer, generated app, site, editor snippets and browser examples. |
 | `npm run test:release` | Install local runtime archives and generate an app outside the workspace. |
 | `npm run test:site` | Build the documentation and test links, mobile widths and the embedded playground. |
 | `npm run test:static` | Check [static generation](docs/static.md) and links without JavaScript. |
@@ -112,7 +113,7 @@ Read the [component and API guide](docs/guide.md), [compiler diagnostics and com
 | `npm run build:lib` | Generate ESM packages, declarations and source maps. |
 | `npm run build` / `npm run preview` | Build or preview the production playground. |
 | `npm run typecheck` / `npm test` | Check TypeScript or run Vitest. |
-| `npm run size` | Check the core bundle for external dependencies and enforce its 4.5 KiB gzip budget. |
+| `npm run size` | Check all public core exports for external dependencies. Report gzip sizes over 4.5 KiB and fail above 5 KiB. |
 | `npm run test:router` | Exercise async guards, layout reuse, Back and Forward in hash and history modes in Chromium, Firefox and WebKit. |
 | `npm run test:hot` | Check imported components, state, focus, selection and cleanup across live edits and verify the production bundle. |
 | `npm run test:debug` | Check the counter and deep cart traces in the browser. |
@@ -143,6 +144,9 @@ Read the [component and API guide](docs/guide.md), [compiler diagnostics and com
 | `npm run bench:deep-updates` | Rotate three Bingo builds through a longer 50-record update test. |
 | `npm run bench:runtime` | Compare Bingo and native JS using the full tree, list and browser workloads. Replaces local samples in `test-results/bench` and `test-results/browsers`. The browser report and the five-way comparison share the same output path. |
 | `npm run report:runtime` | Check the local tree and list samples, then regenerate the two-way browser report from validated trials. |
+| `npm run bench:performance -- --baseline=path.json` | [Compare two production builds](docs/performance-checks.md) on the same machine. |
+| `npm run bench:playground` | Measure cart quantity changes, inventory filtering and validation in the 1,000-field grid. |
+| `npm run verify:v1.1` | Recalculate the [1.1 browser comparison](benchmarks/results/v1.1.0/report.md) from the archived trials. |
 | `npm run bench:current` | Compare Bingo with native JS, React, Vue and Solid in all three browsers. Verify the fresh samples and save a local report in `test-results/browsers/report.md`. The archived results stay intact. |
 | `npm run report:current` | Recalculate and validate the local five-way report from its raw samples. A quick run or incomplete set is rejected. |
 | `npm run bench:browsers` | Run all three engines. Append `-- --quick` for a smoke test or `-- --resume` to continue a matching run. |

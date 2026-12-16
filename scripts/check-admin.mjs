@@ -1,5 +1,14 @@
 import assert from 'node:assert/strict'
 
+export async function openAdmin(page, origin) {
+  const app = page.locator('main.paper-trail')
+  await page.goto(new URL('#/', origin).href)
+  await page.locator('header').getByRole('link', { name: 'Admin', exact: true }).click()
+  await app.getByRole('heading', { name: 'Fulfillment queue' }).waitFor()
+  assert.equal(new URL(page.url()).hash, '#/admin')
+  return app
+}
+
 /** Exercise the lazy route and shared store through the public UI in a fresh browser tab. */
 export async function checkAdmin(page, origin, folder) {
   const desktop = { width: 1440, height: 940 }
@@ -49,10 +58,7 @@ export async function checkAdmin(page, origin, folder) {
 
   await page.setViewportSize(desktop)
   try {
-    await page.goto(new URL('#/', origin).href)
-    await page.locator('header').getByRole('link', { name: 'Admin', exact: true }).click()
-    await app.getByRole('heading', { name: 'Fulfillment queue' }).waitFor()
-    assert.equal(new URL(page.url()).hash, '#/admin')
+    await openAdmin(page, origin)
     await totals('$61.50', 3, 73)
     assert.equal(await app.locator('.pt-queue').count(), 3)
     assert.equal(await app.locator('.pt-restock').count(), 3)

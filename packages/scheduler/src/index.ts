@@ -29,8 +29,8 @@ export function cancelJob(job: Job | Callback) {
 export function enqueue(job: Job) {
   if (job.slot) return
   job.slot = queue.push(job)
-  // The first slot schedules the drain, even when that job is later cancelled.
-  if (job.slot === 1) pending ??= resolved.then(drain)
+  // Multiple synchronous commits can share one scheduled drain.
+  pending ??= resolved.then(drain)
 }
 
 /** @internal */

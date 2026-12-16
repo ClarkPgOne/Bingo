@@ -555,3 +555,30 @@ it('tracks a forwarding signal proxy alongside the direct reader and releases bo
   expect(reads).toBe(3)
   expect(text.textContent).toBe('ac')
 })
+
+it('rechecks direct accessors on invalidation and releases the previous source', async () => {
+  const original = signal('first')
+  const alternate = signal('second')
+  const source = new Proxy(original, {
+    getPrototypeOf() {
+      throw Error('The text reader only needs the value')
+    },
+  })
+  render(() => <span>{source.value}</span>)
+  const text = find('span').firstChild!
+  const getter = vi.fn(() => alternate.value)
+  original.value = 'queued'
+  Object.defineProperty(original, 'value', { configurable: true, get: getter })
+  await nextTick()
+  expect(text.textContent).toBe('second')
+  expect(getter).toHaveBeenCalledOnce()
+
+  delete (original as { value?: string }).value
+  original.value = 'new'
+  await nextTick()
+  expect(text.textContent).toBe('second')
+  alternate.value = 'notify'
+  await nextTick()
+  expect(text.textContent).toBe('new')
+  expect(find('span').firstChild).toBe(text)
+})

@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest'
-import { createRoot, effect, flushSync, nextTick, onCleanup, signal } from '@bingo/core'
+import { createRoot, effect, element, flushSync, nextTick, onCleanup, signal } from '@bingo/core'
 import { createDependency, Scope } from '@bingo/reactivity'
 import { cancelJob, queueJob } from '@bingo/scheduler'
 
@@ -263,4 +263,33 @@ it('deduplicates, cancels and requeues both ends of a wide job queue', async () 
   cancelJob(jobs[0])
   await nextTick()
   expect(order).toEqual([1023])
+})
+
+it('detaches failed text readers from a live scope even when cleanup throws', async () => {
+  class Host extends Scope {
+    get count() {
+      return Array.isArray(this.tasks) ? this.tasks.length : (this.tasks?.size ?? 0)
+    }
+  }
+  const scope = new Host()
+  const source = signal('initial')
+  const cleaned = vi.fn()
+  const read = vi.fn(() => {
+    void source.value
+    onCleanup(() => {
+      onCleanup(cleaned)
+      throw new Error('cleanup')
+    })
+    throw new Error('setup')
+  })
+  scope.setup(() => {
+    expect(() => element('span', null, read)).toThrow('cleanup')
+    expect(scope.count).toBe(1)
+  })
+  source.value = 'retry'
+  await nextTick()
+  expect(read).toHaveBeenCalledOnce()
+  scope.clear()
+  expect(cleaned).toHaveBeenCalledOnce()
+  expect(scope.count).toBe(0)
 })

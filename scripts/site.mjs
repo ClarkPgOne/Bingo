@@ -9,7 +9,17 @@ const groups = [
   ['Start', ['index', 'guide', 'automatic', 'deep', 'router', 'forms']],
   ['Build', ['server', 'static', 'embedding', 'frame', 'form-grid', 'mobile']],
   ['Inspect', ['debug', 'devtools', 'editor', 'diagnostics', 'architecture']],
-  ['Benchmarks', ['v1-benchmarks', 'performance', 'complex-performance', 'browser-performance']],
+  [
+    'Benchmarks',
+    [
+      'v11-benchmarks',
+      'v1-benchmarks',
+      'performance-checks',
+      'performance',
+      'complex-performance',
+      'browser-performance',
+    ],
+  ],
   ['Project', ['release', 'roadmap', 'contributing', 'security', 'site']],
 ]
 const labels = {
@@ -24,6 +34,7 @@ const labels = {
   devtools: 'DevTools',
   editor: 'VS Code snippets',
   architecture: 'Architecture',
+  'v11-benchmarks': '1.1 comparison',
   'v1-benchmarks': '1.0 comparison',
   performance: 'List rendering',
   'complex-performance': 'Complex workloads',
@@ -36,6 +47,7 @@ const labels = {
 }
 const sources = new Map([
   ['README.md', 'index.html'],
+  ['benchmarks/results/v1.1.0/report.md', 'v11-benchmarks.html'],
   ['benchmarks/results/v1.0.0/report.md', 'v1-benchmarks.html'],
   ['CONTRIBUTING.md', 'contributing.html'],
   ['SECURITY.md', 'security.html'],

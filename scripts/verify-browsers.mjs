@@ -1,11 +1,15 @@
 import { readFileSync, writeFileSync } from 'node:fs'
 import assert from 'node:assert/strict'
 
-const archived = process.argv.includes('--v1')
+const archived = process.argv.includes('--v1.1')
+  ? 'v1.1.0'
+  : process.argv.includes('--v1')
+    ? 'v1.0.0'
+    : undefined
 const runtime = !archived && process.argv.includes('--runtime')
-const current = archived || runtime || process.argv.includes('--current')
+const current = !!archived || runtime || process.argv.includes('--current')
 const folder = archived
-  ? 'benchmarks/results/v1.0.0/'
+  ? 'benchmarks/results/' + archived + '/'
   : current
     ? 'test-results/browsers/'
     : 'benchmarks/results/'

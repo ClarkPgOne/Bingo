@@ -19,7 +19,7 @@ export function untrack<A, T>(fn: (value?: A) => T, value?: A): T {
   const previous = active
   active = undefined
   try {
-    return arguments.length > 1 ? fn(value) : fn()
+    return arguments.length === 1 ? fn() : fn(value)
   } finally {
     active = previous
   }
@@ -44,20 +44,17 @@ export class Scope {
   add(fn: Task) {
     const tasks = this.tasks
     if (!tasks) {
-      // Start small scopes with a short buffer instead of copying each
-      // completed branch. Only populated entries participate in teardown.
+      // Reserve room for small sibling groups instead of growing on every branch.
       const entries = (this.tasks = new Array<Task>(4))
       entries[0] = fn
       entries.length = 1
-      return
-    }
-    // Preserve duplicate cleanup calls when switching to indexed removal.
-    if (Array.isArray(tasks)) tasks.push(fn)
+    } else if (Array.isArray(tasks)) tasks.push(fn)
+    // Keep duplicate cleanup registrations distinct in the indexed form.
     else tasks.add(tasks.has(fn) ? invoke.bind(null, fn) : fn)
   }
   delete(fn: Task) {
-    let tasks = this.tasks
-    if (Array.isArray(tasks)) {
+    if (Array.isArray(this.tasks)) {
+      const tasks = this.tasks
       // A just-created observer can detach in constant time. Only an out-of-order
       // removal needs a membership index for the remaining siblings.
       if (tasks.at(-1) === fn) {
@@ -65,11 +62,10 @@ export class Scope {
         if (!tasks.length) this.tasks = undefined
         return
       }
-      const list = tasks
-      this.tasks = tasks = new Set()
-      for (const task of list) this.add(task)
+      this.tasks = new Set()
+      for (const task of tasks) this.add(task)
     }
-    tasks?.delete(fn)
+    this.tasks?.delete(fn)
   }
   clear() {
     const tasks = this.tasks
@@ -145,14 +141,8 @@ export class Dependency {
   track(observer = active) {
     if (!observer) return
     const current = this.first
-    if (!current) {
-      // A new leaf and its first source need only the two inline links.
-      this.first = observer
-      if (!observer.firstDep) {
-        observer.firstDep = this
-        return
-      }
-    } else if (observer === current || observer === this.second) return
+    if (!current) this.first = observer
+    else if (observer === current || observer === this.second) return
     else if (current instanceof Set) {
       if (current.has(observer)) return
       current.add(observer)
@@ -161,8 +151,7 @@ export class Dependency {
       this.first = new Set([current, this.second, observer])
       this.second = undefined
     }
-    if (!observer.firstDep) observer.firstDep = this
-    else observer.link(this)
+    observer.link(this)
   }
   remove(sub: Reaction) {
     const current = this.first
@@ -173,10 +162,7 @@ export class Dependency {
   }
   notify(except?: Reaction) {
     const current = this.first
-    // A single reader needs no snapshot of a sibling before invalidation.
-    if (current instanceof Reaction && !this.second) {
-      if (current !== except) current.invalidate()
-    } else if (current instanceof Set) {
+    if (current instanceof Set) {
       for (const sub of current) if (sub !== except) sub.invalidate()
     } else {
       // Invalidating a computed can detach it and promote the second reader.
@@ -188,12 +174,6 @@ export class Dependency {
 }
 
 export class Cell<T> extends Dependency implements Signal<T> {
-  // A proxy can intercept .value without changing the target descriptor.
-  // Check the private brand without invoking proxy traps or retaining a registry.
-  static plain(value: object): value is Cell<unknown> {
-    return #brand in value && !Object.hasOwn(value, 'value')
-  }
-  #brand() {}
   peek() {
     return this.current
   }
@@ -206,13 +186,19 @@ export class Cell<T> extends Dependency implements Signal<T> {
     this.first = undefined
   }
   get value() {
-    if (active) this.track(active)
+    if (active) {
+      // A newly observed leaf and its first reader can link both slots directly.
+      if (!this.first && !active.firstDep) {
+        this.first = active
+        active.firstDep = this
+      } else this.track(active)
+    }
     return this.current
   }
   set value(next: T) {
     this.write(next)
   }
-  // A control already showing the new value can skip its own notification.
+  // Low-level callers can exclude an observer when forwarding a value.
   write(next: T, except?: Reaction) {
     if (Object.is(this.current, next)) return
     this.current = next
@@ -233,7 +219,7 @@ export abstract class Reaction<Result = unknown> extends Scope {
   declare private rest?: Dependency[]
   declare protected stopped?: boolean
   declare protected parent: Scope | undefined
-  // A leaf with no independent disposer only needs the owner-to-leaf edge.
+  // Bindings owned only by their scope need no permanent reference back to it.
   constructor(attached = true, retainParent = true) {
     super()
     if (attached) {
@@ -241,22 +227,21 @@ export abstract class Reaction<Result = unknown> extends Scope {
       owner?.add(this)
     }
   }
-  /** @internal The source has already populated firstDep. */
+  /** @internal Record a dependency after the source has accepted this reader. */
   link(dep: Dependency) {
-    if (!this.secondDep) this.secondDep = dep
+    if (!this.firstDep) this.firstDep = dep
+    else if (!this.secondDep) this.secondDep = dep
     else (this.rest ??= []).push(dep)
   }
   protected unlink() {
     this.firstDep?.remove(this)
     this.firstDep = undefined
     // Avoid materializing an unused second slot on single-source rows.
-    if (this.secondDep) this.unlinkMore()
-  }
-  private unlinkMore() {
-    this.secondDep!.remove(this)
+    if (!this.secondDep) return
+    this.secondDep.remove(this)
     this.secondDep = undefined
     const deps = this.rest
-    // A pop clears its slot while preserving capacity on the common short paths.
+    // Reuse short arrays and release oversized buffers after a large read.
     if (deps) {
       if (deps.length > 128) this.rest = undefined
       while (deps.length) deps.pop()!.remove(this)
@@ -274,6 +259,7 @@ export abstract class Reaction<Result = unknown> extends Scope {
     this.parent = undefined
     this.reset()
   }
+  // Reruns keep any new dependencies on failure so a later write can recover.
   protected track() {
     const previous = active,
       parent = owner
@@ -293,15 +279,17 @@ export abstract class Reaction<Result = unknown> extends Scope {
     if (!this.stopped) this.track()
   }
   protected abstract execute(): Result
-  // Direct leaves and compiled branches need a slot only when first queued.
+  // DOM bindings reserve a position up front. Other jobs can acquire it on demand.
   declare slot?: number
-  // Return the first result directly so DOM bindings need no persistent staging field.
-  start() {
+  // Only setup needs failure cleanup and detachment. The common rerun calls track directly.
+  start(detachStatic?: boolean, rerun?: boolean) {
     try {
       return this.track()
     } catch (error) {
-      this.stop()
+      if (!rerun) this.stop()
       throw error
+    } finally {
+      if (detachStatic && !this.firstDep && !this.tasks) owner?.delete(this)
     }
   }
   invalidate() {
@@ -310,7 +298,6 @@ export abstract class Reaction<Result = unknown> extends Scope {
 }
 
 class Effect extends Reaction {
-  // Effects commonly rerun. Reserve the slot so the first write keeps the same shape.
   override slot = 0
   constructor(private fn: (() => void) | undefined) {
     super()

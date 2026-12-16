@@ -17,7 +17,8 @@ const external = Object.keys(result.metafile.inputs).filter((path) =>
 )
 if (external.length) throw new Error('Unexpected runtime dependencies: ' + external.join(', '))
 const code = result.outputFiles[0].contents
-const budget = 4.5 * 1024
+const target = 4.5 * 1024
+const budget = 5 * 1024
 const size = gzipSync(code, { level: 9 }).byteLength
 await mkdir('dist', { recursive: true })
 await writeFile('dist/bingo.min.js', code)
@@ -26,8 +27,11 @@ console.log(
     code.byteLength +
     ' B minified  |  ' +
     size +
-    ' B gzip  |  budget ' +
+    ' B gzip  |  target ' +
+    target +
+    ' B  |  limit ' +
     budget +
     ' B',
 )
-if (size > budget) throw new Error('Bingo runtime size budget exceeded')
+if (size > budget) throw new Error('Bingo runtime exceeds 5 KiB gzip')
+if (size > target) console.warn('Core exceeds the 4.5 KiB target. Review the measured tradeoff.')

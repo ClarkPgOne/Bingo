@@ -19,6 +19,11 @@ npx pnpm@11.25.0 install --frozen-lockfile
 npx pnpm@11.25.0 exec playwright install chromium firefox webkit
 ```
 
-Run `npm run check` for the full verification suite. For faster feedback, run `npm run typecheck`, `npm test` or `npm run size` separately. See the [README](README.md#development-and-verification) for additional browser and performance checks.
+For quick feedback, run `npm run typecheck`, `npm test` or `npm run size` separately. CI runs two broader checks on pull requests to `main` and pushes to `main`.
 
-Include the commands and results in your pull request. Mention any relevant checks you skipped and why.
+- `npm run check` covers types, automated tests, memory retention, core size, archived benchmark data and playground interactions.
+- `npm run test:delivery` builds the distribution and checks the installer, generated application, documentation site, editor snippets, static pages, forms, routing, hot updates and server rendering.
+
+When a base revision is available, CI also compares production builds in Chromium, Firefox and WebKit. For a performance change, follow the [paired benchmark guide](docs/performance-checks.md) and include the workload, environment and before-and-after measurements in your pull request.
+
+List the commands you ran and their results. Mention any relevant checks you skipped and why. The [README](README.md#development-and-verification) lists additional checks for individual features.

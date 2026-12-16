@@ -37,7 +37,7 @@ try {
     ['examples/server/dist/static', 'static'],
     ['tools/devtools/dist', 'devtools'],
     ['dist/editor', 'editor'],
-    ['benchmarks/results/v1.0.0', 'benchmarks'],
+    [join('benchmarks/results', 'v' + version), 'benchmarks'],
   ]) {
     cpSync(from, join(folder, to), {
       recursive: true,

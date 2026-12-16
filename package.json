@@ -1,6 +1,6 @@
 {
   "name": "bingo-workspace",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "private": true,
   "license": "MIT",
   "type": "module",
@@ -33,7 +33,10 @@
     "size": "npm run build:lib && node scripts/size.mjs",
     "test:retention": "npm run build:lib && node --expose-gc scripts/retention.mjs",
     "verify:english": "node scripts/verify-english.mjs",
-    "check": "npm run verify:english && npm run typecheck && npm test && npm run test:retention && npm run size && npm run verify:browsers && npm run verify:v1 && npm run verify:optimizations && npm run verify:inputs && npm run verify:webkit-input && npm run verify:tree && npm run verify:setup && npm run verify:subscriptions && npm run verify:frames && npm run verify:branches && npm run test:browser",
+    "test:performance": "node --test scripts/performance.test.mjs",
+    "bench:playground": "npm run build && node scripts/bench-playground.mjs",
+    "bench:performance": "npm run build:lib && node scripts/performance.mjs",
+    "check": "npm run test:performance && npm run verify:english && npm run typecheck && npm test && npm run test:retention && npm run size && npm run verify:browsers && npm run verify:v1 && npm run verify:v1.1 && npm run verify:optimizations && npm run verify:inputs && npm run verify:webkit-input && npm run verify:tree && npm run verify:setup && npm run verify:subscriptions && npm run verify:frames && npm run verify:branches && npm run test:browser",
     "create:app": "npm run build:lib && node packages/create-bingo/index.mjs",
     "format": "prettier --write packages examples benchmarks scripts tests '*.json' '*.ts'",
     "dev:lib": "tsc -b --watch --preserveWatchOutput",
@@ -84,6 +87,7 @@
     "test:editor": "npm run build:lib && npm run build:editor && node scripts/editor-test.mjs",
     "build:delivery": "npm run pack:release && npm run build:site && npm run build:static && npm run build:editor && npm run build:devtools && node scripts/delivery.mjs",
     "test:delivery": "npm run build:delivery && node scripts/test-release.mjs --build-app && node scripts/site-smoke.mjs && node scripts/editor-test.mjs && node scripts/static-smoke.mjs --all && node scripts/forms-smoke.mjs && npm run test:router && npm run test:hot && npm run test:server",
+    "verify:v1.1": "node scripts/verify-browsers.mjs --v1.1",
     "verify:v1": "node scripts/verify-browsers.mjs --v1 && node scripts/verify-tree.mjs --v1 && node scripts/verify-list-v1.mjs"
   },
   "devDependencies": {

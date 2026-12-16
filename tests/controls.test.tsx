@@ -230,3 +230,168 @@ it('keeps text and select listeners paired with their original events through di
   select.dispatchEvent(new Event('change'))
   expect([text.value, choice.value]).toEqual(['b', 'b'])
 })
+
+it('uses a proxy setter and the model type exposed by the proxy for two-way fields', async () => {
+  const backing = signal(2)
+  const hidden = signal('')
+  const writes: number[] = []
+  const source = new Proxy(hidden, {
+    get(target, key, receiver) {
+      return key === 'value' ? backing.value : Reflect.get(target, key, receiver)
+    },
+    set(target, key, value, receiver) {
+      if (key !== 'value') return Reflect.set(target, key, value, receiver)
+      writes.push(value)
+      backing.value = Math.round(value)
+      return true
+    },
+  })
+  const host = document.createElement('section')
+  const stop = mount(() => element('input', { 'bind:value': source }, []), host)
+  const input = host.querySelector('input')!
+  try {
+    expect(input.value).toBe('2')
+    input.value = '03.7'
+    input.dispatchEvent(new Event('input'))
+    await nextTick()
+    expect(writes).toEqual([3.7])
+    expect(backing.value).toBe(4)
+    expect(hidden.value).toBe('')
+    expect(input.value).toBe('4')
+  } finally {
+    stop()
+  }
+  input.dispatchEvent(new Event('input'))
+  expect(writes).toEqual([3.7])
+})
+
+it('keeps an own signal setter and its receiver when applying a control change', async () => {
+  const source = signal(false)
+  const backing = signal(false)
+  let writes = 0
+  Object.defineProperty(source, 'value', {
+    get() {
+      return backing.value
+    },
+    set(value: boolean) {
+      expect(this).toBe(source)
+      writes++
+      backing.value = value
+    },
+  })
+  const host = document.createElement('section')
+  const stop = mount(() => element('input', { type: 'checkbox', 'bind:checked': source }, []), host)
+  try {
+    const input = host.querySelector('input')!
+    input.checked = true
+    input.dispatchEvent(new Event('change'))
+    await nextTick()
+    expect(writes).toBe(1)
+    expect(backing.value).toBe(true)
+    backing.value = false
+    await nextTick()
+    expect(input.checked).toBe(false)
+  } finally {
+    stop()
+  }
+})
+
+it('preserves a queued sibling update when the second input sends the same value', async () => {
+  const model = signal('')
+  const input = () => element('input', { 'bind:value': model }, [])
+  const host = document.createElement('section')
+  const stop = mount(() => [input(), input()], host)
+  try {
+    const [a, b] = host.querySelectorAll('input')
+    a.value = 'shared'
+    a.dispatchEvent(new Event('input'))
+    b.value = 'shared'
+    b.dispatchEvent(new Event('input'))
+    b.value = 'stale'
+    await nextTick()
+    expect([a.value, b.value, model.value]).toEqual(['shared', 'shared', 'shared'])
+  } finally {
+    stop()
+  }
+})
+
+it('checks the live field after a custom setter changes the input', async () => {
+  const model = signal('')
+  const host = document.createElement('section')
+  const source = {
+    get value() {
+      return model.value
+    },
+    set value(next: string) {
+      model.value = next
+      host.querySelector('input')!.value = ''
+    },
+  }
+  const stop = mount(() => element('input', { 'bind:value': source }, []), host)
+  try {
+    const input = host.querySelector('input')!
+    input.value = 'saved'
+    input.dispatchEvent(new Event('input'))
+    await nextTick()
+    expect([model.value, input.value]).toEqual(['saved', 'saved'])
+  } finally {
+    stop()
+  }
+})
+
+it('keeps nested edits independent when a proxy normalizes the outer value', async () => {
+  const outer = signal('')
+  const inner = signal('')
+  const host = document.createElement('section')
+  const source = new Proxy(outer, {
+    set(target, key, value, receiver) {
+      if (key !== 'value') return Reflect.set(target, key, value, receiver)
+      const second = host.querySelectorAll('input')[1]
+      second.value = 'nested'
+      second.dispatchEvent(new Event('input'))
+      return Reflect.set(target, key, value.trim(), receiver)
+    },
+  })
+  const stop = mount(
+    () => [
+      element('input', { 'bind:value': source }, []),
+      element('input', { 'bind:value': inner }, []),
+    ],
+    host,
+  )
+  try {
+    const [a, b] = host.querySelectorAll('input')
+    a.value = ' trimmed '
+    a.dispatchEvent(new Event('input'))
+    await nextTick()
+    expect([a.value, outer.value, b.value, inner.value]).toEqual([
+      'trimmed',
+      'trimmed',
+      'nested',
+      'nested',
+    ])
+  } finally {
+    stop()
+  }
+})
+
+it('refreshes a transformed proxy read when the forwarded write is unchanged', async () => {
+  const model = signal('')
+  const source = new Proxy(model, {
+    get(target, key, receiver) {
+      const result = Reflect.get(target, key, receiver)
+      return key === 'value' ? result.toUpperCase() : result
+    },
+  })
+  const host = document.createElement('section')
+  const stop = mount(() => element('input', { 'bind:value': source }, []), host)
+  try {
+    const input = host.querySelector('input')!
+    input.value = 'raw'
+    input.dispatchEvent(new Event('input'))
+    await nextTick()
+    expect([model.value, input.value]).toEqual(['raw', 'RAW'])
+  } finally {
+    stop()
+  }
+})

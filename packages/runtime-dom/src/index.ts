@@ -1,14 +1,6 @@
-import {
-  Cell,
-  createRoot,
-  effect,
-  onCleanup,
-  Reaction,
-  untrack,
-  type Signal,
-} from '@bingo/reactivity'
+import { createRoot, effect, onCleanup, Reaction, untrack, type Signal } from '@bingo/reactivity'
 
-import { append, Binding, fragment, reader, scalar, type Child } from './children.js'
+import { append, Binding, fragment, type Child } from './children.js'
 export { For, listBlock } from './list.js'
 export { fragment, type Child } from './children.js'
 export type { ForProps } from './list.js'
@@ -70,12 +62,14 @@ function setControl(node: Element, key: string, value: unknown) {
 type FieldSource = Signal<unknown> | [() => unknown, (value: unknown) => void]
 type Props = Record<string, string | boolean | (() => unknown) | FieldSource>
 
+function readField(src: FieldSource) {
+  return Array.isArray(src) ? src[0]() : src.value
+}
+
 // One object owns observation, input dispatch and teardown. Member expressions can change
 // their target, so the compiler keeps the getter/setter pair for those bindings.
 class FieldBinding extends Reaction implements EventListenerObject {
-  get #event() {
-    return this.#key === 'checked' || this.#node.localName === 'select' ? 'change' : 'input'
-  }
+  readonly #event: string
   readonly #node: HTMLInputElement
   readonly #key: 'value' | 'checked'
   readonly #source: FieldSource
@@ -84,27 +78,39 @@ class FieldBinding extends Reaction implements EventListenerObject {
     this.#node = node
     this.#key = key
     this.#source = source
+    this.#event = key === 'checked' || node.localName === 'select' ? 'change' : 'input'
     this.start()
     if (!this.stopped) node.addEventListener(this.#event, this)
   }
-  #read() {
-    const src = this.#source
-    return Array.isArray(src) ? src[0]() : src.value
-  }
+
   protected execute() {
-    setControl(this.#node, this.#key, this.#read())
+    const echo = this.#echo
+    this.#echo = undefined
+    const value = readField(this.#source)
+    if (echo === undefined || value !== echo) setControl(this.#node, this.#key, value)
+  }
+  // Recheck the committed model during the flush. A later notification
+  // invalidates this shortcut, including edits from another control.
+  #echo?: string | boolean
+
+  override slot = 0
+  override invalidate() {
+    this.#echo = undefined
+    super.invalidate()
   }
   handleEvent() {
     const src = this.#source
-    let value: string | boolean | number = this.#node[this.#key]
-    // Native checkbox and string changes already display the committed value.
-    // Number normalization can change the text, so keep its normal notification.
-    const cell = src instanceof Cell
-    if (this.#key === 'value' && typeof (cell ? src.peek() : this.#read()) === 'number')
-      value = Number(value)
-    else if (cell) return src.write(value, this)
-    if (Array.isArray(src)) src[1](value)
-    else src.value = value
+    const value = this.#node[this.#key]
+    const next =
+      this.#key === 'value' && typeof untrack(readField, src) === 'number' ? Number(value) : value
+    if (Array.isArray(src)) src[1](next)
+    else {
+      // Always use the public setter, including on wrapped signals.
+      const pending = this.slot
+      src.value = next
+      // Never mask an earlier update or assume what a forwarding setter displayed.
+      if (!pending && this.slot && Object.is(this.firstDep, src)) this.#echo = value
+    }
   }
   override stop() {
     this.#node.removeEventListener(this.#event, this)
@@ -144,23 +150,7 @@ export function element(
         ? document.createElementNS('http://www.w3.org/2000/svg', tag)
         : document.createElement(tag)
   if (children === null) {
-    if (typeof mode === 'function') new Binding(mode, data).insert(node)
-    else {
-      // A direct scalar source owns the only child of its host. Subscribe once and keep
-      // the exact text node so later writes leave manually inserted siblings intact.
-      if (data && typeof data === 'object' && Cell.plain(data)) {
-        const value = scalar(data.peek() as Child)
-        if (value !== undefined) {
-          const binding = new Binding()
-          data.track(binding)
-          binding.text = node.appendChild(document.createTextNode(value))
-          return node
-        }
-      }
-      // Keep the fallback property read separate from compiled branch readers.
-      // Accessors must run with their original receiver on every tracked read.
-      new Binding(() => reader(data)).insert(node)
-    }
+    new Binding(typeof mode === 'function' ? mode : undefined, data).insert(node)
     return node
   }
   append(node, children)

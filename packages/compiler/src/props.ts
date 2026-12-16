@@ -100,9 +100,18 @@ function recursiveRenderer(
   let list: string | undefined
   if (patterns && Array.isArray(sites) && t.isVariableDeclaration(selection, { kind: 'const' })) {
     const [field] = selection.declarations
-    if (selection.declarations.length !== 1 || !t.isIdentifier(field.id) || !rootRead(field.init))
-      return
-    list = field.id.name
+    if (selection.declarations.length !== 1) return
+    if (t.isObjectPattern(field.id)) {
+      // Keep destructuring in setup. Only the captured local crosses the
+      // observer boundary, so a getter is still read once on its receiver.
+      const entry = oneProperty(field.id)
+      if (!entry || (!t.isIdentifier(field.init, { name: nameOfInput }) && !rootRead(field.init)))
+        return
+      list = entry.value.name
+    } else {
+      if (!t.isIdentifier(field.id) || !rootRead(field.init)) return
+      list = field.id.name
+    }
     offset++
   }
   const statements = body.slice(offset)

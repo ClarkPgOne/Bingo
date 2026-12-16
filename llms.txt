@@ -1,6 +1,6 @@
 # Bingo
 
-> Bingo 1.0 is a TypeScript and JSX UI framework that compiles bindings to direct DOM updates. Import its Vite plugin in the build, then use signals or compiler-managed component state in views.
+> Bingo 1.1 is a TypeScript and JSX UI framework that compiles bindings to direct DOM updates. Import its Vite plugin in the build, then use signals or compiler-managed component state in views.
 
 ## Start
 

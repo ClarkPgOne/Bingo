@@ -1634,3 +1634,270 @@ it('isolates a captured child getter while tracking its custom map and disposing
   await nextTick()
   expect(callbacks.size).toBe(2)
 })
+
+it('keeps direct empty text live on a form with shadowed insertion methods', async () => {
+  const host = document.createElement('main')
+  const form = document.createElement('form')
+  for (const name of ['appendChild', 'insertBefore']) {
+    const input = document.createElement('input')
+    input.name = name
+    form.append(input)
+    // Emulate named access in test DOMs that do not expose controls on the form.
+    Object.defineProperty(form, name, { value: input })
+  }
+  const label = signal('')
+  const stop = mount(() => element(form, label, null), host)
+  try {
+    const text = form.lastChild!
+    expect(text.nodeType).toBe(3)
+    expect(form.children).toHaveLength(2)
+    form.append('after')
+    label.value = 'before'
+    await nextTick()
+    expect(form.childNodes[2]).toBe(text)
+    expect(form.textContent).toBe('beforeafter')
+    label.value = 'detached'
+    stop()
+    await nextTick()
+    expect(text.textContent).toBe('before')
+  } finally {
+    stop()
+  }
+})
+
+it('removes a failed leaf without disturbing adjacent cleanup or queued siblings', async () => {
+  const host = document.createElement('section')
+  const events: string[] = []
+  const state = signal('first')
+  let reads = 0
+  const failed = {
+    get value(): string {
+      reads++
+      onCleanup(() => events.push('failed'))
+      throw new Error(state.value)
+    },
+  }
+  const dispose = mount(() => {
+    onCleanup(() => events.push('outer'))
+    const first = element('strong', state, null)
+    expect(() => element('span', failed, null)).toThrow('first')
+    const fixed = element('i', { value: 'fixed' }, null)
+    const last = element(
+      'b',
+      {
+        get value() {
+          onCleanup(() => events.push('last'))
+          return 'last'
+        },
+      },
+      null,
+    )
+    return [first, fixed, last]
+  }, host)
+  expect(events).toEqual(['failed'])
+  state.value = 'next'
+  await nextTick()
+  expect(host.textContent).toBe('nextfixedlast')
+  expect(reads).toBe(1)
+  const text = host.firstChild!.firstChild!
+  state.value = 'discard'
+  dispose()
+  await nextTick()
+  expect(events).toEqual(['failed', 'last', 'outer'])
+  expect(text.textContent).toBe('next')
+})
+
+it('clears dependencies acquired after a leaf getter disposes its own tree', async () => {
+  const host = document.createElement('section')
+  const state = signal('first')
+  const other = signal('late')
+  let stop: () => void
+  let reads = 0
+  const source = {
+    get value() {
+      reads++
+      if (state.value === 'stop') {
+        stop()
+        return other.value
+      }
+      return state.value
+    },
+  }
+  stop = mount(() => element('span', source, null), host)
+  state.value = 'stop'
+  await nextTick()
+  expect(host.childNodes).toHaveLength(0)
+  other.value = 'ignored'
+  state.value = 'ignored'
+  await nextTick()
+  expect(reads).toBe(2)
+})
+
+it('projects destructured child lists without accepting effectful patterns', () => {
+  const source = `
+    function Folder(props) {
+      const node = props.node
+      const {children: entries} = node
+      if (!entries?.length) return <b>{node.value}</b>
+      return <section>{entries.map(item => <Folder node={item}/>)}</section>
+    }
+    function Page(root) { return <Folder node={root}/> }
+  `
+  for (const receiver of ['node', 'node.group']) {
+    for (const header of [
+      'function Folder(props) { const node = props.node',
+      'function Folder({node}) {',
+      'const Folder = ({node}) => {',
+    ]) {
+      const { code } = compile(
+        source
+          .replace(/function Folder.*\s+const node = props.node/, header)
+          .replace('entries} = node', 'entries} = ' + receiver),
+      )
+      expect(code).toContain('function _renderBranch(entries)')
+      expect(code).toContain('entries, null, _renderBranch)')
+      expect(code).toContain('entries.map(item => _bg_component(Folder, item))')
+      expect(code).toContain('("b", node, null)')
+      expect(code.match(/children: entries/g)).toHaveLength(1)
+    }
+  }
+  for (const pattern of [
+    '{children: entries = fallback()} = node',
+    '{children: entries, other} = node',
+    '{children: entries, ...rest} = node',
+    '{[key]: entries} = node',
+    '{children: entries} = select(node)',
+    '{children: entries} = node[key]',
+    '{children: {entries}} = node',
+  ])
+    expect(compile(source.replace('{children: entries} = node', pattern)).code).not.toContain(
+      '_renderBranch',
+    )
+  for (const options of [
+    { server: true },
+    { hot: true },
+    { debug: true },
+    { hydrate: true },
+    { runtime: 'other' },
+  ])
+    expect(compile(source, options).code).not.toContain('_renderBranch')
+})
+
+it('captures a destructured list once and tracks its custom map independently', async () => {
+  type FolderNode = {
+    value?: string
+    children?: { map: (render: (node: FolderNode) => JSX.Element) => JSX.Element[] }
+  }
+  const Folder = ({ node }: { node: FolderNode }): JSX.Element => {
+    const { children: items } = node
+    if (!items) return <span>{node.value}</span>
+    return (
+      <div>
+        {items.map((child) => (
+          <Folder node={child} />
+        ))}
+      </div>
+    )
+  }
+  const host = document.createElement('main')
+  const first = signal('A')
+  const second = signal('B')
+  const rows = signal<FolderNode[]>([first])
+  const callbacks = new Set<unknown>()
+  const list = {
+    map(render: (node: FolderNode) => JSX.Element) {
+      expect(this).toBe(list)
+      callbacks.add(render)
+      return rows.value.map(render)
+    },
+  }
+  let reads = 0
+  const root = {
+    get children() {
+      expect(this).toBe(root)
+      reads++
+      return list
+    },
+  }
+  const stop = mount(() => <Folder node={root} />, host)
+  try {
+    const leaf = host.querySelector('span')!
+    expect(leaf.textContent).toBe('A')
+    rows.value = [second]
+    await nextTick()
+    first.value = 'stale'
+    second.value = 'live'
+    await nextTick()
+    expect(leaf.textContent).toBe('A')
+    expect(host.textContent).toBe('live')
+    expect(reads).toBe(1)
+    expect(callbacks.size).toBe(2)
+  } finally {
+    stop()
+  }
+  rows.value = []
+  await nextTick()
+  expect(callbacks.size).toBe(2)
+})
+
+it('registers cleanup from failed initial reads with the restored parent scope', () => {
+  const host = document.createElement('div')
+  const calls: string[] = []
+  const failed = {
+    get value(): string {
+      onCleanup(() => {
+        calls.push('leaf')
+        onCleanup(() => calls.push('parent'))
+      })
+      throw new Error('failed leaf')
+    },
+  }
+  const stop = mount(() => {
+    onCleanup(() => calls.push('first'))
+    expect(() => element('span', failed, null)).toThrow('failed leaf')
+    onCleanup(() => calls.push('last'))
+    return 'ready'
+  }, host)
+  expect(calls).toEqual(['leaf'])
+  stop()
+  expect(calls).toEqual(['leaf', 'last', 'parent', 'first'])
+})
+
+it('cancels the first queued branch read when a parent removes it in the same flush', async () => {
+  const host = document.createElement('main')
+  const label = signal('a')
+  const children = signal<Item[]>([label])
+  let reads = 0
+  const nested = {
+    get children() {
+      reads++
+      return children.value
+    },
+  }
+  const groups = signal<Item[]>([nested, label])
+  const parent = {
+    get children() {
+      return groups.value
+    },
+  }
+  const stop = mount(() => <Tree node={parent} />, host)
+  try {
+    expect(reads).toBe(2)
+    const old = host.querySelector('div > div > span')!
+    groups.value = [label]
+    children.value = [{ value: 'obsolete' }]
+    label.value = 'b'
+    await nextTick()
+    expect(reads).toBe(2)
+    expect(old.textContent).toBe('a')
+    expect(host.textContent).toBe('b')
+    groups.value = [nested, label]
+    await nextTick()
+    expect(host.textContent).toBe('obsoleteb')
+    children.value = [label]
+    await nextTick()
+    expect(host.textContent).toBe('bb')
+  } finally {
+    stop()
+  }
+})
