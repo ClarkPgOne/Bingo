@@ -37,7 +37,9 @@ try {
     ['examples/server/dist/static', 'static'],
     ['tools/devtools/dist', 'devtools'],
     ['dist/editor', 'editor'],
-    [join('benchmarks/results', 'v' + version), 'benchmarks'],
+    // These snapshots belong to the original Bingo builds, independent of the package version.
+    ['benchmarks/results/v1.0.0', 'benchmarks/5bedd36'],
+    ['benchmarks/results/v1.1.0', 'benchmarks/5331c59'],
   ]) {
     cpSync(from, join(folder, to), {
       recursive: true,

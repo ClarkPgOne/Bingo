@@ -1,10 +1,10 @@
 # BingoX
 
-> BingoX 1.1 is a TypeScript and JSX UI framework that compiles bindings to direct DOM updates. Import its Vite plugin in the build, then use signals or compiler-managed component state in views.
+> BingoX 1.0 is a TypeScript and JSX UI framework that compiles bindings to direct DOM updates. Import its Vite plugin in the build, then use signals or compiler-managed component state in views.
 
 ## Start
 
-These examples use the BingoX checkout on main. Use npm create bingox@1.1.0 my-app for the npm distribution or npm run create:app -- ../my-app from the installed workspace. Its vendor directory supplies bingox, @bingox/router, @bingox/store and @bingox/vite-plugin locally.
+These examples use the BingoX checkout on main. Use npm create bingox@1.0.0 my-app for the npm distribution or npm run create:app -- ../my-app from the installed workspace. Its vendor directory supplies bingox, @bingox/router, @bingox/store and @bingox/vite-plugin locally.
 
 - [Installation and scope](https://github.com/ClarkPgOne/bingox/blob/main/docs/release.md)
 - [Component and API guide](https://github.com/ClarkPgOne/bingox/blob/main/docs/guide.md)

@@ -1,32 +1,32 @@
-# BingoX 1.1.0
+# BingoX 1.0.0
 
-The [v1.1.0 tag](https://github.com/ClarkPgOne/bingox/tree/v1.1.0) contains the source for `bingox@1.1.0` and `create-bingox@1.1.0`. The earlier Bingo build is available under [bingo-v1.1.0](https://github.com/ClarkPgOne/bingox/tree/bingo-v1.1.0) with its [original installation guide](https://github.com/ClarkPgOne/bingox/blob/bingo-v1.1.0/docs/release.md). Both versions use the MIT license.
+The [v1.0.0 tag](https://github.com/ClarkPgOne/bingox/tree/v1.0.0) contains the source for `bingox@1.0.0` and `create-bingox@1.0.0`. The [GitHub release](https://github.com/ClarkPgOne/bingox/releases/tag/v1.0.0) includes both packages and their SHA-256 checksums. The project uses the MIT license.
 
 ## Create an app
 
 Use Node.js 22.18 or later. For the npm distribution, run these commands in a directory where you want to create a project.
 
 ```sh
-npm create bingox@1.1.0 my-app
+npm create bingox@1.0.0 my-app
 cd my-app
 npm install
 npm run dev
 ```
 
-To use explicit signals without the JSX compiler in an existing project, run `npm install bingox@1.1.0`. See the [runtime example](https://github.com/ClarkPgOne/bingox/blob/main/packages/core/README.md#use-the-runtime-directly).
+To use explicit signals without the JSX compiler in an existing project, run `npm install bingox@1.0.0`. See the [runtime example](https://github.com/ClarkPgOne/bingox/blob/main/packages/core/README.md#use-the-runtime-directly).
 
 ### GitHub release assets
 
-Download `create-bingox-1.1.0.tgz` from [BingoX v1.1.0](https://github.com/ClarkPgOne/bingox/releases/tag/v1.1.0). From the directory containing the file, run `npm exec --yes --package="$PWD/create-bingox-1.1.0.tgz" -- create-bingox my-app`, then enter `my-app` and run `npm install` and `npm run dev`. This route works independently of the registry release.
+Download `create-bingox-1.0.0.tgz` from [BingoX v1.0.0](https://github.com/ClarkPgOne/bingox/releases/tag/v1.0.0). From the directory containing the file, run `npm exec --yes --package="$PWD/create-bingox-1.0.0.tgz" -- create-bingox my-app`, then enter `my-app` and run `npm install` and `npm run dev`. This route works independently of the registry release.
 
-To use the runtime alone, download `bingox-1.1.0.tgz` and run `npm install ./bingox-1.1.0.tgz`. Download both packages and `SHA256SUMS` into the same directory to verify them with `shasum -a 256 -c SHA256SUMS`.
+To use the runtime alone, download `bingox-1.0.0.tgz` and run `npm install ./bingox-1.0.0.tgz`. Download both packages and `SHA256SUMS` into the same directory to verify them with `shasum -a 256 -c SHA256SUMS`.
 
 ### Local archives
 
 If you built the full delivery archive locally, run the following commands in the extracted delivery directory. The first command uses only the included tarball. Installing the generated app's build tools needs npm registry access or a populated cache.
 
 ```sh
-npm exec --offline --yes --package="$PWD/packages/create-bingox-1.1.0.tgz" -- create-bingox my-app
+npm exec --offline --yes --package="$PWD/packages/create-bingox-1.0.0.tgz" -- create-bingox my-app
 cd my-app
 npm install
 npm run dev
@@ -34,7 +34,7 @@ npm run dev
 
 To make a production build, run `npm run build` in the generated app. The starter includes a versioned snapshot in `vendor/`. To upgrade, generate a fresh app alongside yours, compare configuration, update the vendor packages together and rerun your own tests. The starter resolves its runtime and companion packages locally. The public package names are `bingox` for the core and `create-bingox` for the starter.
 
-From the Git checkout, install the pinned dependencies with `npx pnpm@11.25.0 install --frozen-lockfile` and use `npm run create:app -- ../my-app`. Run `npm run build:delivery` to create `dist/BingoX-1.1.0.tar.gz` and its SHA-256 file. This command uses npm, tar and Python 3. It never publishes a package. To verify an archive on macOS, use `shasum -a 256 -c BingoX-1.1.0.tar.gz.sha256` from the archive's directory.
+From the Git checkout, install the pinned dependencies with `npx pnpm@11.25.0 install --frozen-lockfile` and use `npm run create:app -- ../my-app`. Run `npm run build:delivery` to create `dist/BingoX-1.0.0.tar.gz` and its SHA-256 file. This command uses npm, tar and Python 3. It never publishes a package. To verify an archive on macOS, use `shasum -a 256 -c BingoX-1.0.0.tar.gz.sha256` from the archive's directory.
 
 ## What changed
 
@@ -42,16 +42,15 @@ From the Git checkout, install the pinned dependencies with `npx pnpm@11.25.0 in
 
 The registry build produces two self-contained packages. The `bingox` runtime includes its scheduler, reactivity and DOM bindings. The `create-bingox` starter carries the compiler, plugin, router and store in a local template. Both packages are built from the same runtime.
 
-From the repository root, run `npm run test:npm` to create the registry archives under `dist/npm/1.1.0/`, check their hashes and install both in a clean offline directory. This command does not publish anything. To try a local build, install the core tarball in an application with `npm install /path/to/bingox-1.1.0.tgz` or pass the starter tarball to `npm exec` as shown above. Only the two tarballs in `dist/npm/1.1.0/` are intended for public distribution. Keep the workspace and the separate `dist/release/` archives private.
-
+From the repository root, run `npm run test:npm` to create the registry archives under `dist/npm/1.0.0/`, check their hashes and install both in a clean offline directory. This command does not publish anything. To try a local build, install the core tarball in an application with `npm install /path/to/bingox-1.0.0.tgz` or pass the starter tarball to `npm exec` as shown above. Only the two tarballs in `dist/npm/1.0.0/` are intended for public distribution. Keep the workspace and the separate `dist/release/` archives private.
 
 ### Moving to the BingoX checkout
 
-When moving an existing app from the original `bingo-v1.1.0` release, regenerate the starter and update the local dependencies and imports together. Import core APIs from `bingox` and use subpaths such as `bingox/forms` and `bingox/server`. The starter includes `@bingox/router`, `@bingox/store` and `@bingox/vite-plugin` in its local vendor directory. Keep these dependencies together so every component shares one reactive runtime.
+When moving an existing app from the earlier [Bingo checkout](https://github.com/ClarkPgOne/bingox/tree/5331c5941a7a6108bd65c54ee38a187017cebb8c), regenerate the starter and update the local dependencies and imports together. Import core APIs from `bingox` and use subpaths such as `bingox/forms` and `bingox/server`. The starter includes `@bingox/router`, `@bingox/store` and `@bingox/vite-plugin` in its local vendor directory. Keep these dependencies together so every component shares one reactive runtime.
 
 Use `'use bingox'` in new components that opt into [automatic mode](automatic.md). Existing code may keep `'use bingo'` as a compatibility alias.
 
-### Features in the 1.1.0 release
+### Features in BingoX 1.0.0
 
 - The JSX compiler specializes supported recursive views and shares readers across compatible branches. Keyed lists keep a row order cache after a successful update when using a key map. Fresh lists avoid the additional index.
 - [Automatic mode](automatic.md) supports more local calculations and array expressions. [Hot updates](guide.md#5-hot-updates) can restore compatible keyed rows and uniquely identifiable nested instances.
@@ -61,7 +60,7 @@ Use `'use bingox'` in new components that opt into [automatic mode](automatic.md
 
 ## Measurements
 
-The full BingoX core measures 4,596 bytes with gzip level 9. The archived browser results below cover the earlier `bingo-v1.1.0` build, whose core measured 4,594 bytes, down from 5,086 bytes in 1.0.0. The review target is 4,608 bytes and the hard limit is 5,120 bytes. The compiler and optional entry points are separate.
+The full BingoX core measures 4,596 bytes with gzip level 9. The archived results below cover an earlier Bingo build at [5331c59](https://github.com/ClarkPgOne/bingox/commit/5331c5941a7a6108bd65c54ee38a187017cebb8c). Its core measured 4,594 bytes, down from 5,086 bytes in [5bedd36](https://github.com/ClarkPgOne/bingox/commit/5bedd367a51e590fbac77981693be0eb95800608). The review target is 4,608 bytes and the hard limit is 5,120 bytes. The compiler and optional entry points are separate.
 
 The [five-way browser comparison](../benchmarks/results/v1.1.0/report.md) covers native JS, Bingo, React, Vue and Solid on an Apple M2 Pro. Each cold mount uses a fresh document and measures time through DOM commit. The figures below use trimmed means of 11 trials. Script loading, layout and paint are outside the timer.
 
@@ -73,7 +72,7 @@ The [five-way browser comparison](../benchmarks/results/v1.1.0/report.md) covers
 
 The 1.5× mount goal remains open on all three engines. WebKit clock resolution limits precision on short operations. Its plain 1,000-field form reached 44.8 animation callbacks per second with Bingo and 42.0 with native JS during continuous updates. These rates measure browser callbacks.
 
-Run `npm run verify:v1.1` to check the archived results against the samples. Run `npm run bench:current` for a fresh local comparison. The [1.0.0 report](../benchmarks/results/v1.0.0/report.md) and its checks remain available for historical reference.
+Run `npm run verify:v1.1` to check the archived results against the samples. Run `npm run bench:current` for a fresh local comparison. The [earlier Bingo report for 5bedd36](../benchmarks/results/v1.0.0/report.md) and its checks remain available for historical reference.
 
 ## Compatibility and limits
 

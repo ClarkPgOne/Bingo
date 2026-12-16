@@ -26,15 +26,15 @@ mount(Counter, '#app')
 Use Node.js 22.18 or newer. To create a TypeScript app with the JSX compiler and Vite, run the [BingoX starter](https://www.npmjs.com/package/create-bingox) in a new directory.
 
 ```sh
-npm create bingox@1.1.0 my-app
+npm create bingox@1.0.0 my-app
 cd my-app
 npm install
 npm run dev
 ```
 
-Edit `src/main.tsx` to try the counter above. For an existing application that uses explicit signals without JSX, install the [runtime](https://www.npmjs.com/package/bingox) with `npm install bingox@1.1.0`.
+Edit `src/main.tsx` to try the counter above. For an existing application that uses explicit signals without JSX, install the [runtime](https://www.npmjs.com/package/bingox) with `npm install bingox@1.0.0`.
 
-You can also download the [BingoX v1.1.0 packages](https://github.com/ClarkPgOne/bingox/releases/tag/v1.1.0) or [create an app from the checkout](#create-a-standalone-application). See the [changelog](CHANGELOG.md) and [release guide](docs/release.md) for installation and migration instructions.
+You can also download the [BingoX v1.0.0 packages](https://github.com/ClarkPgOne/bingox/releases/tag/v1.0.0) or [create an app from the checkout](#create-a-standalone-application). See the [changelog](CHANGELOG.md) and [release guide](docs/release.md) for installation and migration instructions.
 
 Explore the [documentation site](docs/site.md) with `npm run build:site` and `npm run preview:site` from the checkout. For a compact index of examples and compiler rules, see [llms.txt](llms.txt).
 
@@ -70,7 +70,7 @@ npm run dev
 
 Start in `src/main.tsx`. Run `npm run build` to check types and bundle the app into `dist/`. The starter includes a portable copy of the runtime, router, store, type declarations and Vite plugin in `vendor/`. Later changes to this workspace do not automatically update that copy. The starter enables [hot updates across compatible local and imported components](docs/guide.md#5-hot-updates) in development.
 
-The starter resolves `bingox` and its `@bingox` companion packages from `vendor/`. Use the checkout above or the `create-bingox-1.1.0.tgz` starter built from it. The registry packages are named `bingox` and `create-bingox`. See [npm packages](docs/release.md#npm-packages) for installation from a verified build.
+The starter resolves `bingox` and its `@bingox` companion packages from `vendor/`. Use the checkout above or the `create-bingox-1.0.0.tgz` starter built from it. The registry packages are named `bingox` and `create-bingox`. See [npm packages](docs/release.md#npm-packages) for installation from a verified build.
 
 ## Working with BingoX
 
@@ -160,7 +160,7 @@ Read the [component and API guide](docs/guide.md), [compiler diagnostics and com
 | `npm run report:runtime` | Check the local tree and list samples, then regenerate the two-way browser report from validated trials. |
 | `npm run bench:performance -- --baseline=path.json` | [Compare two production builds](docs/performance-checks.md) on the same machine. |
 | `npm run bench:playground` | Measure cart quantity changes, inventory filtering and validation in the 1,000-field grid. |
-| `npm run verify:v1.1` | Recalculate the [1.1 browser comparison](benchmarks/results/v1.1.0/report.md) from the archived trials. |
+| `npm run verify:v1.1` | Recalculate the [archived Bingo browser comparison](benchmarks/results/v1.1.0/report.md) from the archived trials. |
 | `npm run bench:current` | Compare BingoX with native JS, React, Vue and Solid in all three browsers. Verify the fresh samples and save a local report in `test-results/browsers/report.md`. The archived results stay intact. |
 | `npm run report:current` | Recalculate and validate the local five-way report from its raw samples. A quick run or incomplete set is rejected. |
 | `npm run bench:browsers` | Run all three engines. Append `-- --quick` for a smoke test or `-- --resume` to continue a matching run. |

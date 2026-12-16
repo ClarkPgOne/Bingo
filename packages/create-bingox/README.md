@@ -3,7 +3,7 @@
 Use Node.js 22.18 or newer and a new lowercase folder name.
 
 ```sh
-npm create bingox@1.1.0 my-app
+npm create bingox@1.0.0 my-app
 cd my-app
 npm install
 npm run dev
