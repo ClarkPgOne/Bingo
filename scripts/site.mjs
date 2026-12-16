@@ -6,7 +6,7 @@ import { escape, render, repo } from '../tools/site/render.mjs'
 const output = resolve('dist/site')
 const { version } = JSON.parse(await readFile('package.json', 'utf8'))
 const groups = [
-  ['Start', ['index', 'guide', 'automatic', 'deep', 'router', 'forms']],
+  ['Start', ['index', 'getting-started', 'guide', 'automatic', 'deep', 'router', 'forms']],
   ['Build', ['server', 'static', 'embedding', 'frame', 'form-grid', 'mobile']],
   ['Inspect', ['debug', 'devtools', 'editor', 'diagnostics', 'architecture']],
   [
@@ -24,6 +24,7 @@ const groups = [
 ]
 const labels = {
   index: 'Overview',
+  'getting-started': 'Getting started',
   guide: 'Components and APIs',
   deep: 'Deep state',
   frame: 'Frame scheduling',
@@ -135,6 +136,10 @@ for (const [slug, page] of pages)
 await build({
   root: resolve('examples/playground'),
   base: './',
-  build: { outDir: output + '/playground', emptyOutDir: true, sourcemap: false },
+  build: {
+    outDir: output + '/playground',
+    emptyOutDir: true,
+    sourcemap: false,
+  },
 })
 console.log('Built ' + pages.size + ' documentation pages and the playground in dist/site')

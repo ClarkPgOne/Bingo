@@ -4,9 +4,12 @@
 
 ## Start
 
-These examples use the BingoX checkout on main. Use npm create bingox@1.0.0 my-app for the npm distribution or npm run create:app -- ../my-app from the installed workspace. Its vendor directory supplies bingox, @bingox/router, @bingox/store and @bingox/vite-plugin locally.
+Use Node.js 22.18 or newer. Run `npm create bingox@latest my-app` with a new lowercase folder name, then `cd my-app`, `npm install` and `npm run dev`. Edit `src/main.tsx` and run `npm run build` for production. Keep `vendor/` with the app. It supplies bingox, @bingox/router, @bingox/store and @bingox/vite-plugin locally.
 
-- [Installation and scope](https://github.com/ClarkPgOne/bingox/blob/main/docs/release.md)
+For explicit signals and effects in an existing JavaScript or TypeScript project, run `npm install bingox`. The npm runtime alone does not transform JSX. Use the starter for compiler-managed state.
+
+- [Getting started](https://github.com/ClarkPgOne/bingox/blob/main/docs/getting-started.md)
+- [Versioned installation and scope](https://github.com/ClarkPgOne/bingox/blob/main/docs/release.md)
 - [Component and API guide](https://github.com/ClarkPgOne/bingox/blob/main/docs/guide.md)
 - [Automatic calculations](https://github.com/ClarkPgOne/bingox/blob/main/docs/automatic.md)
 - [Proxy and record state](https://github.com/ClarkPgOne/bingox/blob/main/docs/deep.md)

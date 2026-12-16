@@ -1,5 +1,7 @@
 # Components and APIs
 
+Use [the npm starter](getting-started.md#create-an-app) for the JSX examples in this guide. It sets up TypeScript, Vite and the BingoX compiler. For an existing JavaScript or TypeScript project, [install the runtime](getting-started.md#install-the-runtime) and start with [explicit signals](#3-reactivity-in-plain-typescript).
+
 ## 1. State and expressions
 
 In `.jsx` and `.tsx` files with the BingoX plugin enabled, the compiler transforms top-level variables in capitalized components and default-exported components. It respects lexical scope, so parameters and local declarations with the same name stay independent.
@@ -98,7 +100,7 @@ The effect first prints 2. The two synchronous writes are batched and it then pr
 
 ## 4. Shared state, routing and lazy loading
 
-The standalone starter includes the runtime, store, router and Vite plugin. The [store admin example](../examples/playground/src/admin/Admin.tsx) combines the three runtime packages. Try the inventory filter at `#/admin/inventory?stock=low`.
+The generated app resolves `bingox`, `@bingox/store`, `@bingox/router` and `@bingox/vite-plugin` from [its local packages](getting-started.md#keep-the-starter-packages-together). The [store admin example](../examples/playground/src/admin/Admin.tsx) combines the three runtime packages. In the [repository playground](../README.md#run-the-playground), try the inventory filter at `#/admin/inventory?stock=low`.
 
 ```tsx
 import { lazy, mount } from 'bingox'

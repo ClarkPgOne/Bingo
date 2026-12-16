@@ -1,10 +1,10 @@
 # BingoX 1.0.0
 
-The [v1.0.0 tag](https://github.com/ClarkPgOne/bingox/tree/v1.0.0) contains the source for `bingox@1.0.0` and `create-bingox@1.0.0`. The [GitHub release](https://github.com/ClarkPgOne/bingox/releases/tag/v1.0.0) includes both packages and their SHA-256 checksums. The project uses the MIT license.
+BingoX 1.0.0 is available on npm as [bingox](https://www.npmjs.com/package/bingox/v/1.0.0) and [create-bingox](https://www.npmjs.com/package/create-bingox/v/1.0.0). The [v1.0.0 tag](https://github.com/ClarkPgOne/bingox/tree/v1.0.0) contains the source for both packages. The [GitHub release](https://github.com/ClarkPgOne/bingox/releases/tag/v1.0.0) includes both packages and their SHA-256 checksums. The project uses the MIT license.
 
 ## Create an app
 
-Use Node.js 22.18 or later. For the npm distribution, run these commands in a directory where you want to create a project.
+Use Node.js 22.18 or newer. These commands pin the starter to version 1.0.0. Choose a new lowercase folder name.
 
 ```sh
 npm create bingox@1.0.0 my-app
@@ -13,11 +13,13 @@ npm install
 npm run dev
 ```
 
-To use explicit signals without the JSX compiler in an existing project, run `npm install bingox@1.0.0`. See the [runtime example](https://github.com/ClarkPgOne/bingox/blob/main/packages/core/README.md#use-the-runtime-directly).
+For the latest starter, run `npm create bingox@latest my-app` instead of the first command. Run `npm run build` in the generated app to check types and create `dist/`.
+
+For an existing project that needs only the runtime, run `npm install bingox@1.0.0`. The generated app already has a local copy. See [Getting started](https://github.com/ClarkPgOne/bingox/blob/main/docs/getting-started.md) for both workflows.
 
 ### GitHub release assets
 
-Download `create-bingox-1.0.0.tgz` from [BingoX v1.0.0](https://github.com/ClarkPgOne/bingox/releases/tag/v1.0.0). From the directory containing the file, run `npm exec --yes --package="$PWD/create-bingox-1.0.0.tgz" -- create-bingox my-app`, then enter `my-app` and run `npm install` and `npm run dev`. This route works independently of the registry release.
+Download `create-bingox-1.0.0.tgz` from [BingoX v1.0.0](https://github.com/ClarkPgOne/bingox/releases/tag/v1.0.0). From the directory containing the file, run `npm exec --yes --package="$PWD/create-bingox-1.0.0.tgz" -- create-bingox my-app`, then enter `my-app` and run `npm install` and `npm run dev`. The tarball supplies the starter. Installing the generated app still needs its build dependencies from npm or a populated cache.
 
 To use the runtime alone, download `bingox-1.0.0.tgz` and run `npm install ./bingox-1.0.0.tgz`. Download both packages and `SHA256SUMS` into the same directory to verify them with `shasum -a 256 -c SHA256SUMS`.
 
@@ -32,7 +34,11 @@ npm install
 npm run dev
 ```
 
-To make a production build, run `npm run build` in the generated app. The starter includes a versioned snapshot in `vendor/`. To upgrade, generate a fresh app alongside yours, compare configuration, update the vendor packages together and rerun your own tests. The starter resolves its runtime and companion packages locally. The public package names are `bingox` for the core and `create-bingox` for the starter.
+### Upgrading a starter project
+
+The starter includes a versioned snapshot in `vendor/`. To upgrade, generate a fresh app alongside yours, compare configuration, update the vendor packages together and rerun your own tests. The starter resolves its runtime and companion packages locally.
+
+### Building from source
 
 From the Git checkout, install the pinned dependencies with `npx pnpm@11.25.0 install --frozen-lockfile` and use `npm run create:app -- ../my-app`. Run `npm run build:delivery` to create `dist/BingoX-1.0.0.tar.gz` and its SHA-256 file. This command uses npm, tar and Python 3. It never publishes a package. To verify an archive on macOS, use `shasum -a 256 -c BingoX-1.0.0.tar.gz.sha256` from the archive's directory.
 
@@ -42,7 +48,7 @@ From the Git checkout, install the pinned dependencies with `npx pnpm@11.25.0 in
 
 The registry build produces two self-contained packages. The `bingox` runtime includes its scheduler, reactivity and DOM bindings. The `create-bingox` starter carries the compiler, plugin, router and store in a local template. Both packages are built from the same runtime.
 
-From the repository root, run `npm run test:npm` to create the registry archives under `dist/npm/1.0.0/`, check their hashes and install both in a clean offline directory. This command does not publish anything. To try a local build, install the core tarball in an application with `npm install /path/to/bingox-1.0.0.tgz` or pass the starter tarball to `npm exec` as shown above. Only the two tarballs in `dist/npm/1.0.0/` are intended for public distribution. Keep the workspace and the separate `dist/release/` archives private.
+From the repository root, run `npm run test:npm` to create the registry archives under `dist/npm/1.0.0/`, check their hashes and install both in a clean offline directory. This command does not publish anything. To try a local build, install the core tarball in an application with `npm install /path/to/bingox-1.0.0.tgz` or pass the starter tarball to `npm exec` as shown above. Only the two tarballs in `dist/npm/1.0.0/` are intended for npm. The workspace manifests and the separate `dist/release/` archives are for local development and testing.
 
 ### Moving to the BingoX checkout
 

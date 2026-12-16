@@ -13,16 +13,16 @@ BingoX 1.0.0 is the first stable release under the new version scheme. It includ
 
 ### Create an app
 
-Download `create-bingox-1.0.0.tgz` from the [release assets](https://github.com/ClarkPgOne/bingox/releases/tag/v1.0.0). Run these commands from your download directory in Bash or Zsh.
+Create a TypeScript app with the [npm starter](https://www.npmjs.com/package/create-bingox/v/1.0.0).
 
 ```sh
-npm exec --yes --package="$PWD/create-bingox-1.0.0.tgz" -- create-bingox my-app
+npm create bingox@1.0.0 my-app
 cd my-app
 npm install
 npm run dev
 ```
 
-For an existing project that uses explicit signals, download `bingox-1.0.0.tgz` and run `npm install ./bingox-1.0.0.tgz`. To verify both packages, download `SHA256SUMS` into the same directory and run `shasum -a 256 -c SHA256SUMS`.
+Use `npm install bingox@1.0.0` for the [standalone runtime](https://www.npmjs.com/package/bingox/v/1.0.0). The [release guide](docs/release.md#github-release-assets) also covers installing and verifying the GitHub downloads.
 
 ### Earlier checkouts
 

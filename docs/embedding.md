@@ -4,7 +4,7 @@ Use `embed` from `bingox/embed` to put a compiled BingoX component inside a dedi
 
 ## Compile the widget separately
 
-Keep the widget in a BingoX project with the BingoX Vite plugin. For example, save this as `src/Counter.tsx`.
+Create the widget in a [BingoX starter project](getting-started.md#create-an-app) with its Vite plugin. For example, save this as `src/Counter.tsx`.
 
 ```tsx
 export interface CounterProps {

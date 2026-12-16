@@ -1,5 +1,7 @@
 # Compiler diagnostics
 
+The [starter](getting-started.md#create-an-app) bundles the compiler into its Vite plugin. The direct `@bingox/compiler` imports below are for tooling developed in the [framework workspace](../README.md#run-the-playground).
+
 The compiler throws on the first failure. A build tool or editor can use `toDiagnostic` from `@bingox/compiler` to show a concise message and a repair hint. Use the stable `code` for program logic. Message wording can change.
 
 ```ts

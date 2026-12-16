@@ -14,8 +14,8 @@ function Counter() {
 
 mount(Counter, '#app')`
 
-const setup = `npm run create:app -- ../my-bingox-app
-cd ../my-bingox-app
+const setup = `npm create bingox@latest my-app
+cd my-app
 npm install
 npm run dev`
 
@@ -43,14 +43,15 @@ export function Guide() {
           <small>01 / Setup</small>
           <h2>Create a project</h2>
           <p>
-            Run these commands from the root of the BingoX repository with Node.js 22.18 or later.
-            The starter copies the runtime, store, router and Vite plugin into your new project’s{' '}
-            <code>vendor</code> directory.
+            Use Node.js 22.18 or newer. Run these commands where you want to create a new{' '}
+            <code>my-app</code> folder. Keep <code>vendor/</code> with the project. It contains the
+            runtime, store, router and Vite plugin.
           </p>
           <Snippet source={setup} />
           <p>
             Open the local URL printed in your terminal. Edit <code>src/main.tsx</code> to see the
-            heading change while preserving the counter. Editing its initial value resets the count.
+            heading change while preserving the counter. Run <code>npm run build</code> to check
+            types and build the app.
           </p>
         </article>
         <article class="panel">
@@ -82,6 +83,10 @@ export function Guide() {
           <code>'use bingox'</code> Add this directive to a component or file to track local object
           and array literals, infer simple calculations and reuse rows in keyed array maps. Try the
           Cart example and compare the source with its compiled output.
+        </p>
+        <p>
+          <code>npm install bingox</code> adds the runtime to an existing project for explicit
+          signals and effects. The starter above includes the compiler for JSX.
         </p>
         <a href="#/">Back to examples →</a>
       </article>

@@ -1,6 +1,6 @@
 # Nested objects and arrays
 
-Use `reactive` from `@bingox/store` to edit individual fields of a record in place. The standalone starter includes this package and shares one core runtime with the application.
+Use `reactive` from `@bingox/store` to edit individual fields of a record in place. The [npm starter](getting-started.md#create-an-app) includes this package in `vendor/store` and shares one core runtime with the application.
 
 ## Inside a component
 

@@ -2,7 +2,24 @@
 
 **Write state with `let`. Update the DOM where the value changes.**
 
-BingoX is a TypeScript UI framework. Its JSX compiler generates DOM operations and reactive reads. Each binding tracks the values it uses, so a change can update one text node, property or region. The browser runtime has no third-party dependencies.
+BingoX is a TypeScript UI framework. Its JSX compiler turns components into DOM operations, and each binding tracks the values it reads. The browser runtime has no third-party dependencies.
+
+[Getting started](docs/getting-started.md) · [Components and APIs](docs/guide.md) · [Runtime on npm](https://www.npmjs.com/package/bingox) · [Starter on npm](https://www.npmjs.com/package/create-bingox) · [Release notes](docs/release.md)
+
+## Start here
+
+Use Node.js 22.18 or newer with npm. Choose a new lowercase project directory.
+
+```sh
+npm create bingox@latest my-app
+cd my-app
+npm install
+npm run dev
+```
+
+Open the URL printed by Vite and click the counter. The starter includes the compiler, router and store. Keep its `vendor/` directory with your app.
+
+To try explicit derived state, replace `src/main.tsx` with this component.
 
 ```tsx
 import { mount, derived } from 'bingox'
@@ -21,56 +38,17 @@ function Counter() {
 mount(Counter, '#app')
 ```
 
-## Start here
+Click twice to see **2 × 2 = 4**. Run `npm run build` to check types and create the production bundle in `dist/`. The [getting started guide](docs/getting-started.md) walks through the starter, previewing a build and common setup issues.
 
-Use Node.js 22.18 or newer. To create a TypeScript app with the JSX compiler and Vite, run the [BingoX starter](https://www.npmjs.com/package/create-bingox) in a new directory.
-
-```sh
-npm create bingox@1.0.0 my-app
-cd my-app
-npm install
-npm run dev
-```
-
-Edit `src/main.tsx` to try the counter above. For an existing application that uses explicit signals without JSX, install the [runtime](https://www.npmjs.com/package/bingox) with `npm install bingox@1.0.0`.
-
-You can also download the [BingoX v1.0.0 packages](https://github.com/ClarkPgOne/bingox/releases/tag/v1.0.0) or [create an app from the checkout](#create-a-standalone-application). See the [changelog](CHANGELOG.md) and [release guide](docs/release.md) for installation and migration instructions.
-
-Explore the [documentation site](docs/site.md) with `npm run build:site` and `npm run preview:site` from the checkout. For a compact index of examples and compiler rules, see [llms.txt](llms.txt).
-
-## Run the playground
-
-The workspace uses pnpm for installation and npm for scripts.
+### Add the runtime to an existing project
 
 ```sh
-git clone https://github.com/ClarkPgOne/bingox.git
-cd bingox
-npx pnpm@11.25.0 install --frozen-lockfile
-npm run dev
+npm install bingox
 ```
 
-Open the local URL printed by Vite. Try the counter, form binding, todo list and [shopping cart](examples/playground/src/demos/Cart.tsx). Click the counter or change a cart quantity in development to [trace state writes and calculations](docs/debug.md) alongside DOM changes. The optional [BingoX DevTools panel](docs/devtools.md) lets you inspect the inputs of a calculation. Switch between the JSX and the generated code to see which DOM nodes change. Open `/grid.html` for the [1,000-field form and optional grid layout](docs/form-grid.md). Edit [Counter.tsx](examples/playground/src/demos/Counter.tsx) to try live reload.
+Use [explicit signals and effects](docs/getting-started.md#install-the-runtime) in plain JavaScript or TypeScript. The [starter](https://www.npmjs.com/package/create-bingox) supplies the Vite plugin for JSX and reactive `let` declarations.
 
-Open **Admin** at `#/admin` for the [Paper Trail demo](examples/playground/src/admin/Admin.tsx). Edit inventory, place an order, then cancel it to see the reserved stock return. The demo stores data in this tab's session. **Reset demo** restores the sample records.
-
-Run `npm run dev:server` for the [server-rendered product page](docs/server.md). It streams HTML, supports navigation with JavaScript disabled and hydrates the calculator when it scrolls into view. Run `npm run build:server` and `npm run preview:server` for a local preview of the bundled app.
-
-The playground includes [cross-browser measurements](docs/browser-performance.md), [component trees, deep state, large forms and retention tests](docs/complex-performance.md), and [keyed list benchmarks](docs/performance.md). You can also run a quick detached-DOM comparison in your browser.
-
-## Create a standalone application
-
-From the workspace root, choose a new directory with a valid lowercase npm package name.
-
-```sh
-npm run create:app -- ../my-bingox-app
-cd ../my-bingox-app
-npm install
-npm run dev
-```
-
-Start in `src/main.tsx`. Run `npm run build` to check types and bundle the app into `dist/`. The starter includes a portable copy of the runtime, router, store, type declarations and Vite plugin in `vendor/`. Later changes to this workspace do not automatically update that copy. The starter enables [hot updates across compatible local and imported components](docs/guide.md#5-hot-updates) in development.
-
-The starter resolves `bingox` and its `@bingox` companion packages from `vendor/`. Use the checkout above or the `create-bingox-1.0.0.tgz` starter built from it. The registry packages are named `bingox` and `create-bingox`. See [npm packages](docs/release.md#npm-packages) for installation from a verified build.
+For a reproducible setup, see the [versioned npm commands and GitHub downloads](docs/release.md#create-an-app). See the [changelog](CHANGELOG.md) for release history.
 
 ## Working with BingoX
 
@@ -92,6 +70,38 @@ The starter resolves `bingox` and its `@bingox` companion packages from `vendor/
 
 Read the [component and API guide](docs/guide.md), [compiler diagnostics and component metadata](docs/diagnostics.md), [architecture notes](docs/architecture.md) and [roadmap](docs/roadmap.md).
 
+## Run the playground
+
+The following commands run the examples in the framework repository. The workspace uses pnpm for installation and npm for scripts.
+
+```sh
+git clone https://github.com/ClarkPgOne/bingox.git
+cd bingox
+npx pnpm@11.25.0 install --frozen-lockfile
+npm run dev
+```
+
+Open the local URL printed by Vite. Try the counter, form binding, todo list and [shopping cart](examples/playground/src/demos/Cart.tsx). Click the counter or change a cart quantity in development to [trace state writes and calculations](docs/debug.md) alongside DOM changes. The optional [BingoX DevTools panel](docs/devtools.md) lets you inspect the inputs of a calculation. Switch between the JSX and the generated code to see which DOM nodes change. Open `/grid.html` for the [1,000-field form and optional grid layout](docs/form-grid.md). Edit [Counter.tsx](examples/playground/src/demos/Counter.tsx) to try live reload.
+
+Open **Admin** at `#/admin` for the [Paper Trail demo](examples/playground/src/admin/Admin.tsx). Edit inventory, place an order, then cancel it to see the reserved stock return. The demo stores data in this tab's session. **Reset demo** restores the sample records.
+
+Run `npm run dev:server` for the [server-rendered product page](docs/server.md). It streams HTML, supports navigation with JavaScript disabled and hydrates the calculator when it scrolls into view. Run `npm run build:server` and `npm run preview:server` for a local preview of the bundled app.
+
+The playground includes [cross-browser measurements](docs/browser-performance.md), [component trees, deep state, large forms and retention tests](docs/complex-performance.md), and [keyed list benchmarks](docs/performance.md). You can also run a quick detached-DOM comparison in your browser.
+
+## Create a standalone application
+
+From an installed checkout, use the local starter to test changes to BingoX itself. For a new app using the published starter, follow [Start here](#start-here).
+
+```sh
+npm run create:app -- ../my-bingox-app
+cd ../my-bingox-app
+npm install
+npm run dev
+```
+
+The local starter snapshots the workspace packages into `vendor/`. Later edits to the framework do not automatically update that copy. See the [release guide](docs/release.md#npm-packages) to verify the packaged build.
+
 ## Repository layout
 
 | Path | Contents |
@@ -111,6 +121,8 @@ Read the [component and API guide](docs/guide.md), [compiler diagnostics and com
 | [tests](tests) | Unit and integration tests |
 
 ## Development and verification
+
+Run the following scripts from the repository root. Build the [documentation site](docs/site.md) with `npm run build:site` and serve it with `npm run preview:site`. See [llms.txt](llms.txt) for a compact guide to the APIs and compiler rules.
 
 | Command | Purpose |
 | --- | --- |

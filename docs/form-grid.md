@@ -1,10 +1,10 @@
 # Dense forms
 
-Open [the 1,000-field example](../examples/playground/grid.html) at `/grid.html` on the playground dev server. Start it with `npm run dev`. In the main playground, choose **Two-way binding** and then **Try 1,000 fields**. Changes to the sample inventory last until you reset or reload the page. The example uses the optional offscreen rendering rules and keeps every field mounted, so keyboard navigation and browser search can reach the entire form. At widths up to 360px it uses an ordinary grid because WebKit can keep stale scroll widths for skipped controls after resizing.
+Open [the 1,000-field example](../examples/playground/grid.html) at `/grid.html` in the [repository playground](../README.md#run-the-playground). Start it with `npm run dev` from the repository root. In the main playground, choose **Two-way binding** and then **Try 1,000 fields**. Changes to the sample inventory last until you reset or reload the page. The example uses the optional offscreen rendering rules and keeps every field mounted, so keyboard navigation and browser search can reach the entire form. At widths up to 360px it uses an ordinary grid because WebKit can keep stale scroll widths for skipped controls after resizing.
 
 ## Automatic layout for large forms
 
-New projects generated from this workspace import `bingox/dense.css` before the app's styles. In an existing app, add this import to the client entry. It is a separate CSS file. The JavaScript entry does not inject styles.
+Apps created with [the npm starter](getting-started.md#create-an-app) import `bingox/dense.css` before the app's styles. In an existing app, add this import to the client entry. It is a separate CSS file. The JavaScript entry does not inject styles.
 
 ```tsx
 import 'bingox/dense.css'

@@ -1,6 +1,6 @@
 # Documentation site
 
-Build a static copy of the README, the guides in `docs/`, the contribution and security policies, and the interactive playground.
+From the [framework repository](../README.md#run-the-playground), build a static copy of the README, the guides in `docs/`, the contribution and security policies, and the interactive playground.
 
 ```sh
 npm run build:site

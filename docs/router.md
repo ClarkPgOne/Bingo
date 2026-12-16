@@ -1,5 +1,7 @@
 # Routing
 
+The [npm starter](getting-started.md#create-an-app) includes `@bingox/router` in `vendor/router`. Run `npm install` in the generated project before importing it.
+
 Create a router in component setup or inside `createRoot`. BingoX removes the browser listener when its owner is disposed. The default hash mode works on a static host. For example, `router.href('/items/7')` returns `#/items/7`. Render the active page with `<router.View />`.
 
 ## History mode

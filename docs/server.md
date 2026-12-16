@@ -1,6 +1,6 @@
 # Server rendering and hydration
 
-Run `npm run dev:server` and open the local address. The [product page](../examples/server/src/entry-server.tsx) renders a different cover for `/?finish=clay` and `/?finish=ink`. Each choice works through an ordinary link with JavaScript disabled. Only the calculator needs the interactive code. Its loader waits for the estimate to enter the viewport.
+From the [framework repository](../README.md#run-the-playground), run `npm run dev:server` and open the local address. The [product page](../examples/server/src/entry-server.tsx) renders a different cover for `/?finish=clay` and `/?finish=ink`. Each choice works through an ordinary link with JavaScript disabled. Only the calculator needs the interactive code. Its loader waits for the estimate to enter the viewport.
 
 ## Build the example
 

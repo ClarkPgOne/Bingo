@@ -1,6 +1,6 @@
 # Static generation
 
-Use the Paper Trail product example on a host that serves files. The build renders all three covers in advance. Each link opens a complete HTML page even with JavaScript disabled. With JavaScript enabled the quantity calculator activates when it scrolls into view.
+Run the following commands from the [framework repository](../README.md#run-the-playground) to build the Paper Trail product example for a static host. The build renders all three covers in advance. Each link opens a complete HTML page even with JavaScript disabled. With JavaScript enabled the quantity calculator activates when it scrolls into view.
 
 ```sh
 npm run build:static
