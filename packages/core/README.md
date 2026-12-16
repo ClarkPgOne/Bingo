@@ -1,40 +1,63 @@
 # BingoX
 
-BingoX is a TypeScript UI framework. Reactive bindings update the DOM directly. The ES module runtime bundles its scheduler, reactive primitives and DOM bindings with no external runtime dependencies.
+BingoX is a TypeScript UI framework. Its runtime tracks the values each binding reads and updates the corresponding DOM nodes. This ES module includes signals, a scheduler and DOM bindings with no external runtime dependencies.
 
-## Start with JSX
+Building a new app with JSX? Start with [create-bingox](https://www.npmjs.com/package/create-bingox). The starter includes the runtime and compiler.
 
-Use Node.js 22.18 or newer and a new lowercase folder name.
+## Install the runtime
 
-```sh
-npm create bingox@1.0.0 my-app
-cd my-app
-npm install
-npm run dev
-```
-
-The starter includes the BingoX compiler and Vite integration. The generated project resolves its local packages from `vendor/`.
-
-## Use the runtime directly
+Run this command in your existing JavaScript or TypeScript project.
 
 ```sh
 npm install bingox
 ```
 
-In an ES module with a bundler, use explicit signals without a JSX compiler.
+Save this example as `counter.mjs` and run `node counter.mjs`.
+
+```js
+import { computed, effect, nextTick, signal } from 'bingox'
+
+const count = signal(0)
+const double = computed(() => count.value * 2)
+const stop = effect(() => console.log(double.value))
+
+count.value++
+count.value++
+await nextTick()
+stop()
+```
+
+The effect prints `0` immediately. BingoX batches the two writes, so the next value is `4`. Calling `stop()` unsubscribes the effect.
+
+## Connect a signal to the DOM
+
+In a browser app with a bundler, add this code to your entry module.
 
 ```js
 import { effect, signal } from 'bingox'
 
 const count = signal(0)
 const button = document.createElement('button')
-document.body.append(button)
 button.onclick = () => count.value++
 const stop = effect(() => {
   button.textContent = 'Clicks: ' + count.value
 })
-
-// Call stop() when you remove the button.
+document.body.append(button)
 ```
 
-[Guide](https://github.com/ClarkPgOne/bingox/blob/main/docs/guide.md) · [Source](https://github.com/ClarkPgOne/bingox) · [MIT license](https://github.com/ClarkPgOne/bingox/blob/main/LICENSE)
+Each click updates the button text. Call `stop()` when you remove the button.
+
+## Create an app with JSX
+
+JSX and reactive `let` declarations require the BingoX compiler. Use Node.js 22.18 or newer with npm and choose a new lowercase directory name.
+
+```sh
+npm create bingox@latest my-app
+cd my-app
+npm install
+npm run dev
+```
+
+Open the URL printed by Vite and edit `src/main.tsx`. The starter loads the runtime from `vendor/`, so skip the separate runtime install above.
+
+[Getting started](https://github.com/ClarkPgOne/bingox/blob/main/docs/getting-started.md) · [Components and APIs](https://github.com/ClarkPgOne/bingox/blob/main/docs/guide.md) · [Source](https://github.com/ClarkPgOne/bingox) · [MIT license](https://github.com/ClarkPgOne/bingox/blob/main/LICENSE)
