@@ -20,7 +20,7 @@ const groups = [
       'browser-performance',
     ],
   ],
-  ['Project', ['release', 'roadmap', 'contributing', 'security', 'site']],
+  ['Project', ['release', 'changelog', 'roadmap', 'contributing', 'security', 'site']],
 ]
 const labels = {
   index: 'Overview',
@@ -42,11 +42,13 @@ const labels = {
   contributing: 'Contributing',
   security: 'Security',
   release: 'Release notes',
+  changelog: 'Changelog',
   roadmap: 'Roadmap',
   site: 'Documentation site',
 }
 const sources = new Map([
   ['README.md', 'index.html'],
+  ['CHANGELOG.md', 'changelog.html'],
   ['benchmarks/results/v1.1.0/report.md', 'v11-benchmarks.html'],
   ['benchmarks/results/v1.0.0/report.md', 'v1-benchmarks.html'],
   ['CONTRIBUTING.md', 'contributing.html'],

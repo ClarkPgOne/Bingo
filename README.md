@@ -34,7 +34,7 @@ npm run dev
 
 Edit `src/main.tsx` to try the counter above. For an existing application that uses explicit signals without JSX, install the [runtime](https://www.npmjs.com/package/bingox) with `npm install bingox@1.1.0`.
 
-If version `1.1.0` is unavailable from your registry, [create an app from the checkout](#create-a-standalone-application). The project adopted the BingoX name after the `v1.1.0` Git tag. See the [release guide](docs/release.md) for packaged builds and migration notes.
+You can also download the [BingoX v1.1.0 packages](https://github.com/ClarkPgOne/bingox/releases/tag/v1.1.0) or [create an app from the checkout](#create-a-standalone-application). See the [changelog](CHANGELOG.md) and [release guide](docs/release.md) for installation and migration instructions.
 
 Explore the [documentation site](docs/site.md) with `npm run build:site` and `npm run preview:site` from the checkout. For a compact index of examples and compiler rules, see [llms.txt](llms.txt).
 
