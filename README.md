@@ -54,6 +54,12 @@ For a reproducible setup, see the [versioned npm commands and GitHub downloads](
 
 Try [component communication](docs/communication.md) in the **Props** playground example. The local compiler supports reactive props destructuring and custom two-way bindings. The optional `bingox/components` entry adds scoped context, typed events, public handles and named slots. Share state with `Theme.provide(theme)` and `const theme = Theme.use()`. A [provider callback](docs/communication.md#grant-updates-explicitly) grants write access. Use the [local starter](#create-a-standalone-application) for these features. The published 1.0.0 packages retain their original APIs.
 
+The development build also includes [local error recovery](docs/errors.md), [context tracing](docs/communication-debug.md) and [component communication metadata](docs/diagnostics.md#communication-metadata). Local package tests write to `dist/development/` to keep previously downloaded releases intact.
+
+## v1.2 development preview
+
+Try the [Quote example](examples/playground/src/demos/Quote.tsx) with the local compiler and runtime. Edit a price or quantity, save a snapshot in this tab, then switch examples and return. See [state memory, actions, incremental calculations and input bindings](docs/interactive-state.md) for the APIs and their limits.
+
 ## Working with BingoX
 
 | Task | Example |
@@ -131,6 +137,7 @@ Run the following scripts from the repository root. Build the [documentation sit
 | Command | Purpose |
 | --- | --- |
 | `npm run test:npm` | Build and install `bingox` and `create-bingox` in an empty offline environment. Verify the starter, runtime and TypeScript declarations. |
+| `npm run test:regressions` | Run update recovery, dynamic component, select and context checks in Chromium, Firefox and WebKit. |
 | `npm run build:delivery` | Build the versioned archive with the installer, packages, documentation, static example and developer tools. |
 | `npm run test:delivery` | Build the distribution and verify the installer, generated app, site, editor snippets and browser examples. |
 | `npm run test:release` | Install local runtime archives and generate an app outside the workspace. |

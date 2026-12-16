@@ -36,3 +36,9 @@ export function unboundRead(path: NodePath, read: t.Expression) {
     ? t.sequenceExpression([t.numericLiteral(0), read])
     : read
 }
+
+// JSX tag roots live outside the normal Identifier traversal.
+export function tagRoot(name: t.JSXIdentifier | t.JSXMemberExpression) {
+  while (t.isJSXMemberExpression(name)) name = name.object
+  return name
+}

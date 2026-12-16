@@ -1,4 +1,4 @@
-import { signal, onCleanup } from '@bingox/reactivity'
+import { signal, type Signal } from '@bingox/reactivity'
 import { component, type Child, type Component } from '@bingox/runtime-dom'
 
 export interface LazyOptions {
@@ -11,32 +11,29 @@ export function lazy<P extends object = object>(
   load: () => Promise<{ default: Component<P> }>,
   options: LazyOptions = {},
 ): Component<P> {
-  let pending: Promise<void> | undefined
+  // One dependency per import, with no per-mount callbacks on its promise.
+  // Disposing the reader removes its subscription and releases its props.
+  let pending: Signal<Component<P>> | undefined
   let loaded: Component<P> | undefined
-  return (props) => {
-    if (loaded) return component(loaded, props)
-    const content = signal<(() => Child) | undefined>(options.fallback ?? (() => null))
-    onCleanup(() => {
-      content.value = undefined
-    })
-    pending ??= Promise.resolve()
+  function start() {
+    const state = signal<Component<P>>(() => options.fallback?.())
+    Promise.resolve()
       .then(load)
       .then(({ default: view }) => {
         if (typeof view !== 'function') throw new Error('BingoX: missing default component')
-        loaded = view
-      })
-      .finally(() => {
         pending = undefined
+        state.value = loaded = (props) => component(view, props)
       })
-    pending.then(
-      () => {
-        content.value &&= () => component(loaded!, props)
-      },
-      (reason) => {
-        content.value &&= () =>
+      .catch((reason) => {
+        pending = undefined
+        state.value = () =>
           options.error ? options.error(reason) : 'BingoX: component load failed'
-      },
-    )
-    return () => content.value?.()
+      })
+    return state
+  }
+  return (props) => {
+    if (loaded) return loaded(props)
+    const state = (pending ??= start())
+    return () => state.value(props)
   }
 }

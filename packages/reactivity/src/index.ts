@@ -13,7 +13,11 @@ type Task = Cleanup | { stop(): void }
 let owner: Scope | undefined
 let active: Reaction | undefined
 // An immutable provider chain. Only providers and their observers retain a frame.
-type Frame = { readonly values: object; capture<T>(result: T): T }
+type Frame = {
+  readonly values: object
+  capture<T>(result: T): T
+  onError?(error: unknown): void
+}
 let context: Frame | undefined
 
 /** @internal Shared by the optional component and server entries. */
@@ -57,14 +61,10 @@ export class Scope {
   declare protected tasks?: Task[] | Set<Task>
   add(fn: Task) {
     const tasks = this.tasks
-    if (!tasks) {
-      // Reserve room for small sibling groups instead of growing on every branch.
-      const entries = (this.tasks = new Array<Task>(4))
-      entries[0] = fn
-      entries.length = 1
-    } else if (Array.isArray(tasks)) tasks.push(fn)
     // Keep duplicate cleanup registrations distinct in the indexed form.
-    else tasks.add(tasks.has(fn) ? invoke.bind(null, fn) : fn)
+    if (tasks instanceof Set) tasks.add(tasks.has(fn) ? () => invoke(fn) : fn)
+    else if (tasks) tasks.push(fn)
+    else this.tasks = [fn]
   }
   delete(fn: Task) {
     if (Array.isArray(this.tasks)) {
@@ -76,7 +76,7 @@ export class Scope {
         if (!tasks.length) this.tasks = undefined
         return
       }
-      this.tasks = new Set()
+      this.tasks = new Set<Task>()
       for (const task of tasks) this.add(task)
     }
     this.tasks?.delete(fn)
@@ -93,13 +93,14 @@ export class Scope {
     })
   }
   // Used by detached rows and roots. Restore both contexts even if user setup fails.
-  setup<T>(init: () => T): T {
+  setup<T>(init: () => T, failed?: Cleanup): T {
     const parent = owner
     owner = this
     try {
       return untrack(init)
     } catch (error) {
-      this.clear()
+      if (failed) failed()
+      else this.clear()
       throw error
     } finally {
       owner = parent
@@ -108,31 +109,26 @@ export class Scope {
 }
 
 export function onCleanup(dispose: Cleanup) {
-  if (!owner) throw new Error('BingoX: onCleanup needs a root or effect')
+  if (!owner) throw new Error('BingoX: onCleanup needs root or effect')
   owner.add(dispose)
 }
 
 // Keep the returned handle in a different lexical environment from the setup callback.
 // A caller retaining an already-used disposer must not keep the view and its captures alive.
 function rootDisposer(scope: Scope, parent?: Scope) {
-  return function dispose() {
+  parent?.add(dispose)
+  return dispose
+  function dispose() {
     parent?.delete(dispose)
     parent = undefined
     scope.clear()
   }
 }
 
-export function createRoot<T>(setup: (dispose: Cleanup) => T, detached = false): T {
-  const parent = detached ? undefined : owner
+export function createRoot<T>(setup: (dispose: Cleanup) => T, detached?: boolean): T {
   const scope = new Scope()
-  const dispose = rootDisposer(scope, parent)
-  parent?.add(dispose)
-  try {
-    return scope.setup(() => setup(dispose))
-  } catch (error) {
-    dispose()
-    throw error
-  }
+  const dispose = rootDisposer(scope, detached ? undefined : owner)
+  return scope.setup(() => setup(dispose), dispose)
 }
 
 export function isTracking() {
@@ -220,8 +216,15 @@ export class Cell<T> extends Dependency implements Signal<T> {
   }
 }
 
-export function signal<T>(initial: T): Signal<T> {
-  return new Cell(initial)
+export const memoryScope = Symbol()
+
+export function signal<T>(initial: T, field?: unknown): Signal<T> {
+  const cell = new Cell(initial)
+  if (context && typeof field === 'string') {
+    const slots = context.values as { [memoryScope]?: (field: string, cell: Signal<T>) => void }
+    slots[memoryScope]?.(field, cell)
+  }
+  return cell
 }
 
 // An ordinary text binding has exactly one source.
@@ -265,7 +268,7 @@ export abstract class Reaction<Result = unknown> extends Scope {
   }
   private reset() {
     if (this.firstDep) this.unlink()
-    if (this.tasks) this.clear()
+    this.clear()
   }
   stop() {
     if (this.stopped) return
@@ -292,21 +295,29 @@ export abstract class Reaction<Result = unknown> extends Scope {
       if (this.stopped) this.reset()
     }
   }
-  run() {
+  // Only scheduled reruns report to a boundary. A synchronous computed read
+  // must throw to its caller so local try/catch and normal setup cleanup work.
+  run(synchronousRead?: boolean) {
     if (this.stopped) return
-    this.reset()
-    // An onCleanup callback may have disposed this observer while it was resetting.
-    if (!this.stopped) this.track()
+    try {
+      this.reset()
+      // An onCleanup callback may have disposed this observer while it was resetting.
+      if (!this.stopped) this.track()
+    } catch (error) {
+      const handle = this.context?.onError
+      if (synchronousRead || !handle) throw error
+      handle(error)
+    }
   }
   protected abstract execute(): Result
   // DOM bindings reserve a position up front. Other jobs can acquire it on demand.
   declare slot?: number
   // Only setup needs failure cleanup and detachment. The common rerun calls track directly.
-  start(detachStatic?: boolean, rerun?: boolean) {
+  start(detachStatic?: boolean) {
     try {
       return this.track()
     } catch (error) {
-      if (!rerun) this.stop()
+      this.stop()
       throw error
     } finally {
       if (detachStatic && !this.firstDep && !this.tasks) owner?.delete(this)
@@ -319,15 +330,17 @@ export abstract class Reaction<Result = unknown> extends Scope {
 
 class Effect extends Reaction {
   override slot = 0
-  constructor(private fn: (() => void) | undefined) {
+  #fn?: () => void
+  constructor(fn: () => void) {
     super()
+    this.#fn = fn
   }
   protected execute() {
-    const fn = this.fn
+    const fn = this.#fn
     fn!()
   }
   override stop() {
-    this.fn = undefined
+    this.#fn = undefined
     super.stop()
   }
 }
@@ -342,15 +355,19 @@ class Computed<T> extends Reaction implements ReadonlySignal<T> {
   // A third state distinguishes reentrant reads from ordinary invalidation.
   #dirty: boolean | null = true
   #cached!: T
-  constructor(private readonly read: () => T) {
+  readonly #read: () => T
+  constructor(read: () => T) {
     super()
+    this.#read = read
   }
   override stop() {
     this.#cached = undefined as T
     super.stop()
   }
   override invalidate() {
-    if (this.#dirty !== false) return
+    // A failed read is dirty but remains linked for a future retry. A pending
+    // invalidation has already unlinked its inputs. Ignore in-flight writes.
+    if (!this.firstDep || this.#dirty === null) return
     this.#dirty = true
     this.#cached = undefined as T
     // Retain cleanup callbacks until reevaluation, but release obsolete inputs now.
@@ -358,22 +375,23 @@ class Computed<T> extends Reaction implements ReadonlySignal<T> {
     this.#dep.notify()
   }
   protected execute() {
-    const read = this.read
+    const read = this.#read
     this.#dirty = null
     try {
       this.#cached = read()
       this.#dirty = false
     } catch (error) {
       this.#dirty = true
-      this.unlink()
+      // A direct read without observers needs no future notifications.
+      if (this.#dep.empty) this.unlink()
       throw error
     }
   }
   get value() {
-    if (this.stopped) return untrack(this.read)
-    if (this.#dirty === null) throw new Error('BingoX: circular computed value')
+    if (this.stopped) return untrack(this.#read)
+    if (this.#dirty === null) throw new Error('BingoX: circular computed')
     this.#dep.track()
-    if (this.#dirty) this.run()
+    if (this.#dirty) this.run(true)
     // The read itself may dispose its owner. Return that result without retaining it.
     const result = this.#cached
     if (this.stopped) this.#cached = undefined as T

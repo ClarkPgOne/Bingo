@@ -8,10 +8,24 @@ const { version } = JSON.parse(await readFile('package.json', 'utf8'))
 const groups = [
   [
     'Start',
-    ['index', 'getting-started', 'guide', 'communication', 'automatic', 'deep', 'router', 'forms'],
+    [
+      'index',
+      'getting-started',
+      'guide',
+      'communication',
+      'errors',
+      'automatic',
+      'interactive-state',
+      'deep',
+      'router',
+      'forms',
+    ],
   ],
   ['Build', ['server', 'static', 'embedding', 'frame', 'form-grid', 'mobile']],
-  ['Inspect', ['debug', 'devtools', 'editor', 'diagnostics', 'architecture']],
+  [
+    'Inspect',
+    ['debug', 'communication-debug', 'devtools', 'editor', 'diagnostics', 'architecture'],
+  ],
   [
     'Benchmarks',
     [

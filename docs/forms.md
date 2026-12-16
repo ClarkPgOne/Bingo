@@ -30,7 +30,11 @@ function Filters() {
 }
 ```
 
-The compiler imports the optional `bingox/forms` helper for these bindings in client-rendered views. An ordinary `bind:value` or `bind:checked` control uses the existing scalar path. The server and hydration compilers handle both new bindings. A component-local `let`, a writable signal property or a writable field on a `reactive()` proxy can hold the model. Omit any competing `value`, `checked` or other binding on the control.
+The compiler imports the optional `bingox/forms` helper for these bindings in client-rendered views. A single select shares the option observer with multiple selects. Text inputs using `bind:value` and checkboxes using `bind:checked` use only the scalar path. When calling DOM helpers directly for a dynamic select, use `formElement` from `bingox/forms`. The server and hydration compilers handle both new bindings. A component-local `let`, a writable signal property or a writable field on a `reactive()` proxy can hold the model. Omit any competing `value`, `checked` or other binding on the control.
+
+A single `<select bind:value={choice}>` keeps its selected value when options load or change later. If no option matches, the model keeps the requested value and the browser omits the field from the submitted form. A matching option can restore the selection without a synthetic change event. A model value of `""` selects a matching `<option value="">`. If both the named control and that option are enabled, the form submits the empty string. After replacing options, wait for `nextTick()` before reading the control.
+
+A binding updates the model before the same control’s JSX handler, in either attribute order. To normalize an edit, update the model in that handler. For example, with a numeric `quantity`, use `onInput={() => (quantity = Math.max(0, quantity))}` alongside `bind:value={quantity}`. Read the updated model in `onChange` for selects and checkboxes or in `onInput` for text fields bound with `bind:value`. Other DOM updates still run on the next flush.
 
 ## Multiple selections
 

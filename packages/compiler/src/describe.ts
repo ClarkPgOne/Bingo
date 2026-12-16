@@ -1,3 +1,5 @@
+import { communicationMap, type CommunicationDescription } from './describe-communication.js'
+export type { CommunicationDescription }
 import { parseSync } from '@babel/core'
 import * as t from '@babel/types'
 import type * as ts from 'typescript'
@@ -18,6 +20,8 @@ export interface ComponentDescription {
   column: number
   /** null means the contract cannot be resolved as a finite set of properties. */
   props: PropDescription[] | null
+  /** Literal communication sites if requested. Dynamic names are omitted. */
+  communication?: CommunicationDescription
 }
 
 type View = t.FunctionDeclaration | t.FunctionExpression | t.ArrowFunctionExpression
@@ -122,7 +126,7 @@ function projectContracts({ ts, program }: Project, filename: string, source: st
 /** Discover local JSX exports. Optionally resolve their prop types with an existing TypeScript program. */
 export function describeComponents(
   source: string,
-  options: { filename?: string; project?: Project } = {},
+  options: { filename?: string; project?: Project; communication?: boolean } = {},
 ): ComponentDescription[] {
   const filename = options.filename ?? 'Component.tsx'
   try {
@@ -134,6 +138,9 @@ export function describeComponents(
     })
     if (!ast) throw new Error('BingoX: failed to parse ' + filename)
     const resolve = options.project && projectContracts(options.project, filename, source)
+    const channels = options.communication
+      ? communicationMap(ast, filename, options.project)
+      : undefined
     const shapes: Shapes = new Map()
     const locals = new Map<string, { name: string; fn: View; location: t.Node }>()
     const exports: [string, string][] = []
@@ -193,6 +200,7 @@ export function describeComponents(
         filename,
         line,
         column,
+        ...(channels ? { communication: channels(fn) } : {}),
         props: resolve ? resolve(exportName) : describeProps(fn, shapes, source),
       })
     }

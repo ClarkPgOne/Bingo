@@ -2,6 +2,18 @@ import type { NodePath } from '@babel/core'
 
 // Keep the identifier independent of the human message and Babel's formatted code frame.
 const rules = {
+  BINGO_ACTION: [
+    'invalid or competing button action',
+    'Pass an action handle in braces without onClick or aria-busy.',
+  ],
+  BINGO_PASSWORD_STATE: [
+    'password inputs cannot bind to remember or queryParam state',
+    'Bind the password to a separate local let and keep it out of storage and URLs.',
+  ],
+  BINGO_STATE_MACRO: [
+    'invalid state declaration',
+    'Use let for remember and queryParam, and const for aggregates with an array and selector.',
+  ],
   BINGO_DERIVED_WRITE: [
     'derived values are read-only',
     'Update the source state used in the calculation.',

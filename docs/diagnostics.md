@@ -38,6 +38,7 @@ The original compiler error retains its Babel code, message, stack and source fr
 | `BINGO_CONTEXT_READ` | Declare a read as `const value = Token.use()` and request updates with `Token.useSetter()` when the provider grants them. |
 | `BINGO_COMMUNICATION` | Call `emit` or `expose` in a component with zero or one props parameter. |
 | `BINGO_EXPOSE` | Expose one handle directly in the component setup body. |
+| `BINGO_PASSWORD_STATE` | Keep a password in a separate local `let` outside remembered or URL state. |
 | `BINGO_BINDING` | Use `bind:value` or `bind:checked` with a component-local `let` or a writable property. |
 | `BINGO_DERIVED_BINDING` | Bind the input to writable source state or display the derived value with `value={total}`. |
 | `BINGO_DERIVED_WRITE` | Change the inputs of the calculation instead of assigning to its result. |
@@ -52,6 +53,12 @@ The original compiler error retains its Babel code, message, stack and source fr
 | `BINGO_COMPILE` | Inspect the underlying compiler error and plugin configuration. |
 
 These codes cover compilation. A runtime exception from a component, a failed request or an asynchronous effect is outside this API.
+
+## Check two-way bindings before an edit
+
+The v1.1 compiler checks native controls and component models for read-only targets. For example, `<input bind:value={total.value} />` fails when `total` is a `computed` handle. Use `value={total.value}` to display the result or bind a writable input to the calculation.
+
+A locally defined context also protects nested fields. With `const profile = Profile.use()`, bind a writable draft or call the authorized setter from an event handler. A target such as `<Field bind:value={profile.name} />` reports `BINGO_CONTEXT_READ` when the compiler can resolve the context in that module. The check follows constant aliases, nested object and array destructuring, and optional property reads. Rest copies can replace their own fields, but their nested records still belong to the context. Defaults and other expressions that can supply a separate writable draft may require a runtime check. Unknown imports can expose unrelated methods called `use()`. Runtime checks still protect read-only context views across modules.
 
 ## Describe component exports
 
@@ -92,3 +99,16 @@ const cards = describeComponents(file.text, {
 ```
 
 Reuse the same program for multiple files. An absent file or a stale source string raises a diagnostic. The project path prints each prop's type using the checker, so optional values can include `undefined` under strict null checks. A union of prop shapes, a free type parameter or an index signature produces `null`. Check the project's own TypeScript diagnostics before consuming the metadata. Discovery still covers only JSX functions defined and exported by the supplied file.
+
+### Communication metadata
+
+Pass `{ communication: true }` to `describeComponents` to add a `communication` object to each description. The ordinary response is unchanged. This example inspects source without executing the module.
+
+```ts
+const [field] = describeComponents(source, { filename: 'Field.tsx', communication: true })
+const events = field.communication?.events
+```
+
+The arrays list literal names in source order, without duplicates. `events` lists calls to `emit`, including `update:value`. `models` contains their update keys such as `value`. `slots` lists named `Slot` outlets. `exposes` lists explicit fields and methods on an object passed to `expose`. The arrays `provides`, `consumes` and `setters` identify context variables used with `provide`, `use` and `useSetter` respectively.
+
+The compiler follows named macro imports, aliases and locally created tokens. For an imported context, pass a TypeScript project so the checker can verify the token type. Dynamic names, spreads and arbitrary helper calls may be absent. The report describes usage sites. Refer to the type-checked props for payload contracts.

@@ -231,7 +231,7 @@ it('instruments scalar and deep state only in opted-in development modules', () 
  }`
   const run = compile(source, { debug: true }).code
   expect(run).toContain('bingox/debug')
-  expect(run).toContain('_bg_signal(0, "count")')
+  expect(run).toContain('_bg_signal(0, "count", "Counter:count")')
   expect(run).toContain('@bingox/store/debug')
   expect(run).toContain('_bg_deepSignal([], "rows")')
   expect(run).toMatch(/_bg_reactive\(\{[^}]*\}, "record"\)/)

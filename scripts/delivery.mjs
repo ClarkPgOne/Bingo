@@ -18,10 +18,10 @@ assert.match(version, /^\d+\.\d+\.\d+$/)
 const name = 'BingoX-' + version
 const staging = mkdtempSync(join(tmpdir(), 'bingo-delivery-'))
 const folder = join(staging, name)
-const output = resolve('dist', name + '.tar.gz')
+const output = resolve('dist/development', name + '.tar.gz')
 try {
   mkdirSync(join(folder, 'packages'), { recursive: true })
-  const packages = join('dist/release', version)
+  const packages = join('dist/development/release', version)
   const hashes = readFileSync(join(packages, 'SHA256SUMS'), 'utf8')
   for (const row of hashes.trim().split('\n')) {
     const [hash, file] = row.split('  ')
@@ -50,7 +50,8 @@ try {
   assert.ok(notes.startsWith('# BingoX ' + version + '\n'))
   writeFileSync(
     join(folder, 'README.md'),
-    notes.split('## What changed')[0] +
+    '# BingoX development build\n\nThis preview uses local workspace packages. It may include unreleased features. See site/communication.html for the current component API.\n\n' +
+      notes.slice(notes.indexOf('### Local archives'), notes.indexOf('### Building from source')) +
       '## Explore BingoX\n\nOpen site/index.html for the guides. Serve the site directory with a static HTTP server to run its playground. The static directory holds the pre-rendered example. The devtools directory contains the unpacked Chromium panel. The editor directory provides code snippets.\n',
   )
   execFileSync('tar', ['-czf', output, '-C', staging, name], {

@@ -1,5 +1,6 @@
 import type { NodePath } from '@babel/core'
 import * as t from '@babel/types'
+import { unwrap } from './automatic.js'
 import { compilerError } from './diagnostics.js'
 import { isComponentFunction } from './component.js'
 
@@ -12,16 +13,7 @@ export function componentProps(path: NodePath) {
   )
 }
 
-// The state pass has rewritten a component let to a writable .value expression.
-// Explicit computed() handles stay as plain variables and are also read-only.
-function computedHandle(receiver: t.Expression, path: NodePath) {
-  if (t.isIdentifier(receiver)) {
-    const declaration = path.scope.getBinding(receiver.name)?.path
-    if (!declaration?.isVariableDeclarator() || !declaration.node.init) return false
-    receiver = declaration.node.init
-    path = declaration
-  }
-  if (!t.isCallExpression(receiver)) return false
+function computedHandle(receiver: t.CallExpression, path: NodePath) {
   const { callee } = receiver
   let source: NodePath | undefined
   if (t.isIdentifier(callee)) {
@@ -42,12 +34,71 @@ function computedHandle(receiver: t.Expression, path: NodePath) {
   return source.parentPath.isImportDeclaration() && source.parentPath.node.source.value === 'bingox'
 }
 
+// A destructured field still belongs to the source. Rest containers are
+// writable shallow copies and defaults can come from unrelated objects.
+function aliasesSource(pattern: t.Node, id: t.Identifier, nested: boolean): boolean {
+  if (t.isObjectPattern(pattern))
+    return pattern.properties.some((item) =>
+      aliasesSource(t.isObjectProperty(item) ? item.value : item, id, nested),
+    )
+  if (t.isArrayPattern(pattern))
+    return pattern.elements.some((item) => item && aliasesSource(item, id, nested))
+  if (t.isRestElement(pattern)) return nested && pattern.argument === id
+  return pattern === id
+}
+
+// Native and component bindings both generate a writer. Reject a known
+// read-only receiver at build time, before either writer can be installed.
+export function checkBinding(
+  path: NodePath,
+  expr: t.MemberExpression,
+  tracked: Map<t.Identifier, 'signal' | 'computed'>,
+  readonlySources: WeakSet<t.Node>,
+) {
+  let receiver = unwrap(expr.object)
+  let owner = path
+  let direct = true
+  const seen = new Set<t.Identifier>()
+  // Computed handles only protect their own value. Context views also protect
+  // nested data, even through a chain of local const aliases.
+  for (;;) {
+    if (t.isMemberExpression(receiver) || t.isOptionalMemberExpression(receiver)) {
+      receiver = unwrap(receiver.object)
+      direct = false
+      continue
+    }
+    if (!t.isIdentifier(receiver)) break
+    const binding = owner.scope.getBinding(receiver.name)
+    if (!binding || seen.has(binding.identifier)) return
+    if (direct && tracked.get(binding.identifier) === 'computed')
+      throw compilerError(path, 'BINGO_DERIVED_BINDING')
+    if (readonlySources.has(binding.identifier)) throw compilerError(path, 'BINGO_CONTEXT_READ')
+    if (
+      !binding.constant ||
+      binding.kind !== 'const' ||
+      !binding.path.isVariableDeclarator() ||
+      !binding.path.node.init
+    )
+      return
+    const pattern = binding.path.node.id
+    if (!t.isIdentifier(pattern)) {
+      if (!aliasesSource(pattern, binding.identifier, !direct)) return
+      direct = false
+    }
+    seen.add(binding.identifier)
+    owner = binding.path
+    receiver = unwrap(binding.path.node.init)
+  }
+  if (readonlySources.has(receiver)) throw compilerError(path, 'BINGO_CONTEXT_READ')
+  if (direct && t.isCallExpression(receiver) && computedHandle(receiver, owner))
+    throw compilerError(path, 'BINGO_DERIVED_BINDING')
+}
+
 export function componentModel(
   path: NodePath,
   name: string,
   expr: t.Expression,
   attrs: (t.JSXAttribute | t.JSXSpreadAttribute)[],
-  tracked: Map<t.Identifier, 'signal' | 'computed'>,
 ) {
   const event = 'onUpdate' + name.charAt(0).toUpperCase() + name.slice(1)
   if (
@@ -65,11 +116,6 @@ export function componentModel(
     throw compilerError(path, 'BINGO_COMPONENT_BINDING')
   }
   const target = t.isIdentifier(expr.object) && path.scope.getBinding(expr.object.name)
-  if (
-    (target && tracked.get(target.identifier) === 'computed') ||
-    computedHandle(expr.object, path)
-  )
-    throw compilerError(path, 'BINGO_DERIVED_BINDING')
   if (target && componentProps(target.path)) throw compilerError(path, 'BINGO_COMPONENT_BINDING')
   // Resolve the receiver on every write. A keyed row can change object identity.
   const next = path.scope.generateUidIdentifier('next')

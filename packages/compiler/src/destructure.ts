@@ -1,6 +1,6 @@
 import type { NodePath } from '@babel/core'
 import * as t from '@babel/types'
-import { isComponentFunction, unboundRead } from './component.js'
+import { isComponentFunction, tagRoot, unboundRead } from './component.js'
 import { compilerError } from './diagnostics.js'
 
 type Field = { key: t.Identifier; local: t.Identifier; fallback?: t.Expression }
@@ -46,7 +46,7 @@ function fields(path: NodePath): Field[] | undefined {
     )
       return
     const binding = fn.scope.getBinding(local.name)
-    if (!binding?.constant || binding.referencePaths.some((ref) => ref.isJSXIdentifier())) return
+    if (!binding?.constant) return
     out.push({ key: field.key, local, fallback })
   }
   return out.length ? out : undefined
@@ -82,6 +82,7 @@ export function transformDestructuredProps(
   program: NodePath<t.Program>,
   specialized?: WeakSet<t.Function>,
 ) {
+  const tags = new WeakMap<t.JSXIdentifier, t.Expression>()
   const reads = new Map<t.Identifier, Read>()
   const patterns: [NodePath<t.ObjectPattern>, t.Identifier][] = []
   program.traverse({
@@ -102,6 +103,13 @@ export function transformDestructuredProps(
   // Visit the current tree, including references cloned by earlier inlining.
   // Keep original bindings intact until every reference has been resolved.
   program.traverse({
+    JSXOpeningElement(path) {
+      if (t.isJSXNamespacedName(path.node.name)) return
+      const root = tagRoot(path.node.name)
+      const binding = path.scope.getBinding(root.name)
+      const field = binding && reads.get(binding.identifier)
+      if (field) tags.set(root, readProp(field, path))
+    },
     ReferencedIdentifier(path) {
       if (!path.isIdentifier() || path.parentPath.isTSType()) return
       const binding = path.scope.getBinding(path.node.name)
@@ -122,4 +130,5 @@ export function transformDestructuredProps(
     source.typeAnnotation = pattern.node.typeAnnotation
     pattern.replaceWith(source)
   }
+  return tags
 }

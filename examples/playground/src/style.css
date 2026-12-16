@@ -1100,6 +1100,30 @@ h1 {
   color: var(--violet);
   font-size: 16px;
 }
+.quote-line {
+  display: grid;
+  grid-template-columns: 1fr minmax(0, 100px) minmax(0, 60px);
+  align-items: center;
+  gap: 8px;
+  padding-block: 4px;
+}
+.quote-line input {
+  width: 100%;
+  padding: 5px 7px;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  text-align: right;
+}
+.quote-line input:invalid {
+  border-color: #bf433c;
+}
+.quote-line small:not(:first-child) {
+  text-align: right;
+}
+.quote-demo .cart-summary {
+  flex-wrap: wrap;
+}
 .ticket-picker {
   display: grid;
   gap: 8px;
@@ -1138,6 +1162,24 @@ h1 {
   padding-block: 4px;
   cursor: pointer;
 }
+.context-activity {
+  margin-top: 12px;
+  border-top: 1px solid var(--line);
+  padding-top: 10px;
+  font-size: 13px;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.context-activity summary {
+  color: var(--violet);
+  cursor: pointer;
+  font-weight: 600;
+}
+.context-activity ol {
+  padding-left: 18px;
+  margin: 8px 0 0;
+  line-height: 1.65;
+}
 .tickets .cart-actions,
 .tickets .cart-summary {
   flex-wrap: wrap;
@@ -1149,7 +1191,7 @@ h1 {
     gap: 14px;
   }
 }
-@media (max-width: 740px) {
+@media (max-width: 850px) {
   .tabs[aria-label='Choose an example'] button svg {
     display: none;
   }
@@ -1193,15 +1235,17 @@ h1 {
     font-size: 11px;
   }
 }
-@media (max-width: 380px) {
+@media (max-width: 470px) {
   .tabs[aria-label='Choose an example'] {
     display: grid;
-    grid-template-columns: 1.1fr 1.65fr 0.9fr 0.72fr 0.83fr;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
   .tabs[aria-label='Choose an example'] button {
-    font-size: 11px;
-    padding-inline: 1px;
+    font-size: 12px;
+    padding: 5px 1px;
   }
+}
+@media (max-width: 380px) {
   .cart-line input {
     width: 43px;
   }

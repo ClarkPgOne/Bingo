@@ -13,7 +13,7 @@ const mounts = new WeakMap<Element, () => void>()
 /** Mount owns the target's contents. Replacing a root disposes the old one first. */
 export function mount(view: () => Child, target: string | Element) {
   const host = typeof target === 'string' ? document.querySelector(target) : target
-  if (!host) throw new Error('BingoX: missing mount target ' + target)
+  if (!host) throw new Error('BingoX: missing target ' + target)
   mounts.get(host)?.()
   return createRoot((dispose) => {
     const result = view()
@@ -56,7 +56,11 @@ function attribute(node: Element, key: string, value: unknown) {
 
 function setControl(node: Element, key: string, value: unknown) {
   const next = key === 'value' ? String(value ?? '') : Boolean(value)
-  if (Reflect.get(node, key) !== next) Reflect.set(node, key, next)
+  // A select with no selection and a selected empty option both read as ''.
+  // Only the latter contributes a field to FormData.
+  const field = node as Element & Record<string, unknown>
+  if (field[key] !== next || (next === '' && (node as HTMLSelectElement).selectedIndex < 0))
+    Reflect.set(field, key, next)
 }
 
 type FieldSource = Signal<unknown> | [() => unknown, (value: unknown) => void]
@@ -80,14 +84,16 @@ class FieldBinding extends Reaction implements EventListenerObject {
     this.#source = source
     this.#event = key === 'checked' || node.localName === 'select' ? 'change' : 'input'
     this.start()
-    if (!this.stopped) node.addEventListener(this.#event, this)
+    // Commit before bubble handlers, independently of JSX attribute order.
+    if (!this.stopped) node.addEventListener(this.#event, this, true)
   }
 
   protected execute() {
     const echo = this.#echo
     this.#echo = undefined
     const value = readField(this.#source)
-    if (echo === undefined || value !== echo) setControl(this.#node, this.#key, value)
+    // Recheck empty values even after input. An empty select may have no selection.
+    if (!echo || value !== echo) setControl(this.#node, this.#key, value)
   }
   // Recheck the committed model during the flush. A later notification
   // invalidates this shortcut, including edits from another control.
@@ -102,18 +108,18 @@ class FieldBinding extends Reaction implements EventListenerObject {
     const src = this.#source
     const value = this.#node[this.#key]
     const next =
-      this.#key === 'value' && typeof untrack(readField, src) === 'number' ? Number(value) : value
+      typeof value === 'string' && typeof untrack(readField, src) === 'number' ? +value : value
     if (Array.isArray(src)) src[1](next)
     else {
       // Always use the public setter, including on wrapped signals.
       const pending = this.slot
       src.value = next
       // Never mask an earlier update or assume what a forwarding setter displayed.
-      if (!pending && this.slot && Object.is(this.firstDep, src)) this.#echo = value
+      if (!pending && this.slot && (this.firstDep as unknown) === src) this.#echo = value
     }
   }
   override stop() {
-    this.#node.removeEventListener(this.#event, this)
+    this.#node.removeEventListener(this.#event, this, true)
     super.stop()
   }
 }
@@ -159,30 +165,28 @@ export function element(
 }
 
 function bindProps(node: Element, props: Props) {
-  for (const key in props) {
-    if (Object.hasOwn(props, key)) {
-      const value = props[key]
-      if (/^bind:/.test(key)) {
-        new FieldBinding(
-          node as HTMLInputElement,
-          key.slice(5) as 'checked' | 'value',
-          value as FieldSource,
-        )
-      } else if (/^on[A-Z]/.test(key)) {
-        const event = key === 'onDoubleClick' ? 'dblclick' : key.slice(2).toLowerCase()
-        const dispatch = (e: Event) => {
-          const handler = (value as () => EventListener)()
-          if (handler) handler.call(node, e)
-        }
-        node.addEventListener(event, dispatch)
-        onCleanup(() => node.removeEventListener(event, dispatch))
-      } else if (key === 'ref') {
-        untrack((value as () => (el: Element) => void)(), node)
-      } else if (typeof value === 'function') {
-        effect(() => attribute(node, key, value()))
-      } else {
-        attribute(node, key, value)
+  for (const key of Object.keys(props)) {
+    const value = props[key]
+    if (/^bind:/.test(key)) {
+      new FieldBinding(
+        node as HTMLInputElement,
+        key.slice(5) as 'checked' | 'value',
+        value as FieldSource,
+      )
+    } else if (/^on[A-Z]/.test(key)) {
+      const event = key === 'onDoubleClick' ? 'dblclick' : key.slice(2).toLowerCase()
+      const dispatch = (e: Event) => {
+        const handler = (value as () => EventListener)()
+        if (handler) handler.call(node, e)
       }
+      node.addEventListener(event, dispatch)
+      onCleanup(() => node.removeEventListener(event, dispatch))
+    } else if (key === 'ref') {
+      untrack((value as () => (el: Element) => void)(), node)
+    } else if (typeof value === 'function') {
+      effect(() => attribute(node, key, value()))
+    } else {
+      attribute(node, key, value)
     }
   }
 }

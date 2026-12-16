@@ -2,7 +2,7 @@ import { it, expect, vi } from 'vitest'
 import { compile } from '@bingox/compiler'
 import { mount, nextTick, createRoot, signal, effect, derived } from 'bingox'
 import { createContext, createContext as define, inject, provide } from 'bingox/components'
-import { Amount as Count, Client, Profile } from './context-keys'
+import { Amount as Count, Client, Profile, PanelClient } from './context-keys'
 
 it('uses an imported token and reads the latest value in events, effects and automatic mode', async () => {
   const host = document.createElement('main')
@@ -247,10 +247,33 @@ it('guards imported providers without reading a later alias before initializatio
   stop()
 })
 
-it('keeps a selected JSX tag callable and handles a namespace factory', () => {
-  const source =
-    "import {Service} from './tokens';function App(){const View=Service.use();return <View/>}"
-  expect(compile(source).code).not.toContain('__bingox')
+it('calls a foreign use method once with its original receiver when it returns a JSX tag', async () => {
+  const use = vi.spyOn(PanelClient, 'use')
+  const host = document.createElement('main')
+  function App() {
+    const View = PanelClient.use()
+    let n = 0
+    return (
+      <button onClick={() => n++}>
+        <View />
+        {n}
+      </button>
+    )
+  }
+  const stop = mount(App, host)
+  try {
+    expect(host.textContent).toBe('Ready0')
+    host.querySelector('button')!.click()
+    await nextTick()
+    expect(host.textContent).toBe('Ready1')
+    expect(use).toHaveBeenCalledTimes(1)
+    expect(use.mock.contexts[0]).toBe(PanelClient)
+  } finally {
+    stop()
+  }
+})
+
+it('handles a namespace context factory', () => {
   const { code } = compile(
     "import * as bx from 'bingox/components';const C=bx.createContext(0);function Reader(){const n=C.use();return <b>{n}</b>}",
   )

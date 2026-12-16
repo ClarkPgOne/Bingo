@@ -86,7 +86,11 @@ function App() {
 - A child path is relative to its layout. A leading slash on a child is optional. Use `''` for the layout's index page. Use `*` to catch unmatched descendants. The deepest matching fallback wins. Explicit pages beat fallbacks. At a nested level, literal child paths take precedence over sibling parameter patterns.
 - A layout keeps its DOM, subscriptions and local state while its matched path prefix remains active. Navigating from `/teams/ops/projects/3` to `/teams/ops/projects/7` replaces only the page. Navigating to `/teams/design/projects/7` replaces both layouts and the page. Cleanup follows the normal component lifecycle.
 - Layout props expose the current page's parameters and query using getters. Read `props.params` and `props.query` inside JSX or a reactive calculation to follow child and query changes. For a snapshot, assign a property directly during setup. The v1.1 development compiler supports [live destructured props](communication.md#live-props-and-defaults). The child outlet itself can be destructured. Leave it as a child expression so it can react to navigation.
-- Each router compiles its table at creation. Avoid mutating the table afterwards. Give nested parameters distinct names and define each full page path only once. Duplicate paths and circular tables throw during setup.
+- Each router compiles its table at creation. Avoid mutating the table afterwards. Give parameters distinct, nonempty names across each full path and define each full page path only once. Duplicate paths and circular tables throw during setup.
+
+## Editing query parameters
+
+A [queryParam field](interactive-state.md#input-bindings-and-query-parameters) follows programmatic navigation, replacements, redirects and browser traversal. An edit goes through the active router's guard as a browser URL change. On rejection the previous URL and bound fields are restored when there is a previously accepted page. When the path stays the same, an accepted field edit updates the query on the mounted page and its layouts without replacing the input. Read `props.query` inside JSX or a reactive calculation for live changes. A setup-time copy remains a snapshot.
 
 ## Guards and redirects
 

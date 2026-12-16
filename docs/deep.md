@@ -26,7 +26,7 @@ export function Cart() {
 }
 ```
 
-Keep the proxy in a `const`. Clicking **Add one** notifies only readers of that item's quantity. Replacing the address makes the delivery message read the city from the new address. A component-level `let` uses shallow tracking and works well for replacing an entire value. For flat records with fixed fields managed through `patch` and `reset`, use `createStore`.
+Keep the proxy in a `const`. Clicking **Add one** notifies only readers of that item's quantity. Replacing the address makes the delivery message read the city from the new address. A component-level `let` uses shallow tracking and works well for replacing an entire value. For flat records with fixed fields managed through `patch` and `reset`, use `createStore`. A patch checks all keys and reads the proposed values before updating any field. An unknown key or a throwing getter leaves the previous state intact.
 
 ## In plain TypeScript
 

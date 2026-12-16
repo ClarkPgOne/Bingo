@@ -307,7 +307,7 @@ function prepare(node: Element, props: Props | null) {
         ? 'class'
         : key === 'htmlFor'
           ? 'for'
-          : key === 'bind:committed'
+          : key === 'bind:committed' || key === 'bind:smart'
             ? 'value'
             : key.replace(/^bind:/, '')
       ).toLowerCase(),
@@ -335,7 +335,10 @@ export function element(
     !collecting &&
     children !== null &&
     props &&
-    ('bind:committed' in props || 'bind:values' in props)
+    ('bind:smart' in props ||
+      'bind:committed' in props ||
+      'bind:values' in props ||
+      (tag === 'select' && 'bind:value' in props))
   )
     return formElement(tag, props as Props, children as Child[])
   if (!collecting)
@@ -367,7 +370,10 @@ export function element(
     // the live value in an untouched control.
     if (
       tag !== 'textarea' ||
-      (!data?.['bind:value'] && !data?.['bind:committed'] && !Object.hasOwn(data ?? {}, 'value'))
+      (!data?.['bind:value'] &&
+        !data?.['bind:committed'] &&
+        !data?.['bind:smart'] &&
+        !Object.hasOwn(data ?? {}, 'value'))
     ) {
       const inner = new Position(node, pos.report, pos.keyed)
       consume(inner, children === null ? () => props!.value : children)
@@ -385,7 +391,12 @@ export function element(
       )
         adopt(binding, draft)
     }
-    if (data?.['bind:values'] || data?.['bind:committed']) {
+    if (
+      data?.['bind:values'] ||
+      data?.['bind:smart'] ||
+      data?.['bind:committed'] ||
+      (node instanceof HTMLSelectElement && data?.['bind:value'])
+    ) {
       if (defaults && node instanceof HTMLSelectElement)
         for (const option of node.options) option.defaultSelected = defaults.has(option.value)
       formElement(node as HTMLElement, data, [], draft)

@@ -144,13 +144,14 @@ function observe(name: string) {
   }
 }
 
-export function reactive<T extends object>(initial: T, name: string): T {
+export function reactive<T extends object>(initial: T, name?: string): T {
   const proxy = wrap(initial)
-  observe(name)?.(proxy)
+  if (name) observe(name)?.(proxy)
   return proxy
 }
 
-export function deepSignal<T>(initial: T, name: string): Signal<T> {
+export function deepSignal<T>(initial: T, name?: string): Signal<T> {
+  if (!name) return plainSignal(initial)
   const attach = observe(name)
   if (!attach) return plainSignal(initial)
   const proxy = (value: T) => (value !== null && typeof value === 'object' ? wrap(value) : value)

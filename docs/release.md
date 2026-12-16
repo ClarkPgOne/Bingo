@@ -40,7 +40,7 @@ The starter includes a versioned snapshot in `vendor/`. To upgrade, generate a f
 
 ### Building from source
 
-From the Git checkout, install the pinned dependencies with `npx pnpm@11.25.0 install --frozen-lockfile` and use `npm run create:app -- ../my-app`. Run `npm run build:delivery` to create `dist/BingoX-1.0.0.tar.gz` and its SHA-256 file. This command uses npm, tar and Python 3. It never publishes a package. To verify an archive on macOS, use `shasum -a 256 -c BingoX-1.0.0.tar.gz.sha256` from the archive's directory.
+From the Git checkout, install the pinned dependencies with `npx pnpm@11.25.0 install --frozen-lockfile` and use `npm run create:app -- ../my-app`. Run `npm run build:delivery` to create `dist/development/BingoX-1.0.0.tar.gz` and its SHA-256 file. This command uses npm, tar and Python 3. It never publishes a package. To verify an archive on macOS, use `shasum -a 256 -c BingoX-1.0.0.tar.gz.sha256` from the archive's directory.
 
 ## What changed
 
@@ -48,7 +48,7 @@ From the Git checkout, install the pinned dependencies with `npx pnpm@11.25.0 in
 
 The registry build produces two self-contained packages. The `bingox` runtime includes its scheduler, reactivity and DOM bindings. The `create-bingox` starter carries the compiler, plugin, router and store in a local template. Both packages are built from the same runtime.
 
-From the repository root, run `npm run test:npm` to create the registry archives under `dist/npm/1.0.0/`, check their hashes and install both in a clean offline directory. This command does not publish anything. To try a local build, install the core tarball in an application with `npm install /path/to/bingox-1.0.0.tgz` or pass the starter tarball to `npm exec` as shown above. Only the two tarballs in `dist/npm/1.0.0/` are intended for npm. The workspace manifests and the separate `dist/release/` archives are for local development and testing.
+Run `npm run test:npm` to build both archives in `dist/development/npm/1.0.0/`, check their hashes and install them in a clean offline directory. Local archives use the workspace manifest version and can contain unreleased code. The `dist/development/` tree keeps these builds separate from downloaded release files and `dist/npm/1.0.0/`. Use the release assets above for a stable install. These checks never publish packages.
 
 ### Moving to the BingoX checkout
 
@@ -66,7 +66,7 @@ Use `'use bingox'` in new components that opt into [automatic mode](automatic.md
 
 ## Measurements
 
-The full BingoX core measures 4,596 bytes with gzip level 9. The archived results below cover an earlier Bingo build at [5331c59](https://github.com/ClarkPgOne/bingox/commit/5331c5941a7a6108bd65c54ee38a187017cebb8c). Its core measured 4,594 bytes, down from 5,086 bytes in [5bedd36](https://github.com/ClarkPgOne/bingox/commit/5bedd367a51e590fbac77981693be0eb95800608). The review target is 4,608 bytes and the hard limit is 5,120 bytes. The compiler and optional entry points are separate.
+The released 1.0.0 core measures 4,596 bytes with gzip level 9. The v1.1 development build measures 4,606 bytes with the same settings. The archived results below cover an earlier Bingo build at [5331c59](https://github.com/ClarkPgOne/bingox/commit/5331c5941a7a6108bd65c54ee38a187017cebb8c). Its core measured 4,594 bytes, down from 5,086 bytes in [5bedd36](https://github.com/ClarkPgOne/bingox/commit/5bedd367a51e590fbac77981693be0eb95800608). The review target is 4,608 bytes and the hard limit is 5,120 bytes. The compiler and optional entry points are separate.
 
 The [five-way browser comparison](../benchmarks/results/v1.1.0/report.md) covers native JS, Bingo, React, Vue and Solid on an Apple M2 Pro. Each cold mount uses a fresh document and measures time through DOM commit. The figures below use trimmed means of 11 trials. Script loading, layout and paint are outside the timer.
 

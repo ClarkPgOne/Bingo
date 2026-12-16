@@ -16,6 +16,11 @@ import Cart from './demos/Cart'
 import cart from './demos/Cart.tsx?raw'
 import compiledCart from './demos/Cart.tsx?compiled'
 
+import { Remember } from 'bingox/memory'
+import Quote from './demos/Quote'
+import quote from './demos/Quote.tsx?raw'
+import compiledQuote from './demos/Quote.tsx?compiled'
+
 import Props from './demos/Props'
 import props from './demos/Props.tsx?raw'
 import compiledProps from './demos/Props.tsx?compiled'
@@ -61,6 +66,14 @@ const demos: Demo[] = [
     view: Props,
     source: props,
     compiled: compiledProps,
+  },
+  {
+    name: 'Quote',
+    title: 'Quote',
+    icon: 'file',
+    view: Quote,
+    source: quote,
+    compiled: compiledQuote,
   },
 ]
 
@@ -247,5 +260,11 @@ export function Examples() {
 
 // Evaluate these two dependencies at the boundary. Each switch gets a fresh, disposable scope.
 function renderSession(demo: Demo, _key: number) {
+  if (demo.name === 'Quote')
+    return (
+      <Remember id={'quote-' + _key} include={[]}>
+        <Session demo={demo} />
+      </Remember>
+    )
   return <Session demo={demo} />
 }

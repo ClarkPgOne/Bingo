@@ -45,3 +45,7 @@ mount(Search, '#app')
 - [Compiler diagnostics and component metadata](https://github.com/ClarkPgOne/bingox/blob/main/docs/diagnostics.md)
 - [Embedding in HTML, React or Vue](https://github.com/ClarkPgOne/bingox/blob/main/docs/embedding.md)
 - [Update tracing](https://github.com/ClarkPgOne/bingox/blob/main/docs/debug.md)
+
+## Development branch tools
+
+The v1.1 checkout adds a client-only ErrorBoundary in bingox/errors and scoped traceContext listeners in bingox/components. Use the local starter for both. Read docs/errors.md, docs/communication-debug.md and docs/diagnostics.md. In the workspace, describeComponents(source, { communication: true }) describes emitted events, named slots, exposed methods, models and context usage.

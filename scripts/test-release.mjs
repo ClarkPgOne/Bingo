@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os'
 import { resolve, join } from 'node:path'
 
 const { version } = JSON.parse(readFileSync('package.json', 'utf8'))
-const dir = resolve('dist/release', version)
+const dir = resolve('dist/development/release', version)
 const staging = mkdtempSync(join(tmpdir(), 'bingo-install-'))
 const project = mkdtempSync(join(tmpdir(), 'bingo-user-'))
 const manifest = readFileSync(join(dir, 'SHA256SUMS'), 'utf8').trim().split('\n')
@@ -125,7 +125,17 @@ try {
     assert.ok(example?.includes("from 'bingox/components'"))
     writeFileSync(source, example)
     execFileSync('npm', ['run', 'build'], { cwd: target, stdio: 'inherit' })
-    console.log('Generated application and component communication builds passed')
+    const boundary = readFileSync('docs/errors.md', 'utf8').split('```tsx\n')[1]?.split('\n```')[0]
+    assert.ok(boundary?.includes("from 'bingox/errors'"))
+    writeFileSync(source, boundary)
+    execFileSync('npm', ['run', 'build'], { cwd: target, stdio: 'inherit' })
+    const order = readFileSync('docs/interactive-state.md', 'utf8')
+      .split('```tsx\n')[1]
+      ?.split('\n```')[0]
+    assert.ok(order?.includes("from 'bingox/compute'"))
+    writeFileSync(source, order)
+    execFileSync('npm', ['run', 'build'], { cwd: target, stdio: 'inherit' })
+    console.log('Generated application, communication, error boundary and quote builds passed')
   }
 } finally {
   rmSync(project, { recursive: true, force: true })

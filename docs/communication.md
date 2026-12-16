@@ -99,6 +99,21 @@ The default applies only to `undefined`. A later update can switch between the d
 
 **Migration from 1.0.0.** To deliberately keep an initial value, write `const initial = props.title` during setup. Keep `props.title` for patterns with rest, nesting, computed keys or effectful default expressions. These patterns keep ordinary JavaScript destructuring behavior. Use `derived(() => ...)` for arbitrary calculations. Do not write to props. Bind a local variable, a writable signal or a writable field instead.
 
+## Switching components
+
+A JSX tag can follow a component from an imported context. Declare the token once and keep a component-level reference to its value.
+
+```tsx
+import { ActiveView } from './views'
+
+function Outlet() {
+  const View = ActiveView.use()
+  return <View />
+}
+```
+
+When the provider changes the component, the previous view is disposed. Member tags such as `<page.Panel />` also follow a context record, an object created with `reactive()`, or an object literal in automatic mode. For a signal holding a component, write `<view.value />`. Plain module namespaces remain static. If a custom factory hides how a handle is created, use a known reactive source or an explicit conditional in JSX.
+
 ## Models and events
 
 The child declares `ModelProps<'value', number>`, which provides a read-only `value` and an `onUpdateValue(next)` callback. In a parent with a writable `count`, these calls have the same meaning.
@@ -144,6 +159,8 @@ function Preferences() {
 
 A descendant outside `Preferences` reads `'light'`. A provider can explicitly supply `undefined` if its type allows it. Without a default, `createContext<User>()` returns a token whose read type includes `undefined`.
 
+Use [context tracing](communication-debug.md) during development to match providers, readers and requested changes. A [client error boundary](errors.md) can isolate a failing descendant without discarding the parent state.
+
 ### Grant updates explicitly
 
 A child can request a change only if its nearest provider supplies an update callback. The callback runs synchronously and can validate, transform or ignore the request. Capture the setter once during setup, then call it in the event handler.
@@ -163,6 +180,8 @@ function Parent() {
   return <Controls />
 }
 ```
+
+A shallow copy such as `setProfile({ ...profile, name: 'Sam' })` can share nested fields with the current value. When accepting the proposal, this writer restores the provider's own writable references. References borrowed from a different provider stay read-only. When a writable type requires a mutable array, pass a copy such as `tags: [...profile.tags]`.
 
 A nested read-only provider blocks an outer writer. Calling `useSetter()` without a writer throws. Do not call `use()` or `useSetter()` for the first time inside an event or after an asynchronous wait. Use the values captured in setup.
 

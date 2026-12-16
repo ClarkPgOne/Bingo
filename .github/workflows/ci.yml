@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, codex/dev]
   pull_request:
     branches: [main]
 
@@ -34,6 +34,8 @@ jobs:
         run: ./node_modules/.bin/playwright install --with-deps chromium firefox webkit
       - name: Check types, tests, memory, size, benchmark data and playground
         run: npm run check
+      - name: Verify update recovery and component communication in three engines
+        run: npm run test:regressions
       - name: Test the standalone npm packages offline
         run: npm run test:npm
       - name: Verify the installer, site, editor, forms, hot updates, SSR and static generation
@@ -69,9 +71,9 @@ jobs:
         with:
           name: bingox-delivery
           path: |
-            dist/BingoX-*.tar.gz
-            dist/BingoX-*.sha256
-            dist/npm/*/*.tgz
-            dist/npm/*/SHA256SUMS
+            dist/development/BingoX-*.tar.gz
+            dist/development/BingoX-*.sha256
+            dist/development/npm/*/*.tgz
+            dist/development/npm/*/SHA256SUMS
           if-no-files-found: error
           retention-days: 30

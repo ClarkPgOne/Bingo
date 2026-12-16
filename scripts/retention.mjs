@@ -2,6 +2,9 @@ import assert from 'node:assert/strict'
 import { setImmediate } from 'node:timers/promises'
 import * as current from 'bingox'
 import { createContext } from 'bingox/components'
+import { action } from 'bingox/async'
+import { createRouter } from '@bingox/router'
+import { sumBy } from 'bingox/compute'
 import * as before from '../benchmarks/complex/before-core.js'
 import { reactive } from '@bingox/store'
 
@@ -255,8 +258,13 @@ deep.dispose()
 const { JSDOM } = await import('jsdom')
 const { hydrate, listBlock, element } = await import('bingox/hydrate')
 const { embed } = await import('bingox/embed')
-const { window } = new JSDOM()
+const { ErrorBoundary } = await import('bingox/errors')
+const { window } = new JSDOM('', { url: 'https://example.test/' })
 for (const name of [
+  'window',
+  'location',
+  'history',
+  'Event',
   'document',
   'Node',
   'Element',
@@ -330,4 +338,116 @@ const keptWidgets = await retained(widgets.flatMap((w) => w.discarded))
 console.log('disposed embeds', keptWidgets + '/' + count * 2, 'hosts and props still reachable')
 assert.equal(keptWidgets, 0)
 for (const { handle } of widgets) handle.dispose()
+// An outstanding import can live for the lifetime of the page. Unmounted
+// consumers must release their props even while another consumer is waiting.
+let finishLoad
+const pendingLoad = new Promise((resolve) => {
+  finishLoad = resolve
+})
+const Waiting = current.lazy(() => pendingLoad)
+function waitingSample() {
+  const payload = { id: 1 }
+  current.mount(() => current.component(Waiting, { payload }), document.createElement('div'))()
+  return new WeakRef(payload)
+}
+const waiting = Array.from({ length: count }, waitingSample)
+const waitingRetained = await retained(waiting)
+console.log('disposed lazy consumers', waitingRetained + '/' + count, 'props still reachable')
+assert.equal(waitingRetained, 0, 'pending lazy load retained disposed props')
+// A user-supplied promise may ignore its AbortSignal. Keep it alive while checking
+// that cancellation detached the continuation and disposal released the row graph.
+function abandonedAction() {
+  return current.createRoot((dispose) => {
+    const row = reactive({ cents: 10 })
+    const total = sumBy.track(
+      () => [row],
+      (item) => item.cents,
+    )
+    const submit = action(() => pendingLoad)
+    assert.equal(total.value, 10)
+    submit()
+    const refs = [row, submit, total].map((value) => new WeakRef(value))
+    dispose()
+    return refs
+  })
+}
+const abandoned = Array.from({ length: count }, abandonedAction).flat()
+const retainedActions = await retained(abandoned)
+console.log(
+  'disposed actions and aggregates',
+  retainedActions + '/' + abandoned.length,
+  'objects still reachable',
+)
+assert.equal(retainedActions, 0)
+// A shared pending decision can outlive an entire application. A cancelled
+// navigation must release its route table even if the promise stays reachable.
+let finishGuard
+const blockedGuard = new Promise((resolve) => {
+  finishGuard = resolve
+})
+function guardedPage() {
+  const data = { title: 'home' }
+  current.createRoot((dispose) => {
+    const router = createRouter(
+      { '/': () => data.title },
+      {
+        mode: 'history',
+        beforeEach: (to) => (to.path === '/' ? true : blockedGuard),
+      },
+    )
+    router.navigate('/pending')
+    dispose()
+  })
+  return new WeakRef(data)
+}
+const pages = Array.from({ length: count }, guardedPage)
+const retainedPages = await retained(pages)
+console.log('disposed routers', retainedPages + '/' + count, 'page records still reachable')
+assert.equal(retainedPages, 0)
+finishGuard(true)
+finishLoad({ default: () => null })
+await setImmediate()
+
+// The observer intentionally outlives the boundary. Keep its callback outside
+// the sample so only the boundary's fallback closes over the discarded data.
+const detached = []
+const pulse = current.signal(false)
+let updates = 0
+function independentObserver() {
+  current.createRoot((dispose) => {
+    detached.push(dispose)
+    current.effect(() => {
+      if (pulse.value) updates++
+    })
+  }, true)
+  return 'mounted'
+}
+function boundarySample() {
+  const payload = { title: 'failed' }
+  const host = document.createElement('div')
+  const unmount = current.mount(
+    () =>
+      current.component(ErrorBoundary, {
+        get children() {
+          return independentObserver()
+        },
+        fallback: () => payload.title,
+      }),
+    host,
+  )
+  assert.equal(host.textContent, 'mounted')
+  unmount()
+  return new WeakRef(payload)
+}
+const boundaries = Array.from({ length: count }, boundarySample)
+try {
+  const live = await retained(boundaries)
+  pulse.value = true
+  current.flushSync()
+  assert.equal(updates, count, 'detached observers must stay active')
+  console.log('disposed boundaries', live + '/' + count, 'fallback payloads still reachable')
+  assert.equal(live, 0, 'detached observers retained disposed boundaries')
+} finally {
+  for (const dispose of detached) dispose()
+}
 window.close()

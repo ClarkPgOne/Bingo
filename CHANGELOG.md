@@ -2,6 +2,16 @@
 
 ## 1.1.0 (unreleased)
 
+- Release error handlers on branch disposal so surviving detached effects report later failures to their caller.
+- Follow component tags from imported contexts, signals and reactive records. Diagnose read-only context bindings through destructuring and optional reads.
+- Submit explicitly selected empty values and commit form bindings before same-control JSX handlers regardless of attribute order.
+- Keep the full core within 4.5 KiB gzip. Map-backed lists cache the initial display order so the first swap can reuse unchanged rows.
+
+- Recover computed values after a handled error and isolate failing client views with `ErrorBoundary` from `bingox/errors`.
+- Keep a provider's own nested fields writable after a context update. Inspect provider and consumer relationships with `traceContext`.
+- Switch mutable JSX component tags, keep adjacent destructured props live and preserve the receiver of standalone function calls.
+- Diagnose known read-only bindings before input, keep single selects synchronized with asynchronous options and release disposed lazy consumers before their import settles.
+- Inspect component communication sites with the compiler. Verify the development branch in CI and keep local package builds in `dist/development/`.
 - Share local state with `Context.provide()` and `Context.use()`. Consumers read plain data through a read-only view. Providers can grant updates with `Context.useSetter()` and an explicit update callback.
 - Use [component communication](docs/communication.md) for custom two-way bindings, typed events, nested providers, component refs, public methods and scoped named slots.
 - Simple prop destructuring now stays live, including aliases and literal defaults. To capture a snapshot, assign a prop directly during setup.

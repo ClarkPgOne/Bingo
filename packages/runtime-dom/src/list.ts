@@ -41,7 +41,7 @@ class ProjectedRow<T> extends Binding<Projection<T>> implements Entry<T> {
   constructor(value: T, position: number, spec: Projection<T>) {
     super(spec, value, false)
     this.position = position
-    this.first = spec.attrs ? element(spec.tag, spec.attrs, []) : document.createElement(spec.tag)
+    this.first = element(spec.tag, spec.attrs ?? null, [])
     this.insert(this.first)
   }
   protected execute() {
@@ -77,9 +77,13 @@ class Row<T> extends Scope implements Entry<T> {
     if (content instanceof Node && content.nodeType !== 11) {
       this.first = content
     } else {
-      this.first = document.createComment('')
-      this.last = document.createComment('')
-      this.setup(() => fragment([this.first, content, this.last]))
+      this.setup(() =>
+        fragment([
+          (this.first = document.createComment('')),
+          content,
+          (this.last = document.createComment('')),
+        ]),
+      )
     }
   }
   update(value: T, index: number) {
@@ -144,29 +148,25 @@ export function listBlock<T>(
     const tail = document.createComment('')
     // Sequential integer IDs fit a compact array. Migrate once to a Map if the key space changes.
     const rows = new Map<PropertyKey, Entry<T>>()
-    // A new map is already in display order. Reuse the first update's validated
-    // row array on later passes, so a list that only edits text never retains one.
+    // A sparse list keeps the last validated order for unchanged keys. Dense
+    // lists use the same initial array for direct lookup by integer offset.
     let order: Entry<T>[] | undefined
     let packed: Entry<T>[] | undefined
     let base: number
     // On the first out-of-range key, migrate the original rows, including any
     // already matched prefix. Keep using the same seen table for rollback.
-    function promote(current: Entry<T>[]) {
-      for (const row of current) {
-        row.key = base++
-        rows.set(row.key, row)
-      }
+    function promote() {
+      for (const row of packed!) rows.set((row.key = base++), row)
       packed = undefined
     }
-    function clear(remove = false, errors: unknown[] = []) {
+    function clear(remove?: boolean, errors: unknown[] = []) {
       for (const row of packed ?? rows.values()) {
         if (!row) break // The packed array can be partially filled after an exception.
         disposeTask(row, errors)
         if (remove) move(row)
       }
       rows.clear()
-      order = undefined
-      packed = undefined
+      order = packed = undefined
       reportErrors(errors)
     }
     onCleanup(clear)
@@ -180,10 +180,8 @@ export function listBlock<T>(
         // previous index avoids a permanent marker on every mounted row.
         const seen = new Uint8Array(packed?.length ?? rows.size)
         const fresh = !seen.length
+        const next: Entry<T>[] = new Array(length)
         const host = tail.parentNode
-        // Refills use the existing tail. First mounts use the enclosing anchor.
-        const target = host ?? parent
-        const anchorNode = host ? tail : before
         if (fresh) {
           base = keys[0] as number
           if (
@@ -191,13 +189,11 @@ export function listBlock<T>(
             Number.isSafeInteger(base + length) &&
             keys.every((key, i) => key === base + i)
           )
-            packed = new Array(length)
+            packed = next
         } else if (packed && length !== packed.length) {
-          promote(packed)
+          promote()
         }
         const failures: unknown[] = []
-        const next: Entry<T>[] = fresh ? (packed ?? []) : new Array(length)
-        const cursor = !fresh && !packed && !order ? rows.values() : undefined
         let reordered = false,
           displaced = 0,
           previous = -1
@@ -208,9 +204,8 @@ export function listBlock<T>(
             // need a map lookup to detect duplicates during setup.
             let row: Entry<T> | undefined
             if (!packed) {
-              // Both the iterator and the cached order are hints. A mismatch, a
-              // late promotion or NaN falls back to the map. Always check seen.
-              const prior = order ? order[i] : cursor?.next().value
+              // A missing or moved key falls back to the map, including NaN.
+              const prior = order?.[i]
               row = prior && prior.key === key ? prior : rows.get(key)
             } else if (!fresh) {
               // Validate while looking up the row. An invalid dense key cannot
@@ -221,21 +216,23 @@ export function listBlock<T>(
                 (key as number) < base + length
               )
                 row = packed[(key as number) - base]
-              else promote(packed)
+              else promote()
             }
             if (!row) {
               row = spec
                 ? new ProjectedRow(items[i], i, spec)
                 : new Row(items[i], i, read as ForProps<T>['children'])
               if (!packed) {
-                row.key = key
-                rows.set(key, row)
+                rows.set((row.key = key), row)
               }
               // Fresh rows can be inserted immediately, including a fragment row
               // between existing siblings when a list is refilled after being empty.
               if (fresh) {
-                if (packed) packed[i] = row
-                target.insertBefore(row.last ? row.first.parentNode! : row.first, anchorNode)
+                next[i] = row
+                ;(host ?? parent).insertBefore(
+                  row.last ? row.first.parentNode! : row.first,
+                  host ? tail : before,
+                )
                 continue
               }
               row.position = -1
@@ -243,7 +240,7 @@ export function listBlock<T>(
               const position = row.position
               // Only an unseen old row has a zero slot. Fresh and tentative rows
               // are outside the table, so reusing their keys also fails this check.
-              if (seen[position] !== 0) throw new Error('BingoX: duplicate key in <For>')
+              if (seen[position] !== 0) throw new Error('BingoX: duplicate key')
               seen[position] = 1
               if (position !== i) displaced++
               reordered ||= position < previous
@@ -251,12 +248,12 @@ export function listBlock<T>(
             }
             next[i] = row
           }
+          // Publish the new order only after every key passes validation.
+          if (!packed) order = next
           if (fresh) {
             if (!host) parent.insertBefore(tail, before)
             return
           }
-          // Failed validation leaves the last committed order intact.
-          if (!packed) order = length ? next : undefined
         } catch (error) {
           failures.push(error)
           if (fresh) clear(true, failures)

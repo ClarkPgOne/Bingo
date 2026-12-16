@@ -4,6 +4,7 @@ import {
   emit,
   expose,
   Slot,
+  traceContext,
   type EventProps,
   type ModelProps,
   type Slots,
@@ -70,6 +71,16 @@ export default function Props() {
   let seats = 1
   let message = 'Choose up to 8 seats'
   const picker = createRef<Handle>()
+  let activity: string[] = []
+  const actions = {
+    provide: 'Props provided the price',
+    consume: 'Price read the price',
+    setter: 'Price requested write access',
+    update: 'Price requested a change',
+  }
+  traceContext(({ kind, provider }) => {
+    activity = [...activity, '#' + provider + ' · ' + actions[kind]].slice(-6)
+  })
   let price = 18
   TicketPrice.provide(price, (next) => {
     price = next
@@ -91,6 +102,14 @@ export default function Props() {
         <small>{message}</small>
         <strong>Total ${price * seats}</strong>
       </div>
+      <details class="context-activity">
+        <summary>Context activity</summary>
+        <ol>
+          {activity.map((entry) => (
+            <li>{entry}</li>
+          ))}
+        </ol>
+      </details>
     </section>
   )
 }

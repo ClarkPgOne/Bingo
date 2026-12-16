@@ -14,12 +14,6 @@ export default function Cart() {
     items.push({ id: nextId++, name: 'Pencil', price: 2, quantity: 1 })
   }
 
-  function limit(event: Event & { currentTarget: HTMLInputElement }) {
-    const input = event.currentTarget
-    if (input.value)
-      input.value = String(Math.min(99, Math.max(0, Math.trunc(Number(input.value)))))
-  }
-
   return (
     <section class="cart-demo" aria-label="Shopping cart">
       <div class="cart-actions">
@@ -40,8 +34,10 @@ export default function Cart() {
               min="0"
               max="99"
               aria-label={item.name + ' quantity'}
-              onInput={limit}
               bind:value={item.quantity}
+              onInput={() => {
+                item.quantity = Math.min(99, Math.max(0, Math.trunc(item.quantity)))
+              }}
             />
             <strong>${item.price * item.quantity}</strong>
             <button aria-label={'Remove ' + item.name} onClick={() => items.splice(index, 1)}>

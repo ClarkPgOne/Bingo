@@ -12,11 +12,14 @@ export function createStore<T extends Record<string, unknown>>(initial: T) {
     Object.defineProperty(state, key, { enumerable: true, get: () => field.value })
   }
   function patch(values: Partial<T>) {
-    for (const key of Object.keys(values) as (keyof T)[]) {
+    // Read and validate the complete patch before notifying any subscribers.
+    // A later unknown key or throwing getter must not leave a partial edit.
+    const updates = (Object.keys(values) as (keyof T)[]).map((key) => {
       const field = fields.get(key)
       if (!field) throw new Error('BingoX store: unknown field ' + String(key))
-      field.value = values[key] as T[keyof T]
-    }
+      return [field, values[key] as T[keyof T]] as const
+    })
+    for (const [field, value] of updates) field.value = value
   }
   return { state: Object.freeze(state), patch, reset: () => patch(defaults) }
 }

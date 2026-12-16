@@ -6,7 +6,8 @@ type Job = { run(): void; slot?: number }
 const queue: (Job | undefined)[] = []
 const resolved = Promise.resolve()
 let pending: Promise<void> | undefined
-let flushing = false
+// A nonzero initial queue length also guards against nested flushes.
+let initialSize = 0
 
 // A reaction is already a queue entry. Only standalone callbacks need adapters.
 const callbacks = new WeakMap<Callback, Job>()
@@ -56,9 +57,8 @@ export function reportErrors(errors: unknown[], aggregate?: boolean) {
   if (errors.length) throw new AggregateError(errors, 'BingoX: batch failed')
 }
 function flush() {
-  const initial = queue.length
-  if (flushing || !initial) return
-  flushing = true
+  if (initialSize || !queue.length) return
+  initialSize = queue.length
   let runs: Map<Job, number> | undefined
   const errors: unknown[] = []
   let i = 0
@@ -68,11 +68,11 @@ function flush() {
       if (!job) continue
       job.slot = 0
       // All initial entries are unique. Track run counts only when a job schedules more work.
-      if (i >= initial) {
+      if (i >= initialSize) {
         runs ??= new Map()
         const count = (runs.get(job) ?? 0) + 1
         // Only a job reaching the cap needs to check for its one possible initial run.
-        if (count > 100 || (count === 100 && queue.indexOf(job) < initial)) {
+        if (count > 100 || (count === 100 && queue.indexOf(job) < initialSize)) {
           errors.push(new Error('BingoX: circular updates'))
           break
         }
@@ -90,7 +90,7 @@ function flush() {
       if (job) job.slot = 0
     }
     queue.length = 0
-    flushing = false
+    initialSize = 0
   }
   reportErrors(errors)
 }

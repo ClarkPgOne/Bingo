@@ -12,7 +12,7 @@ type Provider = Token & { call: t.CallExpression; source?: t.Identifier }
 // Follow lexical bindings, never the spelling of an arbitrary object's methods.
 // A token imported from another file needs a runtime check because a single-file
 // transform cannot know which factory created the export.
-function token(path: NodePath, id: t.Identifier): Token | undefined {
+export function token(path: NodePath, id: t.Identifier): Token | undefined {
   const seen = new Set<t.Node>()
   let binding = path.scope.getBinding(id.name)
   while (
@@ -66,6 +66,7 @@ function method(token: Token, name: string, args: t.Expression[], fallback: t.Ex
 
 export function planContexts(program: NodePath<t.Program>) {
   const reads = new Map<t.Identifier, Token>()
+  const readonlySources = new WeakSet<t.Node>()
   const providers: Provider[] = []
   const deep = new Map<t.Identifier, Token[]>()
   program.traverse({
@@ -84,9 +85,11 @@ export function planContexts(program: NodePath<t.Program>) {
       const receiver = token(path, callee.object)
       if (!receiver) return
       if (callee.property.name === 'use') {
+        if (args.length) return
+        // A cross-file import might have an unrelated use() API returning mutable state.
+        if (!receiver.imported) readonlySources.add(path.node)
         const decl = outerExpression(path).parentPath
         if (
-          args.length ||
           !decl?.isVariableDeclarator() ||
           !t.isIdentifier(decl.node.id) ||
           !decl.parentPath.isVariableDeclaration() ||
@@ -97,10 +100,9 @@ export function planContexts(program: NodePath<t.Program>) {
           if (!receiver.imported) throw compilerError(path, 'BINGO_CONTEXT_READ')
           return
         }
-        // JSX tags are identifiers in the syntax tree, not expression reads.
-        // Preserve the setup snapshot for a component selected as <View />.
-        const binding = decl.scope.getBinding(decl.node.id.name)
-        if (binding?.referencePaths.some((reference) => reference.isJSXIdentifier())) return
+        if (!receiver.imported) readonlySources.add(decl.node.id)
+        // A tag uses the same guarded reader as a text expression. The fallback
+        // still calls an unrelated service's method once during setup.
         reads.set(decl.node.id, receiver)
         return
       }
@@ -152,6 +154,7 @@ export function planContexts(program: NodePath<t.Program>) {
   return {
     reads,
     deep,
+    readonlySources,
     read(receiver: Token, init: t.Expression) {
       return method(
         receiver,

@@ -352,3 +352,12 @@ describe('opt-in row markers', () => {
     expect(renderToString(view)).toBe(plain)
   })
 })
+it('omits password values regardless of attribute order, binding kind or input type casing', () => {
+  for (const key of ['value', 'bind:value', 'bind:committed']) {
+    const value = key === 'value' ? () => 'test-only' : signal('test-only')
+    const type = vi.fn(() => 'Password')
+    const html = renderToString(() => element('input', { [key]: value, type }, []))
+    expect(html).toBe('<input type="Password">')
+    expect(type).toHaveBeenCalledTimes(1)
+  }
+})

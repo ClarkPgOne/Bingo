@@ -8,6 +8,12 @@ import { compile } from '@bingox/compiler'
 const example = `
   import { mount, onCleanup } from 'bingox'
   import { createRouter } from '@bingox/router'
+  import { queryParam } from 'bingox/forms'
+
+  function Filter() {
+    let tab = queryParam('tab', '', {mode})
+    return <input aria-label="Tab" bind:value={tab}/>
+  }
 
   let router, resume, attempt
   const audit = { guards: 0, aborted: 0, disposed: 0 }
@@ -20,6 +26,7 @@ const example = `
           <section>
             <h1>{props.params.team + ' / ' + props.query.get('tab')}</h1>
             <input aria-label="Draft" />
+            <Filter/>
             {props.children}
           </section>
         )
@@ -37,6 +44,7 @@ const example = `
       base: mode === 'history' ? '/shop' : '/',
       async beforeEach(to, from, signal) {
         audit.guards++
+        if (to.query.get('tab') === 'denied') return false
         if (to.path === '/review') {
           signal.addEventListener('abort', () => audit.aborted++, { once: true })
           return new Promise(resolve => { resume = resolve })
@@ -106,9 +114,11 @@ async function check(browser, mode) {
     const button = (name) => page.getByRole('button', { name, exact: true }).click()
     const draft = page.getByRole('textbox', { name: 'Draft' })
     const state = () => page.evaluate(() => shop.state())
+    const tab = page.getByLabel('Tab', { exact: true })
     await heading('Overview')
     await heading('ops / all')
     const original = await draft.elementHandle()
+    assert.equal(await tab.inputValue(), 'all')
     await draft.fill('Keep this draft')
 
     await button('Review')
@@ -119,6 +129,7 @@ async function check(browser, mode) {
     await heading('ops / stock')
     assert.equal(await page.evaluate(() => shop.release()), false)
     assert.equal((await state()).aborted, 1)
+    assert.equal(await tab.inputValue(), 'stock')
     assert.equal(page.url(), prefix + item)
 
     await page.evaluate(() => history.back())
@@ -131,6 +142,17 @@ async function check(browser, mode) {
     assert.equal((await state()).url, item)
     assert.equal(await draft.evaluate((node, saved) => node === saved, original), true)
     assert.equal(await draft.inputValue(), 'Keep this draft')
+    assert.equal((await state()).disposed, 0)
+
+    await tab.fill('active')
+    await heading('ops / active')
+    assert.equal((await state()).url, item.replace('stock', 'active'))
+    assert.equal(await tab.evaluate((node) => node === document.activeElement), true)
+    await tab.fill('denied')
+    await page.waitForFunction(
+      () => document.querySelector('[aria-label="Tab"]').value === 'active',
+    )
+    assert.equal(page.url(), prefix + item.replace('stock', 'active'))
     assert.equal((await state()).disposed, 0)
 
     // Dispose during a guard, then traverse with the listeners removed.

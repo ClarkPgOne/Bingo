@@ -371,12 +371,20 @@ export function element(
   let optionValue: string | undefined
   let selected = false
   let multiple = false
-  for (const raw of Object.keys(props ?? {})) {
+  const keys = Object.keys(props ?? {})
+  // A password must never be serialized as a default value. Resolve the
+  // type once even when a value binding precedes a dynamic type attribute.
+  const typeKey = name === 'input' ? keys.find((key) => /^type$/i.test(key)) : undefined
+  let type = typeKey && props![typeKey]
+  if (typeof type === 'function') type = type()
+  const password = typeof type === 'string' && type.toLowerCase() === 'password'
+  for (const raw of keys) {
     if (!/^[a-z_:][\w:.-]*$/i.test(raw) || /^srcdoc$/i.test(raw))
       throw new Error('BingoX: unsafe server attribute: ' + raw)
     if (/^(on|ref$)/i.test(raw)) continue
     let key = raw === 'className' ? 'class' : raw === 'htmlFor' ? 'for' : raw
-    let value = props![raw]
+    if (password && /^(value|bind:value|bind:committed)$/i.test(key)) continue
+    let value = raw === typeKey ? type : props![raw]
     if (
       key === 'bind:value' ||
       key === 'bind:checked' ||
@@ -395,7 +403,7 @@ export function element(
       if (key === 'bind:committed' && typeof value !== 'string')
         throw new TypeError('BingoX: bind:committed expects a string')
       key = key === 'bind:committed' ? 'value' : key.slice(5)
-    } else if (typeof value === 'function') value = value()
+    } else if (raw !== typeKey && typeof value === 'function') value = value()
     if (value == null) continue
     if (key === 'style' && typeof value === 'object' && value) value = styleText(value)
     const text = scalar(value)

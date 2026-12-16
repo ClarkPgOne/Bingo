@@ -62,16 +62,56 @@ function methodWrite(ref: NodePath, method: string) {
 export type AutomaticSource =
   t.ArrayExpression | t.ObjectExpression | 'array' | 'handle' | undefined
 
-export function signalHandle(path: NodePath<t.VariableDeclarator>, fn: t.Identifier) {
-  const spec = path.scope.getBinding(fn.name)?.path
-  if (!spec?.isImportSpecifier() || !spec.parentPath.isImportDeclaration()) return false
-  const imported = spec.node.imported
-  if (!t.isIdentifier(imported)) return false
+function reactiveFactory(path: NodePath, fn: t.Node) {
+  let spec: NodePath | undefined
+  let name: string
+  if (t.isIdentifier(fn)) {
+    spec = path.scope.getBinding(fn.name)?.path
+    if (!spec?.isImportSpecifier() || !t.isIdentifier(spec.node.imported)) return
+    name = spec.node.imported.name
+  } else {
+    if (
+      !t.isMemberExpression(fn) ||
+      fn.computed ||
+      !t.isIdentifier(fn.object) ||
+      !t.isIdentifier(fn.property)
+    )
+      return
+    spec = path.scope.getBinding(fn.object.name)?.path
+    if (!spec?.isImportNamespaceSpecifier()) return
+    name = fn.property.name
+  }
+  if (!spec.parentPath.isImportDeclaration()) return
   const source = spec.parentPath.node.source.value
-  return (
-    (source === 'bingox' && (imported.name === 'signal' || imported.name === 'computed')) ||
-    (source === '@bingox/store' && imported.name === 'deepSignal')
-  )
+  if (source === 'bingox' || source === 'bingox/debug') {
+    if (name === 'signal' || name === 'computed') return 'handle'
+  } else if (source === '@bingox/store' || source === '@bingox/store/debug') {
+    if (name === 'deepSignal') return 'handle'
+    if (name === 'reactive' || name === 'mutable' || name === 'createStore') return 'store'
+  }
+}
+
+export function signalHandle(path: NodePath<t.VariableDeclarator>, fn: t.Identifier) {
+  return reactiveFactory(path, fn) === 'handle'
+}
+
+// A JSX member selector already includes .value for an explicit handle.
+// Subscribe to the expression as written, keeping plain UI namespaces static.
+export function reactiveMember(path: NodePath, sources: Map<t.Identifier, AutomaticSource>) {
+  const seen = new Set<t.Identifier>()
+  while (path.isVariableDeclarator() && t.isIdentifier(path.node.id) && path.node.init) {
+    const { id, init } = path.node
+    if (sources.has(id)) return true
+    if (seen.has(id)) break
+    seen.add(id)
+    const value = unwrap(init)
+    if (t.isCallExpression(value)) return !!reactiveFactory(path, value.callee)
+    if (!t.isIdentifier(value)) break
+    const target = path.scope.getBinding(value.name)
+    if (!target?.constant) break
+    path = target.path
+  }
+  return false
 }
 
 // Only lift read expressions with a known state dependency. No arbitrary calls,

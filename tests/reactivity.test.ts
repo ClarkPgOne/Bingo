@@ -384,3 +384,30 @@ it('recovers after a failed rerun and releases every old dependency after a bran
     stop()
   }
 })
+it('leaves every store field intact when a later patch key is invalid or unreadable', async () => {
+  const { state, patch } = createStore({ name: 'Ada', age: 10 })
+  const read = vi.fn(() => state.name)
+  const stop = effect(read)
+  try {
+    const invalid = { name: 'Lin', unknown: 1 }
+    expect(() => patch(invalid)).toThrow(/unknown field/)
+    expect(state.name).toBe('Ada')
+    expect(() =>
+      patch({
+        name: 'Sky',
+        get age(): number {
+          throw new Error('unreadable')
+        },
+      }),
+    ).toThrow('unreadable')
+    await nextTick()
+    expect(state.name).toBe('Ada')
+    expect(read).toHaveBeenCalledOnce()
+    patch({ name: 'Sky', age: 11 })
+    await nextTick()
+    expect(read).toHaveLastReturnedWith('Sky')
+    expect(state.age).toBe(11)
+  } finally {
+    stop()
+  }
+})

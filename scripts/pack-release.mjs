@@ -23,7 +23,7 @@ const manifests = readdirSync('packages', { withFileTypes: true })
   .map((dir) => [dir, json('packages/' + dir + '/package.json')])
 const names = new Set(manifests.map(([, pkg]) => pkg.name))
 const registry = process.argv.includes('--npm')
-const output = resolve(registry ? 'dist/npm' : 'dist/release', version)
+const output = resolve('dist/development', registry ? 'npm' : 'release', version)
 const temp = mkdtempSync(join(tmpdir(), 'bingo-pack-'))
 const checksums = []
 mkdirSync(output, { recursive: true })

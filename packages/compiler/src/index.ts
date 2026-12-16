@@ -1,11 +1,12 @@
 import { transformSync, type NodePath, type PluginObj } from '@babel/core'
 import * as t from '@babel/types'
+import { actionButton, fieldKey, passwordBinding, smartControl, stateMacro } from './features.js'
 import { transformCommunication } from './communication.js'
 import { planContexts } from './context.js'
-import { isComponentFunction, unboundRead } from './component.js'
+import { isComponentFunction, tagRoot, unboundRead } from './component.js'
 import { transformDestructuredProps } from './destructure.js'
 import { inlineComponents } from './inline.js'
-import { componentModel, componentProps } from './model.js'
+import { checkBinding, componentModel, componentProps } from './model.js'
 import { projectProps, staticAttribute } from './props.js'
 import {
   automaticMode,
@@ -13,12 +14,18 @@ import {
   inferCalculation,
   isAutomaticDirective,
   signalHandle,
+  reactiveMember,
   type AutomaticSource,
 } from './automatic.js'
 import { hotEntry } from './hot.js'
 import { lowerKeyedMaps } from './keyed.js'
 import { withDiagnostic, compilerError } from './diagnostics.js'
-export { describeComponents, type ComponentDescription, type PropDescription } from './describe.js'
+export {
+  describeComponents,
+  type CommunicationDescription,
+  type ComponentDescription,
+  type PropDescription,
+} from './describe.js'
 export { toDiagnostic, type CompilerDiagnostic } from './diagnostics.js'
 
 export interface CompileOptions {
@@ -41,6 +48,7 @@ type Helper =
   | 'component'
   | 'element'
   | 'formElement'
+  | 'smartInput'
   | 'fragment'
   | 'template'
   | 'listBlock'
@@ -56,9 +64,12 @@ function transformState(
   enabled: (path: NodePath) => boolean,
   debug: boolean,
   debugStore: boolean,
+  server: boolean,
+  filename: string,
 ) {
   const contexts = planContexts(program)
   const sources = new Map<t.Identifier, AutomaticSource>()
+  const sensitiveFields = new Set<t.Identifier>()
   const tracked = new Map<t.Identifier, 'signal' | 'computed'>()
   // Discover declarations first. A closure may reference a variable declared later.
   program.traverse({
@@ -76,6 +87,16 @@ function transformState(
         sources.set(id, undefined)
         return
       }
+      const sensitive = passwordBinding(path, id.name)
+      if (sensitive) sensitiveFields.add(id)
+      const special = stateMacro(path, kind, helper, server, filename, sensitive)
+      if (special) {
+        id.typeAnnotation = null
+        const original = t.isCallExpression(init) ? init.arguments[0] : undefined
+        sources.set(id, special === 'signal' && original ? collection(original) : undefined)
+        tracked.set(id, special)
+        return
+      }
       const providers = !auto && contexts.deep.get(id)
       const deep = (auto || providers) && init ? collection(init) : undefined
       let mode: 'signal' | 'computed'
@@ -87,7 +108,7 @@ function transformState(
         ])
       } else if (kind === 'const' && init && deep) {
         path.node.init = t.callExpression(helper('reactive'), [init])
-        if (debugStore) path.node.init.arguments.push(t.stringLiteral(id.name))
+        if (debugStore && !sensitive) path.node.init.arguments.push(t.stringLiteral(id.name))
         if (providers) path.node.init = contexts.guard(providers, path.node.init, init)
         sources.set(id, deep)
         return
@@ -113,8 +134,13 @@ function transformState(
         mode = 'computed'
         init.callee = helper('computed')
       } else return
-      if ((deep ? debugStore : debug) && t.isCallExpression(path.node.init)) {
-        path.node.init.arguments.push(t.stringLiteral(id.name))
+      const primitive =
+        kind === 'let' &&
+        (t.isStringLiteral(init) || t.isNumericLiteral(init) || t.isBooleanLiteral(init))
+      if (!sensitive && t.isCallExpression(path.node.init)) {
+        if (deep ? debugStore : debug) path.node.init.arguments.push(t.stringLiteral(id.name))
+        if (primitive && !server)
+          path.node.init.arguments.push(t.stringLiteral(fieldKey(path, id.name)))
       }
       if (providers && init && deep && t.isCallExpression(path.node.init)) {
         const shallow = t.callExpression(helper('signal'), [t.cloneNode(init, true)])
@@ -147,7 +173,7 @@ function transformState(
       }
       if (parent.isObjectProperty() && parent.node.shorthand) parent.node.shorthand = false
       const read = t.memberExpression(t.identifier(path.node.name), t.identifier('value'))
-      path.replaceWith(contexts.reads.has(binding.identifier) ? unboundRead(path, read) : read)
+      path.replaceWith(unboundRead(path, read))
       path.skip()
     },
     AssignmentExpression(path) {
@@ -161,17 +187,20 @@ function transformState(
       }
     },
   })
-  return tracked
+  return { tracked, sensitiveFields, sources, readonlySources: contexts.readonlySources }
 }
 
 function jsxName(name: t.JSXIdentifier | t.JSXNamespacedName) {
   return t.isJSXIdentifier(name) ? name.name : name.namespace.name + ':' + name.name.name
 }
 
-function componentName(name: t.JSXIdentifier | t.JSXMemberExpression): t.Expression {
+function componentName(
+  name: t.JSXIdentifier | t.JSXMemberExpression,
+  source?: t.Expression,
+): t.Expression {
   return t.isJSXIdentifier(name)
-    ? t.identifier(name.name)
-    : t.memberExpression(componentName(name.object), t.identifier(name.property.name))
+    ? (source ?? t.identifier(name.name))
+    : t.memberExpression(componentName(name.object, source), t.identifier(name.property.name))
 }
 
 function isSvg(path: NodePath<t.JSXElement>) {
@@ -322,6 +351,7 @@ function boundInput(node: t.JSXElement) {
 }
 
 function plugin({
+  filename = 'Component.tsx',
   server = false,
   debug = false,
   hydrate = false,
@@ -346,19 +376,30 @@ function plugin({
         }
         // Direct eval can call or reassign a component without leaving a binding reference.
         const dynamicScope = program.scope.hasGlobal('eval')
+        program.traverse({ JSXElement: actionButton })
         transformCommunication(program, server)
         const enabled = automaticMode(program, automatic)
         const keyedImport = lowerKeyedMaps(program, enabled)
         if (!dynamicScope) inlineComponents(program)
         const trace = debug && !server
         const debugStore = trace && store === '@bingox/store'
-        const tracked = transformState(program, helper, enabled, trace, debugStore)
+        const { tracked, sensitiveFields, sources, readonlySources } = transformState(
+          program,
+          helper,
+          enabled,
+          trace,
+          debugStore,
+          server,
+          filename,
+        )
         const lists = planLists(program)
         keyedImport?.remove()
         const projected = dynamicScope
           ? undefined
           : projectProps(program, !server && !hydrate && !hot && !debug && runtime === 'bingox')
-        if (!dynamicScope) transformDestructuredProps(program, projected?.specialized)
+        const tagProps = dynamicScope
+          ? undefined
+          : transformDestructuredProps(program, projected?.specialized)
         const lazy = (expr: t.Expression) => t.arrowFunctionExpression([], expr)
         const built = new WeakSet<t.Expression>()
         const hoisted: t.VariableDeclaration[] = []
@@ -458,6 +499,7 @@ function plugin({
           const props: (t.ObjectMethod | t.ObjectProperty)[] = []
           const attributes = path.isJSXElement() ? path.get('openingElement').get('attributes') : []
           let extendedField = false
+          let smart: ReturnType<typeof smartControl>
           for (const attrPath of attributes) {
             const attr = attrPath.node
             if (t.isJSXSpreadAttribute(attr)) throw compilerError(attrPath, 'BINGO_SPREAD')
@@ -466,10 +508,13 @@ function plugin({
               ? attr.value.expression
               : (attr.value ?? t.booleanLiteral(true))
             if (!t.isExpression(expr)) throw compilerError(attrPath, 'BINGO_ATTRIBUTE')
+            if (key.startsWith('bind:') && t.isMemberExpression(expr)) {
+              checkBinding(attrPath, expr, tracked, readonlySources)
+            }
             if (!native) {
               if (key.startsWith('bind:')) {
                 const model = key.slice(5)
-                const update = componentModel(attrPath, model, expr, opening!.attributes, tracked)
+                const update = componentModel(attrPath, model, expr, opening!.attributes)
                 props.push(getter(model, expr), update)
                 continue
               }
@@ -503,6 +548,10 @@ function plugin({
             }
             let value: t.Expression
             if (key.startsWith('bind:')) {
+              smart = smartControl(attrPath, opening!, key)
+              if (smart) extendedField = true
+              if (key === 'bind:value' && t.isJSXIdentifier(name, { name: 'select' }))
+                extendedField = true
               if (key === 'bind:values' || key === 'bind:committed') {
                 extendedField = true
                 // The control must keep the same kind throughout its lifetime.
@@ -536,7 +585,8 @@ function plugin({
                 }
               }
               if (
-                !['bind:value', 'bind:checked', 'bind:committed', 'bind:values'].includes(key) ||
+                (!smart &&
+                  !['bind:value', 'bind:checked', 'bind:committed', 'bind:values'].includes(key)) ||
                 !t.isMemberExpression(expr)
               ) {
                 throw compilerError(attrPath, 'BINGO_BINDING')
@@ -545,9 +595,6 @@ function plugin({
               if (binding && componentProps(binding.path)) {
                 throw compilerError(attrPath, 'BINGO_PROP_BINDING')
               }
-              if (binding && tracked.get(binding.identifier) === 'computed') {
-                throw compilerError(attrPath, 'BINGO_DERIVED_BINDING')
-              }
               if (
                 binding &&
                 tracked.get(binding.identifier) === 'signal' &&
@@ -555,6 +602,21 @@ function plugin({
                 t.isIdentifier(expr.property, { name: 'value' })
               ) {
                 props.push(t.objectProperty(t.stringLiteral(key), expr.object))
+                continue
+              }
+              // Smart controls can commit after the originating event. Pass
+              // the receiver and key together so a draft cannot change owners.
+              if (smart && !t.isSuper(expr.object) && !t.isPrivateName(expr.property)) {
+                const property =
+                  !expr.computed && t.isIdentifier(expr.property)
+                    ? t.stringLiteral(expr.property.name)
+                    : expr.property
+                props.push(
+                  t.objectProperty(
+                    t.stringLiteral(key),
+                    lazy(t.arrayExpression([expr.object, property])),
+                  ),
+                )
                 continue
               }
               const input = path.scope.generateUidIdentifier('input')
@@ -584,6 +646,7 @@ function plugin({
             }
           }
           let out: t.CallExpression
+          let dynamicTag: t.Expression | undefined
           if (!name) out = t.callExpression(helper('fragment'), [t.arrayExpression(children)])
           else if (native && t.isJSXIdentifier(name)) {
             const svg = path.isJSXElement() && isSvg(path)
@@ -620,7 +683,14 @@ function plugin({
             }
             const args: t.Expression[] = [
               t.stringLiteral(name.name),
-              source ?? (props.length ? t.objectExpression(props) : t.nullLiteral()),
+              smart
+                ? t.callExpression(helper('smartInput'), [
+                    t.objectExpression(props),
+                    t.stringLiteral(smart.name),
+                    smart.codec,
+                    t.booleanLiteral(server),
+                  ])
+                : (source ?? (props.length ? t.objectExpression(props) : t.nullLiteral())),
               source ? t.nullLiteral() : (single ?? t.arrayExpression(children)),
             ]
             if (svg) args.push(t.booleanLiteral(true))
@@ -636,11 +706,25 @@ function plugin({
                   children.length === 1 ? children[0] : t.arrayExpression(children),
                 ),
               )
+            // Evaluate only the selector in the surrounding binding. Component setup
+            // stays untracked and the previous view is disposed when the selector changes.
+            const root = tagRoot(name)
+            const binding = path.scope.getBinding(root.name)
+            dynamicTag = tagProps?.get(root)
+            if (!dynamicTag && binding && tracked.has(binding.identifier))
+              dynamicTag = t.memberExpression(t.identifier(root.name), t.identifier('value'))
+            if (
+              !dynamicTag &&
+              binding &&
+              t.isJSXMemberExpression(name) &&
+              (componentProps(binding.path) || reactiveMember(binding.path, sources))
+            )
+              dynamicTag = t.identifier(root.name)
             const plan = t.isJSXElement(node) ? lists.get(node) : undefined
             out = plan
               ? t.callExpression(helper('listBlock'), [t.objectExpression(props), ...plan])
               : t.callExpression(helper('component'), [
-                  componentName(name),
+                  componentName(name, dynamicTag),
                   (t.isJSXElement(node) ? projected?.calls.get(node) : undefined) ??
                     t.objectExpression(props),
                 ])
@@ -692,23 +776,26 @@ function plugin({
             else if (!control && (count > 1 || props.length > 0))
               out = hoist(shell, projected?.direct.has(node))
           }
-          built.add(out)
-          t.inherits(out, node)
+          const result = dynamicTag ? lazy(out) : out
+          built.add(result)
+          t.inherits(result, node)
           path.replaceWith(
             path.parentPath.isJSXElement() || path.parentPath.isJSXFragment()
-              ? t.jsxExpressionContainer(out)
-              : out,
+              ? t.jsxExpressionContainer(result)
+              : result,
           )
         }
         program.traverse({ JSXElement: { exit: lower }, JSXFragment: { exit: lower } })
         projected?.finish()
-        if (hot && !server && !dynamicScope)
+        if (hot && !server && !dynamicScope) {
+          for (const field of sensitiveFields) tracked.delete(field)
           hotEntry(program, runtime, tracked, helpers, hotRuntime)
+        }
         if (hoisted.length) program.unshiftContainer('body', hoisted)
         const imports = new Map<string, t.ImportSpecifier[]>()
         for (const [key, id] of helpers) {
           const source =
-            key === 'formElement'
+            key === 'formElement' || key === 'smartInput'
               ? 'bingox/forms'
               : key === 'deepSignal' || key === 'reactive'
                 ? debugStore

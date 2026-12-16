@@ -81,8 +81,10 @@ export function createMatcher(routes: RouteTree) {
         throw new Error('BingoX router: invalid route pattern ' + key)
       const child = key.replace(/^\//, '')
       const path = child ? parent + '/' + child : parent || '/'
-      if ((layouts.length || typeof value !== 'function') && path.includes(':')) {
+      if (path.includes(':')) {
         const names = partsOf(path).filter((part) => part.startsWith(':'))
+        if (names.includes(':'))
+          throw new Error('BingoX router: unnamed route parameter in ' + path)
         if (new Set(names).size !== names.length)
           throw new Error('BingoX router: duplicate route parameter in ' + path)
       }

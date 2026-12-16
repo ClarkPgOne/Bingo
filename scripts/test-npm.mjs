@@ -7,7 +7,7 @@ import { join, resolve } from 'node:path'
 
 const json = (file) => JSON.parse(readFileSync(file, 'utf8'))
 const { version } = json('package.json')
-const base = resolve('dist/npm', version)
+const base = resolve('dist/development/npm', version)
 const scratch = mkdtempSync(join(tmpdir(), 'bingox-npm-'))
 const archive = (name) => join(base, name + '-' + version + '.tgz')
 const run = (cmd, args) =>
@@ -59,7 +59,10 @@ try {
     `
     import assert from 'node:assert/strict'
     import { createRoot, signal, effect, flushSync } from 'bingox'
-    import { createContext, inject, provide } from 'bingox/components'
+    import { createContext, inject, provide, traceContext } from 'bingox/components'
+    import { ErrorBoundary } from 'bingox/errors'
+    assert.equal(typeof ErrorBoundary, 'function')
+    assert.equal(typeof traceContext, 'function')
     import { renderToString } from 'bingox/server'
     for (const name of ${JSON.stringify(entries)}) await import(name)
     const count = signal(0)
@@ -100,7 +103,10 @@ try {
     join(scratch, 'check.tsx'),
     `
     import { createRoot, signal } from 'bingox'
-    import { createContext, inject, provide } from 'bingox/components'
+    import { createContext, inject, provide, traceContext } from 'bingox/components'
+    import { ErrorBoundary } from 'bingox/errors'
+    const stopTrace: () => void = traceContext(event => String(event.kind))
+    const editor = <ErrorBoundary fallback={(_, retry)=><button onClick={retry}>Retry</button>}><span>Loaded</span></ErrorBoundary>
     import { renderToString } from 'bingox/server'
     const s = signal(0)
     const counter = createContext(s)

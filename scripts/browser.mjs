@@ -505,6 +505,34 @@ try {
     )
   }
   await checkCart(page, origin, folder)
+  await click('Quote')
+  const quote = page.getByRole('form', { name: 'Print quote' })
+  const quoteTotal = quote.locator('.cart-summary strong')
+  assert.equal(await quoteTotal.textContent(), '$40.00')
+  await quote.getByLabel('Posters price').fill('14.50')
+  await quote.getByLabel('Posters quantity').fill('3')
+  assert.equal(await quoteTotal.textContent(), '$58.50')
+  await quote.getByRole('button', { name: 'Save in tab' }).click()
+  await quote.getByText('Saved $58.50').waitFor()
+  await click('Counter')
+  await click('Quote')
+  assert.equal(await quoteTotal.textContent(), '$58.50')
+  for (const width of [320, 390, 521, 850, 1280, 1440]) {
+    await page.setViewportSize({ width, height: 902 })
+    assert.ok(
+      await page.evaluate(
+        () =>
+          document.documentElement.scrollWidth <= innerWidth &&
+          [...document.querySelectorAll('.tabs,.quote-demo')].every(
+            (el) => el.scrollWidth <= el.clientWidth + 1,
+          ),
+      ),
+      'Quote overflow at ' + width,
+    )
+    if (width === 320 || width === 1440) await capture('quote-' + width)
+  }
+  await click('Reset')
+  assert.equal(await quoteTotal.textContent(), '$40.00')
   await page.getByRole('button', { name: 'Props', exact: true }).click()
   const tickets = page.getByRole('region', { name: 'Workshop tickets' })
   const quantity = tickets.getByLabel('Seats selected')
@@ -515,7 +543,11 @@ try {
   assert.equal(await tickets.locator('.ticket-picker span').textContent(), '2 × $18 per seat')
   assert.match(await tickets.textContent(), /2 seats selectedTotal \$36/)
   const discount = tickets.getByRole('checkbox', { name: 'Save $6 per seat' })
+  const activity = tickets.locator('.context-activity')
+  await activity.locator('summary').click()
+  assert.match(await activity.textContent(), /Props provided the price/)
   await discount.check()
+  assert.match(await activity.locator('li').last().textContent(), /Price requested a change/)
   assert.equal(await tickets.locator('.ticket-picker span').textContent(), '2 × $12 per seat')
   assert.match(await tickets.textContent(), /2 seats selectedTotal \$24/)
   await tickets.getByRole('button', { name: 'Reset seats' }).click()

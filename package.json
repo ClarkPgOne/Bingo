@@ -29,6 +29,7 @@
     "bench:form-grid": "npm run build:lib && node scripts/form-grid.mjs",
     "test:touch": "npm run build && node scripts/touch-smoke.mjs",
     "test:frames": "npm run build:lib && node scripts/frame-smoke.mjs",
+    "test:regressions": "npm run build:lib && node scripts/regressions.mjs",
     "test:browser": "npm run build && node scripts/browser.mjs",
     "size": "npm run build:lib && node scripts/size.mjs",
     "test:retention": "npm run build:lib && node --expose-gc scripts/retention.mjs",

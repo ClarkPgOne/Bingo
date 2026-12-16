@@ -39,7 +39,12 @@ export interface Router<Result extends Navigation = Navigation> {
   View(): () => Child
 }
 
-type Outlet = Signal<RouteMatch | LayoutSlot | null>
+type Outlet = Signal<PageSlot | LayoutSlot | null>
+interface PageSlot {
+  page: RouteMatch['page']
+  params: RouteMatch['params']
+  query: Signal<URLSearchParams>
+}
 interface LayoutSlot {
   shell: MatchedLayout
   props: Signal<RouteMatch>
@@ -48,13 +53,15 @@ interface LayoutSlot {
 
 // Update only the first changed outlet. Mounted ancestors keep their scopes and
 // local DOM state, while their params and query getters observe the new match.
-function publish(outlet: Outlet, match: RouteMatch, depth = 0) {
+function publish(outlet: Outlet, match: RouteMatch, editQuery = false, depth = 0) {
   const shell = match.layouts[depth]
+  const old = outlet.value
   if (!shell) {
-    outlet.value = match
+    // A field editing this page's URL must not remount its own input.
+    if (editQuery && old && !('shell' in old)) old.query.value = match.query
+    else outlet.value = { page: match.page, params: match.params, query: signal(match.query) }
     return
   }
-  const old = outlet.value
   if (
     old &&
     'shell' in old &&
@@ -62,12 +69,12 @@ function publish(outlet: Outlet, match: RouteMatch, depth = 0) {
     old.shell.path === shell.path &&
     old.shell.pattern === shell.pattern
   ) {
-    publish(old.child, match, depth + 1)
+    publish(old.child, match, editQuery, depth + 1)
     old.props.value = match
     return
   }
   const child: Outlet = signal(null)
-  publish(child, match, depth + 1)
+  publish(child, match, false, depth + 1)
   outlet.value = { shell, props: signal(match), child }
 }
 
@@ -90,13 +97,33 @@ function render(outlet: Outlet, active?: () => boolean): () => Child {
       })
     }
     const { page, params, query } = slot
-    return page ? component(page, { params, query }) : null
+    return page
+      ? component(page, {
+          params,
+          get query() {
+            return query.value
+          },
+        })
+      : null
   }
 }
 
+type Source = 'navigate' | 'browser' | 'query'
 type Target = string | null
 function isPromise(value: GuardResult): value is PromiseLike<GuardDecision> {
   return value != null && typeof (value as PromiseLike<GuardDecision>).then === 'function'
+}
+
+// Race the raw promise before attaching any closures that reference the
+// navigation. A guard can share a never-settling promise across many routers.
+function waitForGuard(result: PromiseLike<GuardDecision>, abort: AbortSignal) {
+  let cancel!: () => void
+  const cancelled = new Promise<false>((resolve) => {
+    cancel = () => resolve(false)
+    abort.addEventListener('abort', cancel, { once: true })
+    if (abort.aborted) cancel()
+  })
+  return Promise.race([result, cancelled]).finally(() => abort.removeEventListener('abort', cancel))
 }
 
 /** Create inside a component or root. Fully synchronous guards still return booleans. */
@@ -147,6 +174,9 @@ export function createRouter(routes: RouteTree, options: RouterOptions = {}): Ro
     if (replace) history.replaceState(history.state, '', link(url))
     else if (mode === 'hash') location.hash = url
     else history.pushState(null, '', link(url))
+    // Notify query models after programmatic writes, redirects and rollbacks.
+    // This is distinct from a field edit, which must run the router guards.
+    window.dispatchEvent(new Event('bingox:location'))
   }
 
   function guard(
@@ -176,13 +206,14 @@ export function createRouter(routes: RouteTree, options: RouterOptions = {}): Ro
         evaluating = false
       }
       return isPromise(result)
-        ? Promise.resolve(result).then((action) => (currentRequest() ? decide(action) : null))
+        ? waitForGuard(result, abort).then((action) => (currentRequest() ? decide(action) : null))
         : decide(result)
     }
     return step(request)
   }
 
-  function transition(request: Target, replace: boolean, external: boolean): Navigation {
+  function transition(request: Target, replace: boolean, source: Source): Navigation {
+    const external = source !== 'navigate'
     if (disposed) return false
     const previous = untrack(() => current.value)
     if (!external && externalPending !== null && previous !== null) write(previous, true)
@@ -228,7 +259,9 @@ export function createRouter(routes: RouteTree, options: RouterOptions = {}): Ro
         if (external ? destination !== request : destination !== previous || replace)
           write(destination, replace)
         if (destination !== previous) {
-          untrack(() => publish(outlet, resolve(destination)))
+          const match = resolve(destination)
+          const editQuery = source === 'query' && previous?.split('?')[0] === match.path
+          untrack(() => publish(outlet, match, editQuery))
           current.value = destination
         }
       }
@@ -248,32 +281,21 @@ export function createRouter(routes: RouteTree, options: RouterOptions = {}): Ro
       }
       const result = guard(request, previous, abort, currentRequest)
       if (!(result instanceof Promise)) return accept(result)
-      // A superseded guard may ignore its abort signal or never settle.
-      // Race its result so callers can still await cancellation promptly.
       if (!abort.aborted) pending.value = true
-      let cancel: () => void
-      const cancelled = new Promise<null>((resolve) => {
-        cancel = () => resolve(null)
-        abort.addEventListener('abort', cancel, { once: true })
-        if (abort.aborted) cancel()
-      })
-      return Promise.race([result, cancelled])
-        .then(accept)
-        .catch(failed)
-        .finally(() => abort.removeEventListener('abort', cancel))
+      return result.then(accept).catch(failed)
     } catch (reason) {
       return failed(reason)
     }
   }
 
-  function start(request: Target, replace: boolean, external: boolean) {
+  function start(request: Target, replace: boolean, source: Source) {
     if (evaluating) throw new Error('BingoX router: return a redirect instead of calling navigate')
     // Aborting the preceding guard can synchronously start another navigation.
     // Only the newest call may publish its completion promise.
     const id = ++sequence
     let result: Navigation
     try {
-      result = transition(request, replace, external)
+      result = transition(request, replace, source)
     } catch (reason) {
       if (sequence === id) {
         latest = Promise.reject(reason)
@@ -285,7 +307,7 @@ export function createRouter(routes: RouteTree, options: RouterOptions = {}): Ro
     if (sequence === id) latest = completion
     // Browser events have no caller to catch a rejected promise. The same
     // rejection stays observable via ready and the reactive error getter.
-    if (external) void completion.catch(() => {})
+    if (source !== 'navigate') void completion.catch(() => {})
     return result
   }
 
@@ -294,12 +316,13 @@ export function createRouter(routes: RouteTree, options: RouterOptions = {}): Ro
     if (mode === 'hash' && 'newURL' in change && change.newURL && change.newURL !== location.href)
       return
     const request = read()
+    if (change.type === 'bingox:query' && request === null) return
     if (request !== null) {
       if (externalPending === request) return
       if (externalPending === null && request === untrack(() => current.value)) return
     }
     try {
-      start(request, true, true)
+      start(request, true, change.type === 'bingox:query' ? 'query' : 'browser')
     } catch {
       // Errors from synchronous browser guards are available on ready and error.
     }
@@ -307,12 +330,16 @@ export function createRouter(routes: RouteTree, options: RouterOptions = {}): Ro
   onCleanup(() => {
     disposed = true
     window.removeEventListener(event, sync)
+    window.removeEventListener('bingox:query', sync)
     running?.abort()
     running = undefined
     pending.value = false
   })
-  start(read(), true, true)
-  if (!disposed) window.addEventListener(event, sync)
+  start(read(), true, 'browser')
+  if (!disposed) {
+    window.addEventListener(event, sync)
+    window.addEventListener('bingox:query', sync)
+  }
   return {
     get path() {
       return current.value?.split('?')[0] ?? ''
@@ -330,7 +357,7 @@ export function createRouter(routes: RouteTree, options: RouterOptions = {}): Ro
       return error.value
     },
     href: (url: string) => link(localURL(url)),
-    navigate: (url: string, replace = false) => start(localURL(url), replace, false),
+    navigate: (url: string, replace = false) => start(localURL(url), replace, 'navigate'),
     View: () => render(outlet),
   }
 }

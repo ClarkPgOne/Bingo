@@ -1,6 +1,13 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import { flushSync, mount, onCleanup, signal } from 'bingox'
-import { createRouter, matchRoute, type RouteTree, type Router } from '@bingox/router'
+import { queryParam } from 'bingox/forms'
+import {
+  createRouter,
+  matchRoute,
+  type RouteTree,
+  type Router,
+  type RouteProps,
+} from '@bingox/router'
 
 const cleanups: (() => void)[] = []
 afterEach(() => {
@@ -237,4 +244,128 @@ it('rejects duplicate parameters inside the first layout prefix before matching 
   const layout = () => null
   const tree: RouteTree = { '/teams/:id/projects/:id': { layout, children: { '': layout } } }
   expect(() => matchRoute(tree, '/teams/a/projects/b')).toThrow(/duplicate route parameter/)
+})
+it.each(['history', 'hash'] as const)(
+  'keeps query models and retained route views in sync in %s mode',
+  (mode) => {
+    const prefix = mode === 'hash' ? '/#' : '/shop'
+    history.replaceState(null, '', prefix + '/list?q=start')
+    const host = document.createElement('div')
+    document.body.append(host)
+    let router!: Router
+    function Search(props: RouteProps) {
+      let term = queryParam('q', '', { mode })
+      return (
+        <section>
+          <input bind:value={term} />
+          <output>{props.query.get('q')}</output>
+        </section>
+      )
+    }
+    const stop = mount(() => {
+      const model = queryParam.cell<string>('q', '', { mode })
+      router = createRouter(
+        {
+          '/': {
+            layout: (props) => (
+              <main>
+                <b>{props.query.get('q')}</b>
+                {props.children}
+              </main>
+            ),
+            children: { list: Search, other: Search },
+          },
+        },
+        { mode, base: mode === 'history' ? '/shop' : '/' },
+      )
+      return (
+        <div>
+          <i>{model.value}</i>
+          <router.View />
+        </div>
+      )
+    }, host)
+    cleanups.push(() => {
+      stop()
+      host.remove()
+    })
+    router.navigate('/other?q=next', true)
+    flushSync()
+    expect(host.querySelector('i')!.textContent).toBe('next')
+    const input = host.querySelector('input')!
+    input.focus()
+    input.value = 'a & b'
+    input.dispatchEvent(new Event('input', { bubbles: true }))
+    flushSync()
+    expect(router.url).toBe('/other?q=a+%26+b')
+    expect(host.querySelector('b')!.textContent).toBe('a & b')
+    expect(host.querySelector('output')!.textContent).toBe('a & b')
+    expect(document.activeElement).toBe(input)
+    stop()
+    history.replaceState(null, '', prefix + '/list?q=later')
+    window.dispatchEvent(new Event('bingox:query'))
+    expect(router.url).toBe('/other?q=a+%26+b')
+  },
+)
+
+it('restores all query models after a guard cancels a field change', async () => {
+  history.replaceState({ token: 42 }, '', '/list?q=kept')
+  const host = document.createElement('div')
+  let router!: Router
+  const field = () => queryParam.cell<string>('q', '')
+  let first!: ReturnType<typeof field>, second!: ReturnType<typeof field>
+  const stop = mount(() => {
+    first = field()
+    router = createRouter(
+      { '/list': () => 'List' },
+      {
+        mode: 'history',
+        beforeEach(to) {
+          if (to.query.get('q') === 'blocked') return Promise.resolve(false)
+          return true
+        },
+      },
+    )
+    second = field()
+    return <router.View />
+  }, host)
+  cleanups.push(stop)
+  first.value = 'blocked'
+  expect(await router.ready).toBe(false)
+  expect(first.value).toBe('kept')
+  expect(second.value).toBe('kept')
+  expect(location.search).toBe('?q=kept')
+  expect(history.state).toEqual({ token: 42 })
+})
+
+it('rejects repeated names and unnamed parameters in flat route definitions', () => {
+  for (const path of ['/teams/:id/users/:id', '/items/:']) {
+    expect(() => matchRoute({ [path]: () => null }, '/')).toThrow(/parameter/)
+  }
+})
+it('restores the input value after a synchronous guard rejects a query edit', () => {
+  history.replaceState(null, '', '/list?q=kept')
+  function Editor() {
+    let term = queryParam('q', '')
+    return <input bind:value={term} />
+  }
+  const host = document.createElement('div')
+  const stop = mount(() => {
+    const router = createRouter(
+      { '/list': Editor },
+      {
+        mode: 'history',
+        beforeEach: (to) => to.query.get('q') !== 'blocked',
+      },
+    )
+    return <router.View />
+  }, host)
+  cleanups.push(stop)
+  const input = host.querySelector('input')!
+  input.value = 'blocked'
+  input.dispatchEvent(new Event('input'))
+  flushSync()
+  expect(location.search).toBe('?q=kept')
+  expect(host.querySelector('input')).toBe(input)
+  expect(input.value).toBe('kept')
 })
