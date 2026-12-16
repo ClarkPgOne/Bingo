@@ -1,6 +1,6 @@
 # Interactive state
 
-Use the matching compiler and runtime from the [local starter](../README.md#create-a-standalone-application). These are v1.2 development APIs. Run `npm run dev` and select **Quote** to edit a print order. Change the poster price to 14.50 and the quantity to 3. The total becomes $58.50. Switch examples and return to restore the draft. **Save in tab** writes a separate snapshot to session storage after a simulated delay.
+These APIs are available only in the **v1.2 workspace preview**. Run `npm run create:preview -- ../preview-app` in the development checkout for a standalone copy. Its four private vendor packages use `1.2.0-dev.0` so a mixed set can be detected during installation. The 1.1 starter and release archives exclude these APIs. In the framework checkout, run `npm run dev` and select **Quote** to edit a print order. Change the poster price to 14.50 and the quantity to 3. The total becomes $58.50. Switch examples and return to restore the draft. **Save in tab** writes a separate snapshot to session storage after a simulated delay.
 
 ## Edit an order
 

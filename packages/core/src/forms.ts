@@ -101,15 +101,14 @@ export function formElement(
   const {
     'bind:values': choices,
     'bind:committed': text,
+    // @preview-start
     'bind:smart': smart,
+    // @preview-end
     ref,
     ...ordinary
   } = props
   const node = element(tag, ordinary, children)
-  if (smart && (node instanceof HTMLInputElement || node instanceof HTMLTextAreaElement)) {
-    const attach = (smart as () => (input: typeof node) => void)()
-    attach(node)
-  } else if (choices && node instanceof HTMLSelectElement) multiple(node, choices as Binding, draft)
+  if (choices && node instanceof HTMLSelectElement) multiple(node, choices as Binding, draft)
   else if (node instanceof HTMLSelectElement && ordinary['bind:value']) {
     if (node.multiple) throw new TypeError('BingoX: use bind:values for multiple selects')
     // The scalar binding already owns change events and numeric coercion.
@@ -120,6 +119,12 @@ export function formElement(
     })
   } else if (text && (node instanceof HTMLInputElement || node instanceof HTMLTextAreaElement))
     committed(node, text as Binding)
+  // @preview-start
+  else if (smart && (node instanceof HTMLInputElement || node instanceof HTMLTextAreaElement)) {
+    const attach = (smart as () => (input: typeof node) => void)()
+    attach(node)
+  }
+  // @preview-end
   else throw new TypeError('BingoX: incompatible form control')
   if (ref) {
     const callback = (ref as () => (element: Element) => void)()
@@ -127,6 +132,8 @@ export function formElement(
   }
   return node
 }
+
+// @preview-start
 export interface InputBinding<T> {
   format(value: T): string
   parse(text: string): T | undefined
@@ -395,3 +402,4 @@ queryParam.cell = <T extends ParamValue>(
     },
   }
 }
+// @preview-end

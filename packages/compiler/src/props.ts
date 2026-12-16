@@ -300,7 +300,11 @@ function usesArguments(body: t.Node) {
 // A private component whose first operation snapshots its only prop does not
 // need a wrapper object. Every call site must be known and pass an inert value.
 // Keep the component boundary so setup still runs outside the caller's effect.
-export function projectProps(program: NodePath<t.Program>, patterns: boolean) {
+export function projectProps(
+  program: NodePath<t.Program>,
+  patterns: boolean,
+  reactiveProps: boolean,
+) {
   const calls = new WeakMap<t.JSXElement, t.Expression>()
   const direct = new WeakSet<t.JSXElement | t.JSXFragment>()
   const renderers: (() => void)[] = []
@@ -412,7 +416,7 @@ export function projectProps(program: NodePath<t.Program>, patterns: boolean) {
         const binding = ref.scope.getBinding(value.name)
         // Live destructured props lower to reads after projection. They cannot
         // be passed as a stable argument even when the binding is constant.
-        if (binding && isDestructuredProp(binding.path)) return
+        if (reactiveProps && binding && isDestructuredProp(binding.path)) return
         if (!binding?.constant || (binding.kind !== 'param' && binding.kind !== 'const')) return
       }
       sites.push([tag.parentPath.node, value])

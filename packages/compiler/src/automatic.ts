@@ -120,6 +120,7 @@ export function inferCalculation(
   path: NodePath<t.VariableDeclarator>,
   expression: t.Expression,
   sources: Map<t.Identifier, AutomaticSource>,
+  reactiveProps: boolean,
 ) {
   if (t.isIdentifier(unwrap(expression))) return false
   let reactive = false
@@ -132,7 +133,8 @@ export function inferCalculation(
       if (sources.get(binding.identifier) === 'handle') return false
       if (
         sources.has(binding.identifier) ||
-        ((binding.path.node.end ?? Infinity) < (path.node.start ?? 0) &&
+        (reactiveProps &&
+          (binding.path.node.end ?? Infinity) < (path.node.start ?? 0) &&
           isDestructuredProp(binding.path))
       ) {
         reactive = true

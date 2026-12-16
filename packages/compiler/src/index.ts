@@ -1,6 +1,9 @@
 import { transformSync, type NodePath, type PluginObj } from '@babel/core'
 import * as t from '@babel/types'
-import { actionButton, fieldKey, passwordBinding, smartControl, stateMacro } from './features.js'
+import { passwordBinding } from './features.js'
+// @preview-start
+import { actionButton, fieldKey, smartControl, stateMacro } from './features.js'
+// @preview-end
 import { transformCommunication } from './communication.js'
 import { planContexts } from './context.js'
 import { isComponentFunction, tagRoot, unboundRead } from './component.js'
@@ -33,6 +36,8 @@ export interface CompileOptions {
   runtime?: string
   store?: string
   automatic?: boolean
+  /** Set to false to keep 1.0 setup snapshots for destructured component props. */
+  reactiveProps?: boolean
   hot?: boolean
   /** Shared dev-only context supplied by the Vite plugin. */
   hotRuntime?: string
@@ -48,7 +53,9 @@ type Helper =
   | 'component'
   | 'element'
   | 'formElement'
+  // @preview-start
   | 'smartInput'
+  // @preview-end
   | 'fragment'
   | 'template'
   | 'listBlock'
@@ -64,10 +71,11 @@ function transformState(
   enabled: (path: NodePath) => boolean,
   debug: boolean,
   debugStore: boolean,
+  reactiveProps: boolean,
   server: boolean,
   filename: string,
 ) {
-  const contexts = planContexts(program)
+  const contexts = planContexts(program, reactiveProps)
   const sources = new Map<t.Identifier, AutomaticSource>()
   const sensitiveFields = new Set<t.Identifier>()
   const tracked = new Map<t.Identifier, 'signal' | 'computed'>()
@@ -89,6 +97,7 @@ function transformState(
       }
       const sensitive = passwordBinding(path, id.name)
       if (sensitive) sensitiveFields.add(id)
+      // @preview-start
       const special = stateMacro(path, kind, helper, server, filename, sensitive)
       if (special) {
         id.typeAnnotation = null
@@ -97,6 +106,7 @@ function transformState(
         tracked.set(id, special)
         return
       }
+      // @preview-end
       const providers = !auto && contexts.deep.get(id)
       const deep = (auto || providers) && init ? collection(init) : undefined
       let mode: 'signal' | 'computed'
@@ -116,7 +126,7 @@ function transformState(
         kind === 'const' &&
         init &&
         auto &&
-        (inferred = inferCalculation(path, init, sources))
+        (inferred = inferCalculation(path, init, sources, reactiveProps))
       ) {
         mode = 'computed'
         path.node.init = t.callExpression(helper('computed'), [t.arrowFunctionExpression([], init)])
@@ -134,13 +144,15 @@ function transformState(
         mode = 'computed'
         init.callee = helper('computed')
       } else return
-      const primitive =
-        kind === 'let' &&
-        (t.isStringLiteral(init) || t.isNumericLiteral(init) || t.isBooleanLiteral(init))
       if (!sensitive && t.isCallExpression(path.node.init)) {
         if (deep ? debugStore : debug) path.node.init.arguments.push(t.stringLiteral(id.name))
+        // @preview-start
+        const primitive =
+          kind === 'let' &&
+          (t.isStringLiteral(init) || t.isNumericLiteral(init) || t.isBooleanLiteral(init))
         if (primitive && !server)
           path.node.init.arguments.push(t.stringLiteral(fieldKey(path, id.name)))
+        // @preview-end
       }
       if (providers && init && deep && t.isCallExpression(path.node.init)) {
         const shallow = t.callExpression(helper('signal'), [t.cloneNode(init, true)])
@@ -358,6 +370,7 @@ function plugin({
   runtime = server ? 'bingox/server' : hydrate ? 'bingox/hydrate' : 'bingox',
   store = '@bingox/store',
   automatic = false,
+  reactiveProps = true,
   hot = false,
   hotRuntime,
 }: CompileOptions): PluginObj {
@@ -376,7 +389,9 @@ function plugin({
         }
         // Direct eval can call or reassign a component without leaving a binding reference.
         const dynamicScope = program.scope.hasGlobal('eval')
+        // @preview-start
         program.traverse({ JSXElement: actionButton })
+        // @preview-end
         transformCommunication(program, server)
         const enabled = automaticMode(program, automatic)
         const keyedImport = lowerKeyedMaps(program, enabled)
@@ -389,6 +404,7 @@ function plugin({
           enabled,
           trace,
           debugStore,
+          reactiveProps,
           server,
           filename,
         )
@@ -396,10 +412,15 @@ function plugin({
         keyedImport?.remove()
         const projected = dynamicScope
           ? undefined
-          : projectProps(program, !server && !hydrate && !hot && !debug && runtime === 'bingox')
-        const tagProps = dynamicScope
-          ? undefined
-          : transformDestructuredProps(program, projected?.specialized)
+          : projectProps(
+              program,
+              !server && !hydrate && !hot && !debug && runtime === 'bingox',
+              reactiveProps,
+            )
+        const tagProps =
+          dynamicScope || !reactiveProps
+            ? undefined
+            : transformDestructuredProps(program, projected?.specialized)
         const lazy = (expr: t.Expression) => t.arrowFunctionExpression([], expr)
         const built = new WeakSet<t.Expression>()
         const hoisted: t.VariableDeclaration[] = []
@@ -499,7 +520,9 @@ function plugin({
           const props: (t.ObjectMethod | t.ObjectProperty)[] = []
           const attributes = path.isJSXElement() ? path.get('openingElement').get('attributes') : []
           let extendedField = false
+          // @preview-start
           let smart: ReturnType<typeof smartControl>
+          // @preview-end
           for (const attrPath of attributes) {
             const attr = attrPath.node
             if (t.isJSXSpreadAttribute(attr)) throw compilerError(attrPath, 'BINGO_SPREAD')
@@ -548,8 +571,16 @@ function plugin({
             }
             let value: t.Expression
             if (key.startsWith('bind:')) {
+              let valid = ['bind:value', 'bind:checked', 'bind:committed', 'bind:values'].includes(
+                key,
+              )
+              // @preview-start
               smart = smartControl(attrPath, opening!, key)
-              if (smart) extendedField = true
+              if (smart) {
+                valid = true
+                extendedField = true
+              }
+              // @preview-end
               if (key === 'bind:value' && t.isJSXIdentifier(name, { name: 'select' }))
                 extendedField = true
               if (key === 'bind:values' || key === 'bind:committed') {
@@ -584,11 +615,7 @@ function plugin({
                   throw compilerError(attrPath, 'BINGO_FORM_BINDING')
                 }
               }
-              if (
-                (!smart &&
-                  !['bind:value', 'bind:checked', 'bind:committed', 'bind:values'].includes(key)) ||
-                !t.isMemberExpression(expr)
-              ) {
+              if (!valid || !t.isMemberExpression(expr)) {
                 throw compilerError(attrPath, 'BINGO_BINDING')
               }
               const binding = t.isIdentifier(expr.object) && path.scope.getBinding(expr.object.name)
@@ -604,6 +631,7 @@ function plugin({
                 props.push(t.objectProperty(t.stringLiteral(key), expr.object))
                 continue
               }
+              // @preview-start
               // Smart controls can commit after the originating event. Pass
               // the receiver and key together so a draft cannot change owners.
               if (smart && !t.isSuper(expr.object) && !t.isPrivateName(expr.property)) {
@@ -619,6 +647,7 @@ function plugin({
                 )
                 continue
               }
+              // @preview-end
               const input = path.scope.generateUidIdentifier('input')
               value = t.arrayExpression([
                 lazy(expr),
@@ -681,16 +710,20 @@ function plugin({
               )
                 source = member.object
             }
+            let properties: t.Expression =
+              source ?? (props.length ? t.objectExpression(props) : t.nullLiteral())
+            // @preview-start
+            if (smart)
+              properties = t.callExpression(helper('smartInput'), [
+                t.objectExpression(props),
+                t.stringLiteral(smart.name),
+                smart.codec,
+                t.booleanLiteral(server),
+              ])
+            // @preview-end
             const args: t.Expression[] = [
               t.stringLiteral(name.name),
-              smart
-                ? t.callExpression(helper('smartInput'), [
-                    t.objectExpression(props),
-                    t.stringLiteral(smart.name),
-                    smart.codec,
-                    t.booleanLiteral(server),
-                  ])
-                : (source ?? (props.length ? t.objectExpression(props) : t.nullLiteral())),
+              properties,
               source ? t.nullLiteral() : (single ?? t.arrayExpression(children)),
             ]
             if (svg) args.push(t.booleanLiteral(true))
@@ -795,7 +828,10 @@ function plugin({
         const imports = new Map<string, t.ImportSpecifier[]>()
         for (const [key, id] of helpers) {
           const source =
-            key === 'formElement' || key === 'smartInput'
+            // @preview-start
+            key === 'smartInput' ||
+            // @preview-end
+            key === 'formElement'
               ? 'bingox/forms'
               : key === 'deepSignal' || key === 'reactive'
                 ? debugStore

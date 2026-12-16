@@ -10,8 +10,9 @@ const packages = resolve(here, '..')
 const json = async (path) => JSON.parse(await readFile(path, 'utf8'))
 const workspace = await json(join(packages, '../package.json'))
 const compiler = await json(join(packages, 'compiler/package.json'))
-// Use the same public JS subpaths in the starter, standalone npm package and workspace.
+// The private playground and the released starter have distinct entry sets and peers.
 const coreManifest = await json(join(packages, 'core/package.json'))
+const version = coreManifest.previewVersion ?? workspace.version
 const entries = Object.keys(coreManifest.exports)
   .filter((key) => key.startsWith('./') && !key.endsWith('.css'))
   .map((key) => key.slice(2))
@@ -50,6 +51,8 @@ for (const pkg of ['core', 'router', 'store', 'vite-plugin']) {
     '@babel/types': compiler.dependencies['@babel/types'],
   }
   await build({
+    // Keep checkout and temporary paths out of generated bundle comments.
+    absWorkingDir: dirname(packages),
     entryPoints: [join(src, 'index.js')],
     bundle: !store,
     format: 'esm',
@@ -66,6 +69,7 @@ for (const pkg of ['core', 'router', 'store', 'vite-plugin']) {
     // Share the core owner and the store's canonical proxy cache across optional entries.
     const modules = core ? [...entries, 'row-key', 'readonly-context'] : ['deep', 'debug']
     await build({
+      absWorkingDir: dirname(packages),
       entryPoints: modules.map((name) => join(src, name + '.js')),
       bundle: false,
       format: 'esm',
@@ -77,7 +81,7 @@ for (const pkg of ['core', 'router', 'store', 'vite-plugin']) {
   await manifest(dir, {
     name: core ? 'bingox' : '@bingox/' + pkg,
     license: workspace.license,
-    version: workspace.version,
+    version,
     type: 'module',
     private: true,
     main: './index.js',
@@ -97,7 +101,7 @@ for (const pkg of ['core', 'router', 'store', 'vite-plugin']) {
           },
         }
       : {}),
-    ...(usesCore ? { peerDependencies: { bingox: workspace.version } } : {}),
+    ...(usesCore ? { peerDependencies: { bingox: version } } : {}),
     ...(plugin ? { dependencies: babel, peerDependencies: { vite: '^7.0.0' } } : {}),
   })
   for (const module of core ? ['core', 'reactivity', 'scheduler', 'runtime-dom'] : [pkg]) {

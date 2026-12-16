@@ -38,8 +38,14 @@ jobs:
         run: npm run test:regressions
       - name: Test the standalone npm packages offline
         run: npm run test:npm
+      - name: Upgrade the verified 1.0.0 runtime and starter in three browsers
+        run: node scripts/test-upgrade.mjs
+      - name: Check production chunks, navigation and retained application state
+        run: node scripts/test-application.mjs --long
       - name: Verify the installer, site, editor, forms, hot updates, SSR and static generation
         run: npm run test:delivery
+      - name: Check release versions, package inventories and delivery checksums
+        run: npm run verify:release
       - name: Check out the base revision for performance comparisons
         if: env.PERFORMANCE_BASE != '' && env.PERFORMANCE_BASE != '0000000000000000000000000000000000000000'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -71,6 +77,8 @@ jobs:
         with:
           name: bingox-delivery
           path: |
+            test-results/application.json
+            test-results/release.json
             dist/development/BingoX-*.tar.gz
             dist/development/BingoX-*.sha256
             dist/development/npm/*/*.tgz

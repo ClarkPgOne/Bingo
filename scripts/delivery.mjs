@@ -14,7 +14,7 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 
 const { version } = JSON.parse(readFileSync('package.json', 'utf8'))
-assert.match(version, /^\d+\.\d+\.\d+$/)
+assert.match(version, /^\d+\.\d+\.\d+(?:-rc\.\d+)?$/)
 const name = 'BingoX-' + version
 const staging = mkdtempSync(join(tmpdir(), 'bingo-delivery-'))
 const folder = join(staging, name)
@@ -36,7 +36,11 @@ try {
     ['dist/site', 'site'],
     ['examples/server/dist/static', 'static'],
     ['tools/devtools/dist', 'devtools'],
-    ['dist/editor', 'editor'],
+    [
+      'dist/editor/bingox-snippets-' + version + '.vsix',
+      'editor/bingox-snippets-' + version + '.vsix',
+    ],
+    ['dist/editor/bingox.code-snippets', 'editor/bingox.code-snippets'],
     // These snapshots belong to the original Bingo builds, independent of the package version.
     ['benchmarks/results/v1.0.0', 'benchmarks/5bedd36'],
     ['benchmarks/results/v1.1.0', 'benchmarks/5331c59'],
@@ -50,7 +54,9 @@ try {
   assert.ok(notes.startsWith('# BingoX ' + version + '\n'))
   writeFileSync(
     join(folder, 'README.md'),
-    '# BingoX development build\n\nThis preview uses local workspace packages. It may include unreleased features. See site/communication.html for the current component API.\n\n' +
+    '# BingoX ' +
+      version +
+      '\n\nSee site/migration.html for upgrades and site/api.html for the packaged API. Workspace experiments are excluded.\n\n' +
       notes.slice(notes.indexOf('### Local archives'), notes.indexOf('### Building from source')) +
       '## Explore BingoX\n\nOpen site/index.html for the guides. Serve the site directory with a static HTTP server to run its playground. The static directory holds the pre-rendered example. The devtools directory contains the unpacked Chromium panel. The editor directory provides code snippets.\n',
   )

@@ -45,6 +45,10 @@ it('builds a portable app and refuses to overwrite an existing directory', () =>
     })
     expect(readFileSync(join(dir, 'LICENSE'), 'utf8')).toBe(readFileSync('LICENSE', 'utf8'))
   }
+  const workspace = JSON.parse(readFileSync('packages/core/package.json', 'utf8'))
+  expect(core.version).toBe(workspace.previewVersion)
+  expect(core.version).not.toBe(workspace.version)
+  expect(core.exports['./memory']).toBeDefined()
   expect(router.peerDependencies.bingox).toBe(core.version)
   expect(existsSync(join(target, 'vendor/router', router.types))).toBe(true)
   expect(existsSync(join(target, 'vendor/core/core/index.d.ts'))).toBe(true)

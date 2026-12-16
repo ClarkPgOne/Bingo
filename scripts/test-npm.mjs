@@ -50,7 +50,11 @@ try {
   const source = readFileSync(join(scratch, 'sample/src/main.tsx'), 'utf8')
   assert.ok(source.includes("from 'bingox'"))
   const core = json(join(scratch, 'node_modules/bingox/package.json'))
-  assert.deepEqual(json(join(scratch, 'sample/vendor/core/package.json')).exports, core.exports)
+  const bundled = json(join(scratch, 'sample/vendor/core/package.json'))
+  assert.equal(bundled.version, version)
+  assert.equal(core.previewVersion, undefined)
+  assert.equal(bundled.previewVersion, undefined)
+  assert.deepEqual(bundled.exports, core.exports)
   const entries = Object.keys(core.exports)
     .filter((k) => !k.endsWith('.css'))
     .map((k) => 'bingox' + k.slice(1))
@@ -65,6 +69,9 @@ try {
     assert.equal(typeof traceContext, 'function')
     import { renderToString } from 'bingox/server'
     for (const name of ${JSON.stringify(entries)}) await import(name)
+    for(const key of ['async','memory','compute']) {
+      await assert.rejects(import('bingox/' + key), { code: 'ERR_PACKAGE_PATH_NOT_EXPORTED' })
+    }
     const count = signal(0)
     const counter = createContext(signal(-1))
     const mode = createContext('light')
@@ -105,6 +112,12 @@ try {
     import { createRoot, signal } from 'bingox'
     import { createContext, inject, provide, traceContext } from 'bingox/components'
     import { ErrorBoundary } from 'bingox/errors'
+    // @ts-expect-error Only preview builds can name remembered signal fields.
+    signal(1, 'field')
+    // @ts-expect-error The stable form entry does not include codecs or query state.
+    import { defineBinding, queryParam } from 'bingox/forms'
+    // @ts-expect-error Preview state must not resolve in the stable package.
+    import { remember } from 'bingox/memory'
     const stopTrace: () => void = traceContext(event => String(event.kind))
     const editor = <ErrorBoundary fallback={(_, retry)=><button onClick={retry}>Retry</button>}><span>Loaded</span></ErrorBoundary>
     import { renderToString } from 'bingox/server'

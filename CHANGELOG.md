@@ -1,12 +1,14 @@
 # Changelog
 
-## 1.1.0 (unreleased)
+## 1.1.0-rc.0 (local candidate)
+
+- [Upgrade from 1.0.0](docs/migration.md) with a choice of live props or `reactiveProps: false` for setup snapshots. Keep all existing entry points.
+- Check both npm archives against the [API reference](docs/api.md), the original published starter and a [multi-page warehouse workload](docs/application-checks.md). Exclude 1.2 preview code from the distribution.
 
 - Release error handlers on branch disposal so surviving detached effects report later failures to their caller.
 - Follow component tags from imported contexts, signals and reactive records. Diagnose read-only context bindings through destructuring and optional reads.
 - Submit explicitly selected empty values and commit form bindings before same-control JSX handlers regardless of attribute order.
 - Keep the full core within 4.5 KiB gzip. Map-backed lists cache the initial display order so the first swap can reuse unchanged rows.
-
 - Recover computed values after a handled error and isolate failing client views with `ErrorBoundary` from `bingox/errors`.
 - Keep a provider's own nested fields writable after a context update. Inspect provider and consumer relationships with `traceContext`.
 - Switch mutable JSX component tags, keep adjacent destructured props live and preserve the receiver of standalone function calls.

@@ -13,25 +13,40 @@ import {
 import { join, resolve } from 'node:path'
 import { tmpdir } from 'node:os'
 import assert from 'node:assert/strict'
+import { buildStable } from './stable.mjs'
 
 const json = (file) => JSON.parse(readFileSync(file, 'utf8'))
 const { version, engines } = json('package.json')
-const manifests = readdirSync('packages', { withFileTypes: true })
-  .filter((entry) => entry.isDirectory())
-  .map((entry) => entry.name)
-  .sort()
-  .map((dir) => [dir, json('packages/' + dir + '/package.json')])
-const names = new Set(manifests.map(([, pkg]) => pkg.name))
 const registry = process.argv.includes('--npm')
 const output = resolve('dist/development', registry ? 'npm' : 'release', version)
-const temp = mkdtempSync(join(tmpdir(), 'bingo-pack-'))
+const temp = mkdtempSync(join(tmpdir(), 'bingox-pack-'))
 const checksums = []
-mkdirSync(output, { recursive: true })
-
 try {
+  const packages = buildStable(join(temp, 'stable'))
+  if (process.argv[2] === '--starter') {
+    execFileSync(
+      process.execPath,
+      [join(packages, 'create-bingox/index.mjs'), ...process.argv.slice(3)],
+      { stdio: 'inherit' },
+    )
+  } else {
+    mkdirSync(output, { recursive: true })
+    assemble(packages)
+  }
+} finally {
+  rmSync(temp, { recursive: true, force: true })
+}
+
+function assemble(packages) {
+  const manifests = readdirSync(packages, { withFileTypes: true })
+    .filter((entry) => entry.isDirectory())
+    .map((entry) => entry.name)
+    .sort()
+    .map((dir) => [dir, json(join(packages, dir, 'package.json'))])
+  const names = new Set(manifests.map(([, pkg]) => pkg.name))
   for (const [dir, pkg] of manifests) {
     if (registry && dir !== 'create-bingox') continue
-    const src = resolve('packages', dir)
+    const src = resolve(packages, dir)
     const dest = join(temp, dir)
     assert.equal(pkg.version, version, pkg.name)
     assert.equal(pkg.license, 'MIT')
@@ -96,8 +111,6 @@ try {
   assert.equal(checksums.length, registry ? 2 : manifests.length)
   writeFileSync(join(output, 'SHA256SUMS'), checksums.join('\n') + '\n')
   console.log('Packed ' + checksums.length + ' packages into ' + output)
-} finally {
-  rmSync(temp, { recursive: true, force: true })
 }
 
 function publishable(
@@ -130,6 +143,11 @@ function publishable(
 }
 
 function pack(dest, pkg) {
+  if (pkg.name === 'bingox')
+    assert.deepEqual(
+      Object.keys(pkg.exports),
+      Object.keys(json(join(temp, 'stable/packages/core/package.json')).exports),
+    )
   const manifest = JSON.stringify(pkg, null, 2) + '\n'
   assert.ok(!manifest.includes('workspace:'), pkg.name)
   writeFileSync(join(dest, 'package.json'), manifest)
@@ -137,10 +155,26 @@ function pack(dest, pkg) {
     execFileSync(
       'npm',
       ['pack', '--json', '--offline', '--ignore-scripts', '--pack-destination', output],
-      { cwd: dest, encoding: 'utf8' },
+      {
+        cwd: dest,
+        encoding: 'utf8',
+        env: { ...process.env, npm_config_cache: join(temp, 'cache') },
+      },
     ),
   )
   const files = new Set(archive.files.map((f) => f.path))
+  for (const path of files) {
+    assert.doesNotMatch(path, /(?:^|\/)(?:memory|compute|async)\.(?:js|d\.ts)$/)
+    if (path.endsWith('.js') || path.endsWith('.d.ts')) {
+      const source = readFileSync(join(dest, path), 'utf8')
+      assert.doesNotMatch(source, /bingox-pack-[\w-]+[\\/]|\/Users\/|\/home\/runner\//, path)
+      assert.doesNotMatch(
+        source,
+        /\b(?:memoryScope|smartInput|queryParam|defineBinding|stateMacro|actionButton|fieldKey)\b|bind:(?:number|money|smart)|bingox\/(?:memory|compute|async)\b|@preview-/,
+        pkg.name + ' contains preview features in ' + path,
+      )
+    }
+  }
   assert.ok(files.has('LICENSE') && files.has('package.json'))
   if (registry) {
     assert.ok(files.has('README.md'))

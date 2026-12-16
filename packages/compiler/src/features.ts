@@ -1,5 +1,6 @@
 import type { NodePath } from '@babel/core'
 import * as t from '@babel/types'
+// @preview-start
 import { collection } from './automatic.js'
 import { compilerError } from './diagnostics.js'
 
@@ -29,6 +30,7 @@ export function fieldKey(path: NodePath<t.VariableDeclarator>, field: string, fi
   return [moduleName, component, field].join(':')
 }
 
+// @preview-end
 function passwordType(type: t.Expression): boolean {
   if (t.isConditionalExpression(type))
     return passwordType(type.consequent) || passwordType(type.alternate)
@@ -59,6 +61,7 @@ export function passwordBinding(path: NodePath<t.VariableDeclarator>, name: stri
   )
 }
 
+// @preview-start
 export function stateMacro(
   path: NodePath<t.VariableDeclarator>,
   kind: string,
@@ -107,6 +110,7 @@ export function stateMacro(
   }
 }
 
+// @preview-end
 function attribute(node: t.JSXOpeningElement, key: string) {
   return node.attributes.find(
     (attr): attr is t.JSXAttribute =>
@@ -120,6 +124,7 @@ function value(attr: t.JSXAttribute) {
   return t.booleanLiteral(true)
 }
 
+// @preview-start
 // Lower button sugar to the standard event, attributes and conditional child.
 // SSR, hydration and client mounts then share exactly the same semantics.
 export function actionButton(path: NodePath<t.JSXElement>) {
@@ -202,3 +207,4 @@ export function smartControl(path: NodePath, node: t.JSXOpeningElement, key: str
     throw compilerError(path, 'BINGO_FORM_BINDING')
   return { name, codec }
 }
+// @preview-end

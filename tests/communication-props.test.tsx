@@ -160,3 +160,42 @@ it('diagnoses attempts to bind a read-only prop directly', () => {
     }
   }
 })
+
+it('keeps setup snapshots through inference, context, emit and all rendering modes on opt-out', () => {
+  const source = `
+    import { derived } from 'bingox'
+    import { createContext, emit } from 'bingox/components'
+    const Count = createContext(0)
+    function Summary({ count: n = 1 }) {
+      'use bingox'
+      const amount = n * 2
+      Count.provide(n)
+      return <button onClick={() => emit('pick', n)}>{amount}</button>
+    }
+    function Total(props) {
+      const { amount } = props
+      const total = derived(() => amount * 3)
+      return <span>{total} / {props.amount}</span>
+    }
+  `
+  for (const mode of [{}, { server: true }, { hydrate: true }, { hot: true }, { debug: true }]) {
+    const code = compile(source, { ...mode, reactiveProps: false }).code
+    expect(code).toContain('count: n = 1')
+    expect(code).toContain('const amount = n * 2')
+    expect(code).toContain('Count.provide(n)')
+    expect(code).toContain('() => amount * 3')
+    expect(code).toContain('() => props.amount')
+  }
+  const live = compile(source).code
+  expect(live).toContain('Count.__bingoxLive')
+  expect(live).toEqual(compile(source, { reactiveProps: true }).code)
+})
+
+it('projects a forwarded setup snapshot without capturing live aliases by default', () => {
+  const source = `
+    function Card(props) { const text = props.title; return <i>{text}</i> }
+    function Forward({title}) { return <Card title={title}/> }
+  `
+  expect(compile(source, { reactiveProps: false }).code).toContain('_bg_component(Card, title)')
+  expect(compile(source).code).toContain('get "title"()')
+})

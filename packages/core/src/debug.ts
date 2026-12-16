@@ -94,8 +94,19 @@ function same(previous: unknown, next: unknown) {
     : Object.is(previous, next)
 }
 
-export function signal<T>(initial: T, name?: string, field?: string): Signal<T> {
-  const source = coreSignal(initial, field)
+export function signal<T>(
+  initial: T,
+  name?: string,
+  // @preview-start
+  field?: string,
+  // @preview-end
+): Signal<T> {
+  const source = coreSignal(
+    initial,
+    // @preview-start
+    field,
+    // @preview-end
+  )
   if (!name) return source
   const cell = capture()
   if (!cell) return source

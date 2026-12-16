@@ -1,0 +1,61 @@
+# Upgrade from BingoX 1.0.0
+
+Use this guide to test the 1.1 candidate on an application branch. The [release guide](release.md) distinguishes the published npm packages from the local candidate. Keep the old lockfile and vendor directory together in source control so you can roll back.
+
+## Upgrade a starter project
+
+1. In the framework checkout, run `npm run create:app -- ../upgrade-sample` to generate an empty project beside the checkout. To test the exact archive instead, use the [packaged starter](release.md#npm-packages). Choose a fresh destination.
+2. Compare the generated `package.json`, `tsconfig.json` and `vite.config.ts` with your app. Preserve application-specific options, dependencies and source files. If you edited `vendor/` locally, review the diff before replacing it.
+3. Replace `vendor/core`, `vendor/router`, `vendor/store` and `vendor/vite-plugin` together from the new project. Keep the four `file:vendor/…` dependency paths. A registry runtime installed on top of the vendored one can split the reactive graph.
+4. In the app, run `npm install` to refresh the lockfile. Check `npm ls bingox @bingox/router @bingox/store @bingox/vite-plugin` for a single matching set. Run `npm ci` and `npm run build`, then run your application tests. Restart the dev server after changing compiler options.
+5. Review the behavior checks below. Commit the four directories, lockfile and any migration changes together. To revert, restore that set from the prior app revision and rerun `npm ci`.
+
+For a runtime-only consumer, use `npm install /absolute/path/to/bingox-1.1.0-rc.0.tgz` in the application. Existing explicit `signal` and `computed` code needs no JSX plugin. The standalone package does not include the router or store.
+
+## Check prop reads
+
+An eligible destructured parameter or top-level `const` destructuring now reads the current value. This includes aliases and literal defaults. A setup assignment keeps the original value. Use an explicit read when that difference affects pricing, validation or event handlers.
+
+```tsx
+function Summary(props: { title: string }) {
+  const initial = props.title
+  const { title: current } = props
+  return <p>{initial} → {current}</p>
+}
+```
+
+When the parent changes the title from A to B, the default 1.1 compiler displays **A → B**. The 1.0 compiler displays **A → A**. A direct `{props.title}` expression stays live in both. Nested patterns, rest properties and defaults that call user code retain JavaScript destructuring behavior. See [live props and defaults](communication.md#live-props-and-defaults).
+
+To migrate gradually, set `reactiveProps: false` in the existing Vite plugin configuration. The same switch is available to `compile`. Use matching settings in server, hydration and client builds.
+
+```ts
+import { defineConfig } from 'vite'
+import bingox from '@bingox/vite-plugin'
+
+export default defineConfig({ plugins: [bingox({ hot: true, reactiveProps: false })] })
+```
+
+The switch restores snapshot semantics for destructuring. Other fixes and features stay enabled. Replace any intentional snapshots with explicit setup reads before removing the option.
+
+## Review interaction changes
+
+- **Form events** — same-control JSX handlers observe the committed model regardless of attribute order. If the handler needs the old value, keep it separately. Test composition and [multiple selection](forms.md) with your own input devices.
+- **Select controls** — an explicitly selected empty option submits an empty string. Check your form parser for the distinction between an absent field and an empty value. Recheck selection after async options arrive.
+- **Components** — align `bind:value` with `value` and `onUpdateValue`. Use either the shorthand or the explicit pair. Read shared records through context and ask the provider to update them using `useSetter()`. Supply the update function at the provider. See [component communication](communication.md).
+- **Routing and cleanup** — await guarded navigation and check whether it was accepted. Keep cleanup in the owning view. A disposed [error boundary](errors.md) can no longer catch errors from a detached observer.
+
+## Troubleshooting
+
+| Symptom | Check |
+| --- | --- |
+| Cannot resolve `bingox/components` or `bingox/errors` | Check the installed version and all four vendor snapshots. The 1.0.0 runtime predates both entries. |
+| A label changed after upgrade | Compare the setup and live reads above. If many components rely on snapshots, enable the compatibility option during migration. |
+| A context is read-only | Give the provider an update callback. Call `useSetter()` during descendant setup. Use [context tracing](communication-debug.md) to identify a closer provider. |
+| A list loses focus or state | Give every row a stable unique key. Keep a single runtime across the router, store and app. |
+| The Quote demo fails to compile | The [1.2 experiments](interactive-state.md) use a separate workspace starter. The 1.1 packages exclude them. |
+
+## What the upgrade test covers
+
+`npm run test:upgrade` checks the SHA-512 digests of both published 1.0.0 tarballs before installing them. It tests the [old consumer](../tests/fixtures/upgrade/consumer.mjs) and a [starter with an order screen](../tests/fixtures/upgrade/Orders.tsx) before and after replacement. It runs both 1.1 prop modes in Chromium, Firefox and WebKit and checks a fresh install from the updated lockfile. Use `BINGOX_BASELINE_DIR` for locally saved archives. The starter's build dependencies must also be cached to run with `npm_config_offline=true`.
+
+Check the [API inventory](api.md) and [larger application workload](application-checks.md) for additional coverage. These fixtures cannot cover every downstream integration.

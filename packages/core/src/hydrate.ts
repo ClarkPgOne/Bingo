@@ -302,12 +302,18 @@ function prepare(node: Element, props: Props | null) {
   const keys = new Set<string>()
   for (const key of Object.keys(props ?? {})) {
     if (/^on[A-Z]/.test(key) || key === 'ref') continue
+    // @preview-start
+    if (key === 'bind:smart') {
+      keys.add('value')
+      continue
+    }
+    // @preview-end
     keys.add(
       (key === 'className'
         ? 'class'
         : key === 'htmlFor'
           ? 'for'
-          : key === 'bind:committed' || key === 'bind:smart'
+          : key === 'bind:committed'
             ? 'value'
             : key.replace(/^bind:/, '')
       ).toLowerCase(),
@@ -335,8 +341,10 @@ export function element(
     !collecting &&
     children !== null &&
     props &&
-    ('bind:smart' in props ||
-      'bind:committed' in props ||
+    ('bind:committed' in props ||
+      // @preview-start
+      'bind:smart' in props ||
+      // @preview-end
       'bind:values' in props ||
       (tag === 'select' && 'bind:value' in props))
   )
@@ -372,7 +380,9 @@ export function element(
       tag !== 'textarea' ||
       (!data?.['bind:value'] &&
         !data?.['bind:committed'] &&
+        // @preview-start
         !data?.['bind:smart'] &&
+        // @preview-end
         !Object.hasOwn(data ?? {}, 'value'))
     ) {
       const inner = new Position(node, pos.report, pos.keyed)
@@ -393,7 +403,9 @@ export function element(
     }
     if (
       data?.['bind:values'] ||
+      // @preview-start
       data?.['bind:smart'] ||
+      // @preview-end
       data?.['bind:committed'] ||
       (node instanceof HTMLSelectElement && data?.['bind:value'])
     ) {

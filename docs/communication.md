@@ -1,6 +1,6 @@
 # Component communication
 
-These APIs are part of the **v1.1 development build**. The published 1.0.0 starter uses the previous compiler and runtime. Use a matching compiler and runtime from this checkout. Follow [Run the playground](../README.md#run-the-playground), select **Props**, and switch between the source and compiled views. For a standalone project, use the [local starter](../README.md#create-a-standalone-application).
+These APIs are part of the **v1.1 candidate**. The published 1.0.0 starter uses the previous compiler and runtime. Use a matching compiler and runtime from this checkout. Follow [Run the playground](../README.md#run-the-playground), select **Props**, and switch between the source and compiled views. For a standalone project, use the [local starter](../README.md#create-a-standalone-application).
 
 ## Choose a communication pattern
 
@@ -97,7 +97,7 @@ function Badge({ title: text = 'Guest' }: { title?: string }) {
 
 The default applies only to `undefined`. A later update can switch between the default and a supplied value. Mark defaulted properties optional in TypeScript. In [automatic mode](automatic.md), arithmetic using these locals can also become a live calculation.
 
-**Migration from 1.0.0.** To deliberately keep an initial value, write `const initial = props.title` during setup. Keep `props.title` for patterns with rest, nesting, computed keys or effectful default expressions. These patterns keep ordinary JavaScript destructuring behavior. Use `derived(() => ...)` for arbitrary calculations. Do not write to props. Bind a local variable, a writable signal or a writable field instead.
+**Migration from 1.0.0.** [Compatibility mode](migration.md#check-prop-reads) keeps destructured bindings as snapshots when needed. To deliberately keep an initial value, write `const initial = props.title` during setup. Keep `props.title` for patterns with rest, nesting, computed keys or effectful default expressions. These patterns keep ordinary JavaScript destructuring behavior. Use `derived(() => ...)` for arbitrary calculations. Do not write to props. Bind a local variable, a writable signal or a writable field instead.
 
 ## Switching components
 

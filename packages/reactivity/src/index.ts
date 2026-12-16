@@ -216,14 +216,22 @@ export class Cell<T> extends Dependency implements Signal<T> {
   }
 }
 
+// @preview-start
 export const memoryScope = Symbol()
-
-export function signal<T>(initial: T, field?: unknown): Signal<T> {
+// @preview-end
+export function signal<T>(
+  initial: T,
+  // @preview-start
+  field?: unknown,
+  // @preview-end
+): Signal<T> {
   const cell = new Cell(initial)
+  // @preview-start
   if (context && typeof field === 'string') {
     const slots = context.values as { [memoryScope]?: (field: string, cell: Signal<T>) => void }
     slots[memoryScope]?.(field, cell)
   }
+  // @preview-end
   return cell
 }
 

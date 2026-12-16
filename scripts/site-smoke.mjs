@@ -87,6 +87,8 @@ try {
     await app.goto(origin)
     await app.locator('.play').click()
     await app.getByRole('button', { name: '+', exact: true }).click()
+    assert.equal(await app.getByRole('button', { name: 'Quote', exact: true }).count(), 0)
+    assert.equal(await app.getByRole('button', { name: 'Props', exact: true }).count(), 1)
     assert.equal(await app.locator('.counter strong').textContent(), '1')
     await app.getByRole('button', { name: 'Two-way binding', exact: true }).click()
     await app.getByRole('link', { name: 'Try 1,000 fields' }).click()

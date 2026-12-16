@@ -1,10 +1,12 @@
 export {
   isTracking,
   scopeContext,
+  // @preview-start
   memoryScope,
+  Reaction,
+  // @preview-end
   createDependency,
   Dependency,
-  Reaction,
   signal,
   computed,
   effect,

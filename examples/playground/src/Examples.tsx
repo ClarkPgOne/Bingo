@@ -16,11 +16,12 @@ import Cart from './demos/Cart'
 import cart from './demos/Cart.tsx?raw'
 import compiledCart from './demos/Cart.tsx?compiled'
 
+// @preview-start
 import { Remember } from 'bingox/memory'
 import Quote from './demos/Quote'
 import quote from './demos/Quote.tsx?raw'
 import compiledQuote from './demos/Quote.tsx?compiled'
-
+// @preview-end
 import Props from './demos/Props'
 import props from './demos/Props.tsx?raw'
 import compiledProps from './demos/Props.tsx?compiled'
@@ -67,6 +68,7 @@ const demos: Demo[] = [
     source: props,
     compiled: compiledProps,
   },
+  // @preview-start
   {
     name: 'Quote',
     title: 'Quote',
@@ -75,6 +77,7 @@ const demos: Demo[] = [
     source: quote,
     compiled: compiledQuote,
   },
+  // @preview-end
 ]
 
 function changes(records: MutationRecord[]) {
@@ -260,11 +263,13 @@ export function Examples() {
 
 // Evaluate these two dependencies at the boundary. Each switch gets a fresh, disposable scope.
 function renderSession(demo: Demo, _key: number) {
+  // @preview-start
   if (demo.name === 'Quote')
     return (
       <Remember id={'quote-' + _key} include={[]}>
         <Session demo={demo} />
       </Remember>
     )
+  // @preview-end
   return <Session demo={demo} />
 }

@@ -1,6 +1,6 @@
 # BingoX roadmap
 
-This table tracks development milestones. See the [1.0.0 release guide](release.md) for installation, compatibility and measured performance.
+This table tracks development milestones. See the [release guide](release.md) for installation, compatibility and measured performance.
 
 | Milestone | Available | Remaining work |
 | --- | --- | --- |
@@ -11,7 +11,7 @@ This table tracks development milestones. See the [1.0.0 release guide](release.
 | 0.6 | [Hash and History routing, nested layouts, asynchronous guards, redirects](router.md), store, lazy components and a [working inventory and order demo](../examples/playground/src/admin/Admin.tsx). | Test additional history traversal patterns. The demo uses tab storage. |
 | 0.7 | [Ordered streaming, hydration with opt-in public row keys, implicit table bodies, extended form bindings, nested asynchronous children, deferred activation and opt-in interaction replay](server.md), plus [static page generation](static.md). | Test mixed table sections. Out-of-order streaming patches remain open. |
 | 1.0 | [Nested state tracing](debug.md), an [experimental Chromium DevTools panel with per-connection filters](devtools.md), [HTML, React and Vue integration](embedding.md), [diagnostics and component metadata](diagnostics.md). Recursive JSX optimizations, keyed list reconciliation, nested routing, asynchronous navigation guards, improved hot updates, server interaction replay and [paired performance checks](performance-checks.md). | Expand host and browser coverage, investigate recursive tree setup costs and test WebKit form layout under continuous input. |
-| 1.1 (in development) | [Component communication](communication.md), reactive destructuring, typed model pairs and events, nested context, public handles, refs, scoped slots, [context tracing](communication-debug.md), [client error boundaries](errors.md) and [communication metadata](diagnostics.md#communication-metadata). | Expand upgrade testing beyond the starter and check large application bundles before release. |
+| 1.1 (release candidate) | [Component communication](communication.md), reactive destructuring, typed model pairs and events, nested context, public handles, refs, scoped slots, [context tracing](communication-debug.md), [client error boundaries](errors.md) and [communication metadata](diagnostics.md#communication-metadata). | Review [1.0 upgrades](migration.md), [application checks](application-checks.md) and the [release checklist](release-process.md) on the final revision. |
 | 1.2 (development preview) | [Remember, actions, incremental aggregates and smart inputs](interactive-state.md) with a [quote editor](../examples/playground/src/demos/Quote.tsx). | Measure long-running edit costs and memory on devices. Evaluate automatic reduction only for provably equivalent expressions. |
 
 ## Performance evidence

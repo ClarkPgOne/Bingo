@@ -1,6 +1,6 @@
 # BingoX
 
-> BingoX 1.0 is a TypeScript and JSX UI framework that compiles bindings to direct DOM updates. Import its Vite plugin in the build, then use signals or compiler-managed component state in views.
+> BingoX is a TypeScript and JSX UI framework that compiles bindings to direct DOM updates. Import its Vite plugin in the build, then use signals or compiler-managed component state in views.
 
 ## Start
 
@@ -14,7 +14,11 @@ For explicit signals and effects in an existing JavaScript or TypeScript project
 - [Automatic calculations](https://github.com/ClarkPgOne/bingox/blob/main/docs/automatic.md)
 - [Proxy and record state](https://github.com/ClarkPgOne/bingox/blob/main/docs/deep.md)
 
-## Context in the v1.1 development build
+## Version selection
+
+The registry starter is 1.0.0. Build the 1.1 candidate with `npm run create:app -- ../my-app` in the checkout. Use `reactiveProps: false` in the Vite plugin for 1.0 destructuring snapshots. See [migration](https://github.com/ClarkPgOne/bingox/blob/main/docs/migration.md) and the [API reference](https://github.com/ClarkPgOne/bingox/blob/main/docs/api.md). Quote and interactive state are experiments in the workspace only.
+
+## Context in the v1.1 candidate
 
 Import createContext from bingox/components. In a component, declare let theme = 'light' and call Theme.provide(theme). Read const theme = Theme.use() in a descendant. To allow changes, pass an update callback to Theme.provide and capture Theme.useSetter() during setup. See [Context and isolation](https://github.com/ClarkPgOne/bingox/blob/main/docs/communication.md#context-and-isolation).
 

@@ -6,6 +6,8 @@ import { hotId, hotSource } from './hot.js'
 export default function bingo(
   options: {
     automatic?: boolean
+    /** Set to false to keep 1.0 setup snapshots for destructured component props. */
+    reactiveProps?: boolean
     hot?: boolean
     server?: boolean
     hydrate?: boolean | ((filename: string) => boolean)
@@ -41,6 +43,7 @@ export default function bingo(
         output = compile(source, {
           filename,
           automatic: options.automatic,
+          reactiveProps: options.reactiveProps,
           debug:
             dev &&
             !context?.ssr &&

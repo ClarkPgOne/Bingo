@@ -64,7 +64,7 @@ function method(token: Token, name: string, args: t.Expression[], fallback: t.Ex
   return t.logicalExpression('??', t.optionalCallExpression(callee, args, true), fallback)
 }
 
-export function planContexts(program: NodePath<t.Program>) {
+export function planContexts(program: NodePath<t.Program>, reactiveProps: boolean) {
   const reads = new Map<t.Identifier, Token>()
   const readonlySources = new WeakSet<t.Node>()
   const providers: Provider[] = []
@@ -129,7 +129,7 @@ export function planContexts(program: NodePath<t.Program>) {
       if (!t.isIdentifier(first)) return
       const source = path.scope.getBinding(first.name)
       if (!source) return
-      if (isDestructuredProp(source.path)) {
+      if (reactiveProps && isDestructuredProp(source.path)) {
         providers.push({ ...receiver, call: path.node })
         return
       }

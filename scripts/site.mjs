@@ -1,5 +1,8 @@
-import { cp, mkdir, readFile, readdir, writeFile } from 'node:fs/promises'
-import { resolve } from 'node:path'
+import { cp, mkdir, mkdtemp, realpath, readFile, readdir, rm, writeFile } from 'node:fs/promises'
+import { resolve, join } from 'node:path'
+import { tmpdir } from 'node:os'
+import { execFileSync } from 'node:child_process'
+import { buildStable, stableSource } from './stable.mjs'
 import { build } from 'vite'
 import { escape, render, repo } from '../tools/site/render.mjs'
 
@@ -11,11 +14,13 @@ const groups = [
     [
       'index',
       'getting-started',
+      'migration',
+      'api',
       'guide',
       'communication',
       'errors',
       'automatic',
-      'interactive-state',
+
       'deep',
       'router',
       'forms',
@@ -37,6 +42,7 @@ const groups = [
       'browser-performance',
     ],
   ],
+  ['Workspace preview', ['interactive-state']],
   ['Project', ['release', 'changelog', 'roadmap', 'contributing', 'security', 'site']],
 ]
 const labels = {
@@ -150,13 +156,45 @@ await cp('tools/site/site.css', output + '/site.css')
 await cp('examples/playground/public/bingox.svg', output + '/bingox.svg')
 for (const [slug, page] of pages)
   await writeFile(output + '/' + slug + '.html', documentFor(slug, page))
-await build({
-  root: resolve('examples/playground'),
-  base: './',
-  build: {
-    outDir: output + '/playground',
-    emptyOutDir: true,
-    sourcemap: false,
-  },
-})
+// Build the public examples with the same compiler and runtime as the archives.
+const root = await mkdtemp(join(await realpath(tmpdir()), 'bingox-site-'))
+try {
+  buildStable(root)
+  const delivery = process.argv.includes('--delivery')
+  const inputs = [
+    'tsconfig.app.json',
+    'examples/playground',
+    'benchmarks/list.tsx',
+    'benchmarks/results',
+  ]
+  if (delivery) inputs.push('examples/server', 'tools/devtools')
+  for (const path of inputs)
+    await cp(path, join(root, path), {
+      recursive: true,
+      filter: (name) =>
+        !name.split(/[\\/]/).some((part) => ['node_modules', 'dist'].includes(part)),
+    })
+  const demos = join(root, 'examples/playground/src/Examples.tsx')
+  await writeFile(demos, stableSource(await readFile(demos, 'utf8'), demos))
+  await build({
+    root: join(root, 'examples/playground'),
+    base: './',
+    build: { outDir: output + '/playground', emptyOutDir: true, sourcemap: false },
+  })
+  if (delivery) {
+    execFileSync(process.execPath, ['examples/server/build.mjs', '--static'], {
+      cwd: root,
+      stdio: 'inherit',
+    })
+    const pages = 'examples/server/dist/static'
+    await rm(pages, { recursive: true, force: true })
+    await cp(join(root, pages), pages, { recursive: true })
+    await build({
+      root: join(root, 'tools/devtools'),
+      build: { outDir: resolve('tools/devtools/dist'), emptyOutDir: true },
+    })
+  }
+} finally {
+  await rm(root, { recursive: true, force: true })
+}
 console.log('Built ' + pages.size + ' documentation pages and the playground in dist/site')
