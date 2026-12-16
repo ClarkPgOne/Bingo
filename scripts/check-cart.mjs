@@ -58,18 +58,20 @@ export async function checkCart(page, origin, folder) {
   const capture = (name) =>
     page.screenshot({ path: folder + '/' + name + '.png', fullPage: true, animations: 'disabled' })
   await capture('cart')
-  for (const width of [390, 320]) {
+  for (const width of [641, 521, 520, 471, 390, 381, 320]) {
     await page.setViewportSize({ width, height: 844 })
-    assert.ok(
-      await page.evaluate(
-        () =>
-          document.documentElement.scrollWidth <= innerWidth &&
-          [...document.querySelectorAll('.tabs,.cart-demo,.cart-line,.navbar')].every(
-            (el) => el.scrollWidth <= el.clientWidth + 1,
-          ),
-      ),
-      'Cart overflow at ' + width,
-    )
+    const overflow = await page.evaluate(() => {
+      const issues = []
+      if (document.documentElement.scrollWidth > innerWidth) issues.push('page')
+      for (const el of document.querySelectorAll(
+        '.tabs,.cart-demo,.cart-line,.navbar,.navbar nav',
+      )) {
+        if (el.scrollWidth > el.clientWidth + 1)
+          issues.push((el.className || el.tagName) + ' ' + el.scrollWidth + '/' + el.clientWidth)
+      }
+      return issues
+    })
+    assert.deepEqual(overflow, [], 'Cart overflow at ' + width + ': ' + overflow.join(', '))
     if (width === 390) await capture('cart-mobile')
   }
   await click('Remove Notebook')
