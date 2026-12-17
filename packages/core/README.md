@@ -33,6 +33,8 @@ The effect prints `0` immediately. BingoX batches the two writes, so the next va
 
 Import `createContext`, `createRef`, `Slot` and the event and model helpers from `bingox/components`. The `bingox/errors` entry provides a client-side `ErrorBoundary`. Use the matching starter for compiler macros and JSX syntax. See the [1.0 upgrade guide](https://github.com/ClarkPgOne/bingox/blob/main/docs/migration.md) and [API inventory](https://github.com/ClarkPgOne/bingox/blob/main/docs/api.md).
 
+If a keyed replacement fails during setup, the parent can still use the previous component’s exposed handle. Check the ref after the update settles.
+
 ## Connect a signal to the DOM
 
 In a browser app with a bundler, add this code to your entry module.

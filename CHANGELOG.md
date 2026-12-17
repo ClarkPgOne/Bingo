@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.1.0-rc.2 (local candidate)
+
+- Reopen saved dynamic views after a conditional branch hides them. Keep imperative DOM insertion working and stop nested rendering when a parent unmounts.
+- Keep context values and dynamic component tags live through constant aliases of props. Reject two-way bindings to read-only prop aliases while allowing writable signal fields.
+- Restore component refs after a failed keyed replacement. Keep the current assignment when two instances expose the same handle.
+- Preserve both the original setup error and any rollback error. Add coverage for these cases, including hydration and both prop modes.
+
 ## 1.1.0-rc.1 (local candidate)
 
 - Allow writable signal fields in destructured props in both compiler modes. Keep direct prop assignments read-only. Restore native DOM insertion for dynamic component tags.

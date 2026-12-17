@@ -99,6 +99,8 @@ The default applies only to `undefined`. A later update can switch between the d
 
 **Migration from 1.0.0.** [Compatibility mode](migration.md#check-prop-reads) keeps destructured bindings as snapshots when needed. To deliberately keep an initial value, write `const initial = props.title` during setup. Keep `props.title` for patterns with rest, nesting, computed keys or effectful default expressions. These patterns keep ordinary JavaScript destructuring behavior. Use `derived(() => ...)` for arbitrary calculations. Do not write to props. Bind a local variable, a writable signal or a writable field instead.
 
+A constant alias of the whole props object, such as `const copy = props`, keeps the same read-only fields. A provider can follow `copy.title` just as it follows `props.title`. Both `bind:value={copy.title}` and `bind:value={props.title}` are compile errors. A writable signal passed as a prop can still be edited through its own `.value`.
+
 ## Switching components
 
 A JSX tag can follow a component from an imported context. Declare the token once and keep a component-level reference to its value.
@@ -113,6 +115,8 @@ function Outlet() {
 ```
 
 When the provider changes the component, the previous view is disposed. Member tags such as `<page.Panel />` also follow a context record, an object created with `reactive()`, or an object literal in automatic mode. For a signal holding a component, write `<view.value />`. Plain module namespaces remain static. A dynamic member tag used with a DOM API such as `appendChild` produces a `DocumentFragment`. Insert it once and query the container if you need the current element after a switch. If a custom factory hides how a handle is created, use a known reactive source or an explicit conditional in JSX.
+
+When a local such as `const panel = <props.View />` is used only for rendering, `{open.value && panel}` creates a fresh region each time it opens. If you also need an imperative DOM insertion, use a separate JSX expression for that insertion. A fragment empties when its children move into the DOM.
 
 ## Models and events
 
@@ -220,6 +224,8 @@ Create mutable data per root when rendering on the server. Hydration, keyed rows
 ## Component refs
 
 Use a named import of `expose` once at the top level of the child component. Only the supplied object is public. The parent can pass `createRef<Handle>()` or a callback accepting `Handle | null`. Read `ref.current` after mount, or after `await nextTick()` following a conditional update. Disposal clears the active ref. Replacing a ref target releases the old one. Server rendering skips `expose` and event dispatch. Native DOM ref callbacks keep their existing behavior.
+
+If a keyed replacement fails during setup, the previous editor stays mounted and its handle is restored. Callback refs can receive a tentative handle before the previous one is restored. A successful replacement keeps the new assignment even if both instances expose the same object.
 
 ## Named and scoped slots
 

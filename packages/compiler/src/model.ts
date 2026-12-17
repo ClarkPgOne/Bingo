@@ -2,15 +2,37 @@ import type { NodePath } from '@babel/core'
 import * as t from '@babel/types'
 import { unwrap } from './automatic.js'
 import { compilerError } from './diagnostics.js'
-import { isComponentFunction } from './component.js'
+import { isComponentFunction, outerExpression } from './component.js'
 
-export function componentProps(path: NodePath) {
-  return (
-    path.key === 0 &&
-    path.listKey === 'params' &&
-    !!path.parentPath &&
-    isComponentFunction(path.parentPath)
-  )
+// Record aliases of the entire parameter before projection can rewrite
+// "const field = props.field" into "const field = props". A projected field
+// can be a writable signal, while the original props object is read-only.
+export function collectPropSources(fn: NodePath<t.Function>, props: WeakSet<t.Node>) {
+  const [param] = fn.node.params
+  if (!param || !isComponentFunction(fn)) return
+  props.add(param)
+  if (!t.isIdentifier(param)) return
+  const root = fn.scope.getBinding(param.name)
+  if (!root?.constant) return
+  const pending = [root]
+  while (pending.length) {
+    for (const ref of pending.pop()!.referencePaths) {
+      const value = outerExpression(ref)
+      const alias = value.parentPath
+      if (
+        value.key !== 'init' ||
+        !alias?.isVariableDeclarator() ||
+        !alias.parentPath.isVariableDeclaration({ kind: 'const' }) ||
+        !t.isIdentifier(alias.node.id) ||
+        props.has(alias.node)
+      )
+        continue
+      const binding = alias.scope.getBinding(alias.node.id.name)
+      if (!binding?.constant) continue
+      props.add(alias.node)
+      pending.push(binding)
+    }
+  }
 }
 
 function computedHandle(receiver: t.CallExpression, path: NodePath) {
@@ -53,7 +75,10 @@ export function checkBinding(
   path: NodePath,
   expr: t.MemberExpression,
   tracked: Map<t.Identifier, 'signal' | 'computed'>,
-  readonlySources: WeakSet<t.Node>,
+  {
+    readonlySources,
+    propSources,
+  }: { readonlySources: WeakSet<t.Node>; propSources: WeakSet<t.Node> },
   native: boolean,
 ) {
   let receiver = unwrap(expr.object)
@@ -71,9 +96,13 @@ export function checkBinding(
     if (!t.isIdentifier(receiver)) break
     const binding = owner.scope.getBinding(receiver.name)
     if (!binding || seen.has(binding.identifier)) return
-    // A destructured field can itself hold a writable signal. Protect the
-    // original props parameter. Projection can pass a nested field directly.
-    if (direct && owner === path && binding.path.isIdentifier() && componentProps(binding.path))
+    // A destructured field can itself hold a writable signal.
+    if (
+      direct &&
+      owner === path &&
+      (binding.path.isIdentifier() || binding.path.isVariableDeclarator()) &&
+      propSources.has(binding.path.node)
+    )
       throw compilerError(path, native ? 'BINGO_PROP_BINDING' : 'BINGO_COMPONENT_BINDING')
     if (direct && tracked.get(binding.identifier) === 'computed')
       throw compilerError(path, 'BINGO_DERIVED_BINDING')

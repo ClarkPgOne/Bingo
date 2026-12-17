@@ -1,4 +1,4 @@
-import { Reaction } from '@bingox/reactivity'
+import { ownerStopped, Reaction } from '@bingox/reactivity'
 
 export type Child =
   | Node
@@ -39,16 +39,14 @@ export class Binding<Row extends object = never> extends Reaction<Child> {
     attached = true,
   ) {
     super(attached, false)
-    // A shared branch that never updates needs no queue slot. Ordinary text
-    // readers and projected rows reserve theirs for repeated updates.
     if (input !== undefined) this.input = input
     if (read) this.reader = read
-    if (!read || input === undefined || !attached) this.slot = 0
   }
 
   insert(parent: Node, before: Node | null = null) {
     // Row descriptors live as long as their list, including rows with no reads.
     const content = this.start(typeof this.reader !== 'object')
+    if (this.stopped) return
     // Link initial text directly, including empty strings. A fragment limits
     // repeated form-owner work when a branch has many children.
     if (typeof content === 'string')
@@ -118,8 +116,12 @@ export class Binding<Row extends object = never> extends Reaction<Child> {
 }
 
 export function append(parent: Node, child: Child, before: Node | null = null) {
-  if (Array.isArray(child)) for (const item of child) append(parent, item, before)
-  else if (child == null || typeof child === 'boolean') return
+  if (Array.isArray(child)) {
+    for (const item of child) {
+      if (ownerStopped()) return
+      append(parent, item, before)
+    }
+  } else if (child == null || typeof child === 'boolean') return
   else if (typeof child === 'function') new Binding(child).insert(parent, before)
   else if (child instanceof Block) child.insert(parent, before)
   else

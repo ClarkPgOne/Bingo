@@ -88,9 +88,6 @@ class Row<T> extends Scope implements Entry<T> {
     this.#item.value = value
     if (this.#index) this.#index.value = index
   }
-  stop() {
-    this.clear()
-  }
 }
 
 function move<T>(row: Entry<T>, before?: Node) {

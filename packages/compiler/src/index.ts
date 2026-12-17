@@ -9,7 +9,7 @@ import { planContexts } from './context.js'
 import { isComponentFunction, outerExpression, tagRoot, unboundRead } from './component.js'
 import { transformDestructuredProps } from './destructure.js'
 import { inlineComponents } from './inline.js'
-import { checkBinding, componentModel, componentProps } from './model.js'
+import { checkBinding, componentModel } from './model.js'
 import { projectProps, staticAttribute } from './props.js'
 import {
   automaticMode,
@@ -67,13 +67,45 @@ function isComponent(path: NodePath) {
 
 // Render paths accept a live selector. Other expressions can pass the
 // result to DOM APIs, including via an ordinary factory or a JSX prop.
-function rendersSelector(path: NodePath) {
-  const parent = outerExpression(path).parentPath
+function rendersSelector(path: NodePath, seen?: Map<t.Identifier, boolean>): boolean {
+  const value = outerExpression(path)
+  const parent = value.parentPath
   if (parent?.isJSXElement() || parent?.isJSXFragment()) return true
   if (parent?.isJSXExpressionContainer()) return !parent.parentPath.isJSXAttribute()
+  if (
+    (parent?.isLogicalExpression() && (value.key === 'right' || parent.node.operator !== '&&')) ||
+    (parent?.isConditionalExpression() && value.key !== 'test') ||
+    parent?.isArrayExpression()
+  )
+    return rendersSelector(parent, seen)
+  // A DocumentFragment drains on insertion. Keep a saved view lazy when
+  // every use renders it, so each new branch owns a fresh live region.
+  if (parent?.isVariableDeclarator() && value.key === 'init' && t.isIdentifier(parent.node.id)) {
+    const binding = parent.scope.getBinding(parent.node.id.name)
+    if (
+      binding?.kind !== 'const' ||
+      !binding.constant ||
+      !binding.referencePaths.length ||
+      parent.scope.hasGlobal('eval')
+    )
+      return false
+    seen ??= new Map()
+    const known = seen.get(binding.identifier)
+    if (known !== undefined) return known
+    // Reject cycles and visit shared aliases only once.
+    seen.set(binding.identifier, false)
+    const renders = binding.referencePaths.every((ref) => rendersSelector(ref, seen))
+    seen.set(binding.identifier, renders)
+    return renders
+  }
   if (!parent?.isReturnStatement() && !parent?.isArrowFunctionExpression()) return false
   const fn = path.getFunctionParent()
-  return !!fn && isComponentFunction(fn)
+  if (!fn) return false
+  if (isComponentFunction(fn)) return true
+  if (fn.node.async || fn.node.generator) return false
+  // A reader returned as a child is itself rendered. Invoked factories may
+  // supply their result to arbitrary code and must still produce a node.
+  return (fn.isArrowFunctionExpression() || fn.isFunctionExpression()) && rendersSelector(fn, seen)
 }
 
 function transformState(
@@ -210,7 +242,7 @@ function transformState(
       }
     },
   })
-  return { tracked, sensitiveFields, sources, readonlySources: contexts.readonlySources }
+  return { tracked, sensitiveFields, sources, contexts }
 }
 
 function jsxName(name: t.JSXIdentifier | t.JSXNamespacedName) {
@@ -409,7 +441,7 @@ function plugin({
         if (!dynamicScope) inlineComponents(program)
         const trace = debug && !server
         const debugStore = trace && store === '@bingox/store'
-        const { tracked, sensitiveFields, sources, readonlySources } = transformState(
+        const { tracked, sensitiveFields, sources, contexts } = transformState(
           program,
           helper,
           enabled,
@@ -543,7 +575,7 @@ function plugin({
               : (attr.value ?? t.booleanLiteral(true))
             if (!t.isExpression(expr)) throw compilerError(attrPath, 'BINGO_ATTRIBUTE')
             if (key.startsWith('bind:') && t.isMemberExpression(expr)) {
-              checkBinding(attrPath, expr, tracked, readonlySources, native)
+              checkBinding(attrPath, expr, tracked, contexts, native)
             }
             if (!native) {
               if (key.startsWith('bind:')) {
@@ -758,7 +790,7 @@ function plugin({
               !dynamicTag &&
               binding &&
               t.isJSXMemberExpression(name) &&
-              (componentProps(binding.path) || reactiveOrigin(binding.path, sources))
+              (contexts.propSources.has(binding.path.node) || reactiveOrigin(binding.path, sources))
             )
               dynamicTag = t.identifier(root.name)
             const plan = t.isJSXElement(node) ? lists.get(node) : undefined

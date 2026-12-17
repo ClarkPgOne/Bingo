@@ -73,7 +73,7 @@ function flush() {
         const count = (runs.get(job) ?? 0) + 1
         // Only a job reaching the cap needs to check for its one possible initial run.
         if (count > 100 || (count === 100 && queue.indexOf(job) < initialSize)) {
-          errors.push(new Error('BingoX: circular updates'))
+          errors.push(Error('BingoX: circular updates'))
           break
         }
         runs.set(job, count)
@@ -89,8 +89,7 @@ function flush() {
       const job = queue[i]
       if (job) job.slot = 0
     }
-    queue.length = 0
-    initialSize = 0
+    initialSize = queue.length = 0
   }
   reportErrors(errors)
 }

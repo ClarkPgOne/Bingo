@@ -57,7 +57,25 @@ export function disposeTask(task: Task, errors: unknown[]) {
   }
 }
 
+// A failed setup can fail again while rolling back. Preserve the original
+// exception and leave a single failure unchanged.
+function rollback(error: unknown, task: Task): never {
+  try {
+    invoke(task)
+  } catch (cleanup) {
+    reportErrors([error, cleanup])
+  }
+  throw error
+}
+
+/** @internal A reader may unmount its owner during a nested insertion. */
+export function ownerStopped() {
+  return owner?.stopped
+}
+
 export class Scope {
+  /** @internal */
+  declare stopped?: boolean
   declare protected tasks?: Task[] | Set<Task>
   add(fn: Task) {
     const tasks = this.tasks
@@ -71,7 +89,7 @@ export class Scope {
       const tasks = this.tasks
       // A just-created observer can detach in constant time. Only an out-of-order
       // removal needs a membership index for the remaining siblings.
-      if (tasks.at(-1) === fn) {
+      if (tasks[tasks.length - 1] === fn) {
         tasks.pop()
         if (!tasks.length) this.tasks = undefined
         return
@@ -81,27 +99,31 @@ export class Scope {
     }
     this.tasks?.delete(fn)
   }
+  stop() {
+    this.clear()
+  }
   clear() {
     const tasks = this.tasks
     if (!tasks) return
     this.tasks = undefined
     untrack(() => {
-      const list = Array.isArray(tasks) ? tasks : [...tasks]
+      const list = tasks instanceof Set ? [...tasks] : tasks
       const errors: unknown[] = []
       for (let i = list.length; i;) disposeTask(list[--i], errors)
       reportErrors(errors, list.length > 1)
     })
   }
   // Used by detached rows and roots. Restore both contexts even if user setup fails.
-  setup<T>(init: () => T, failed?: Cleanup): T {
+  setup<T>(init: () => T): T
+  setup<T>(init: (dispose: Cleanup) => T, dispose: Cleanup): T
+  setup<T>(init: (() => T) | ((dispose: Cleanup) => T), dispose?: Cleanup): T {
     const parent = owner
     owner = this
     try {
-      return untrack(init)
+      // Only roots pass a disposer. Keep this temporary closure outside the disposer scope.
+      return untrack(dispose ? () => init(dispose) : (init as () => T))
     } catch (error) {
-      if (failed) failed()
-      else this.clear()
-      throw error
+      rollback(error, dispose ?? this)
     } finally {
       owner = parent
     }
@@ -113,22 +135,18 @@ export function onCleanup(dispose: Cleanup) {
   owner.add(dispose)
 }
 
-// Keep the returned handle in a different lexical environment from the setup callback.
+// The returned handle closes over the parent and scope only.
 // A caller retaining an already-used disposer must not keep the view and its captures alive.
-function rootDisposer(scope: Scope, parent?: Scope) {
+export function createRoot<T>(setup: (dispose: Cleanup) => T, detached?: boolean): T {
+  const scope = new Scope()
+  let parent = detached ? undefined : owner
   parent?.add(dispose)
-  return dispose
   function dispose() {
     parent?.delete(dispose)
     parent = undefined
     scope.clear()
   }
-}
-
-export function createRoot<T>(setup: (dispose: Cleanup) => T, detached?: boolean): T {
-  const scope = new Scope()
-  const dispose = rootDisposer(scope, detached ? undefined : owner)
-  return scope.setup(() => setup(dispose), dispose)
+  return scope.setup(setup, dispose)
 }
 
 export function isTracking() {
@@ -196,7 +214,7 @@ export class Cell<T> extends Dependency implements Signal<T> {
     this.first = undefined
   }
   get value() {
-    if (active) this.track(active)
+    this.track()
     return this.current
   }
   set value(next: T) {
@@ -236,7 +254,6 @@ export abstract class Reaction<Result = unknown> extends Scope {
   declare firstDep?: Dependency
   declare private secondDep?: Dependency
   declare private rest?: Dependency[]
-  declare protected stopped?: boolean
   declare private context?: Frame
   declare protected parent: Scope | undefined
   // Bindings owned only by their scope need no permanent reference back to it.
@@ -312,15 +329,14 @@ export abstract class Reaction<Result = unknown> extends Scope {
     }
   }
   protected abstract execute(): Result
-  // DOM bindings reserve a position up front. Other jobs can acquire it on demand.
+  // A binding acquires its queue slot on the first scheduled update.
   declare slot?: number
   // Only setup needs failure cleanup and detachment. The common rerun calls track directly.
   start(detachStatic?: boolean) {
     try {
       return this.track()
     } catch (error) {
-      this.stop()
-      throw error
+      rollback(error, this)
     } finally {
       if (detachStatic && !this.firstDep && !this.tasks) owner?.delete(this)
     }

@@ -11,7 +11,7 @@ Use this guide to test the 1.1 candidate on an application branch. The [release 
 5. Check `npm ls bingox @bingox/router @bingox/store @bingox/vite-plugin` and the four package versions in `package-lock.json` against the candidate. Run `npm ci` and `npm run build`, then run your application tests. Restart the dev server after changing compiler options.
 6. Review the behavior checks below. Commit the four directories, lockfile and any migration changes together. To revert, restore that set from the prior app revision and rerun `npm ci`.
 
-For a runtime-only consumer, use `npm install /absolute/path/to/bingox-1.1.0-rc.1.tgz` in the application. Existing explicit `signal` and `computed` code needs no JSX plugin. The standalone package does not include the router or store.
+For a runtime-only consumer, use `npm install /absolute/path/to/bingox-1.1.0-rc.2.tgz` in the application. Existing explicit `signal` and `computed` code needs no JSX plugin. The standalone package does not include the router or store.
 
 ## Check prop reads
 

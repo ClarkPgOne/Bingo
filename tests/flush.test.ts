@@ -283,7 +283,9 @@ it('detaches failed text readers from a live scope even when cleanup throws', as
     throw new Error('setup')
   })
   scope.setup(() => {
-    expect(() => element('span', null, read)).toThrow('cleanup')
+    expect(() => element('span', null, read)).toThrow(
+      expect.objectContaining({ errors: [new Error('setup'), new Error('cleanup')] }),
+    )
     expect(scope.count).toBe(1)
   })
   source.value = 'retry'

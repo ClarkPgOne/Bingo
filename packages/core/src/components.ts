@@ -232,9 +232,14 @@ export function emit(props: unknown, ...args: unknown[]) {
   })
 }
 
-// Keyed replacements can construct a successor before disposing the previous
-// owner. A callback has no .current field, so give each assignment an identity.
-const callbackOwners = new WeakMap<Function, object>()
+// A keyed successor can expose its handle before the previous owner leaves.
+// Track live assignments, even if two owners expose the same handle.
+interface RefOwner {
+  handle: object
+  previous?: RefOwner
+  next?: RefOwner
+}
+const refOwners = new WeakMap<ComponentRef<object>, RefOwner>()
 
 /** Compile-time call. Only the supplied public handle is assigned to the parent's ref. */
 export function expose<T extends object>(handle: T): void
@@ -246,22 +251,27 @@ export function expose(props: WithRef<object> | undefined, handle?: object) {
   effect(() => {
     const ref = props.ref
     if (ref == null) return
-    if (typeof ref === 'function') {
-      const owner = {}
-      callbackOwners.set(ref, owner)
-      onCleanup(() => {
-        if (callbackOwners.get(ref) === owner) {
-          callbackOwners.delete(ref)
-          ref(null)
-        }
-      })
-      untrack(ref, handle)
-    } else {
-      onCleanup(() => {
-        if (ref.current === handle) ref.current = null
-      })
-      ref.current = handle
-    }
+    const owner: RefOwner = { handle, previous: refOwners.get(ref) }
+    if (owner.previous) owner.previous.next = owner
+    refOwners.set(ref, owner)
+    onCleanup(() => {
+      const { previous, next } = owner
+      // Unlink even on out-of-order disposal. Only the latest owner can publish.
+      if (previous) previous.next = next
+      if (next) {
+        next.previous = previous
+        return
+      }
+      // A failed replacement leaves its predecessor mounted. Restore the
+      // previous assignment before invoking user code, which may reenter.
+      if (previous) refOwners.set(ref, previous)
+      else refOwners.delete(ref)
+      const value = previous?.handle ?? null
+      if (typeof ref === 'function') ref(value)
+      else if (ref.current === handle) ref.current = value
+    })
+    if (typeof ref === 'function') untrack(ref, handle)
+    else ref.current = handle
   })
 }
 

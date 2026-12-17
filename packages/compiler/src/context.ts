@@ -3,7 +3,7 @@ import * as t from '@babel/types'
 import { collection, reactiveOrigin, unwrap } from './automatic.js'
 import { isComponentFunction, outerExpression } from './component.js'
 import { isDestructuredProp } from './destructure.js'
-import { componentProps } from './model.js'
+import { collectPropSources } from './model.js'
 import { compilerError } from './diagnostics.js'
 
 type Token = { id: t.Identifier; imported?: t.Identifier }
@@ -66,10 +66,14 @@ function method(token: Token, name: string, args: t.Expression[], fallback: t.Ex
 
 export function planContexts(program: NodePath<t.Program>, reactiveProps: boolean) {
   const reads = new Map<t.Identifier, Token>()
+  const propSources = new WeakSet<t.Node>()
   const readonlySources = new WeakSet<t.Node>()
   const providers: Provider[] = []
   const deep = new Map<t.Identifier, Token[]>()
   program.traverse({
+    Function(path) {
+      collectPropSources(path, propSources)
+    },
     CallExpression(path) {
       const { callee, arguments: args } = path.node
       if (
@@ -116,7 +120,7 @@ export function planContexts(program: NodePath<t.Program>, reactiveProps: boolea
         const receiverBinding = path.scope.getBinding(object.name)?.path
         if (!receiverBinding) return
         if (
-          componentProps(receiverBinding) ||
+          propSources.has(receiverBinding.node) ||
           (t.isIdentifier(first.property, { name: 'value' }) &&
             reactiveOrigin(receiverBinding) === 'handle')
         )
@@ -152,6 +156,7 @@ export function planContexts(program: NodePath<t.Program>, reactiveProps: boolea
     reads,
     deep,
     readonlySources,
+    propSources,
     read(receiver: Token, init: t.Expression) {
       return method(
         receiver,
