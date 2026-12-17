@@ -91,15 +91,15 @@ Use `'use bingox'` in new components that opt into [automatic mode](automatic.md
 
 ## Measurements
 
-The released 1.0.0 core measures 4,596 bytes with gzip level 9. The 1.1 candidate measures 4,565 bytes under the same settings. The private workspace, which also exposes preview helpers, measures 4,608 bytes. The archived results below cover an earlier Bingo build at [5331c59](https://github.com/ClarkPgOne/bingox/commit/5331c5941a7a6108bd65c54ee38a187017cebb8c). Its core measured 4,594 bytes, down from 5,086 bytes in [5bedd36](https://github.com/ClarkPgOne/bingox/commit/5bedd367a51e590fbac77981693be0eb95800608). Both current builds enforce a 4,608-byte gzip limit. The compiler and optional entry points are separate.
+The released 1.0.0 core measures 4,596 bytes with gzip level 9. The 1.1.0-rc.3 distribution core measures 4,566 bytes under the same settings. The private workspace, which also exposes preview helpers, measures 4,608 bytes. Use `npm run size` for the workspace core and `npm run pack:npm` for the distribution core. The archived results below cover an earlier Bingo build at [5331c59](https://github.com/ClarkPgOne/bingox/commit/5331c5941a7a6108bd65c54ee38a187017cebb8c). Its core measured 4,594 bytes, down from 5,086 bytes in [5bedd36](https://github.com/ClarkPgOne/bingox/commit/5bedd367a51e590fbac77981693be0eb95800608). Both current builds enforce a 4,608-byte gzip limit. The compiler and optional entry points are separate.
 
 The [five-way browser comparison](../benchmarks/results/v1.1.0/report.md) covers native JS, Bingo, React, Vue and Solid on an Apple M2 Pro. Each cold mount uses a fresh document and measures time through DOM commit. The figures below use trimmed means of 11 trials. Script loading, layout and paint are outside the timer.
 
-| 1,024-leaf tree | Native JS | Bingo | Ratio |
-| --- | ---: | ---: | ---: |
-| Chrome | 0.884 ms | 1.641 ms | 1.86× |
-| Firefox | 1.229 ms | 2.317 ms | 1.89× |
-| WebKit | 1.000 ms | 1.714 ms | 1.71× |
+| 1,024-leaf tree | Native JS |    Bingo | Ratio |
+| --------------- | --------: | -------: | ----: |
+| Chrome          |  0.884 ms | 1.641 ms | 1.86× |
+| Firefox         |  1.229 ms | 2.317 ms | 1.89× |
+| WebKit          |  1.000 ms | 1.714 ms | 1.71× |
 
 The 1.5× mount goal remains open on all three engines. WebKit clock resolution limits precision on short operations. Its plain 1,000-field form reached 44.8 animation callbacks per second with Bingo and 42.0 with native JS during continuous updates. These rates measure browser callbacks.
 

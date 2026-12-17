@@ -4,6 +4,7 @@
 
 - Follow aliases of defaulted component parameters in context providers and dynamic tags. Reject direct and aliased two-way writes to those props.
 - Prevent a nested mount from committing after its parent is disposed during setup. Release late cleanup registrations and subscriptions.
+- Speed up stopping individual effects in creation order. Dispose a shared root to stop the entire group in one pass.
 - Keep the active input and its selection attached when reordering keyed client rows, including multi-node rows.
 - Preserve explicit empty debug labels. Require the full changelog version to match the build, including the candidate suffix.
 
