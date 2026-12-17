@@ -15,3 +15,11 @@ Each browser rejects a guarded route before loading the editor, then completes 3
 After every six cycles the check compares mounts with cleanup calls. An editor effect reads a shared signal. Pulsing it after leaving the editor must produce no notification. All three engines must finish with an empty mount point and no uncaught page errors.
 
 Chromium also reports JavaScript heap usage, DOM nodes and event listeners after forced garbage collection on the dashboard. Relative to cycle six, final growth must stay below 2 MiB, 128 nodes and 32 listeners. The extended run increases Chromium to 120 cycles. Review the sample trend for steady growth even within these tolerances. Firefox and WebKit use lifecycle assertions only. This synthetic workload cannot establish a memory bound for every application.
+
+## Concurrent order checks
+
+Run `npm run test:orders` on Node 24 with the three Playwright browsers installed. The [checkout fixture](../tests/fixtures/orders/checkout.tsx) uses the current packaged CLI, installs the four vendor packages, and runs the generated project's type checker and production build. The test uses an ephemeral HTTP port on the loopback interface, a separate SQLite file per engine and synthetic orders. It writes `test-results/orders.json`.
+
+Each pair of clients requests three of the five available units. The service commits one order, then rejects the second with HTTP 409. That customer keeps the form data and changes the quantity to two. The service commits this order but returns HTTP 503 to simulate a lost receipt. The retry must return the original order ID. The test reopens the database and verifies two orders, five units, 5,000 cents and zero remaining stock. Transactions and deduplication are implemented by the test service.
+
+The browser checks also cover guard cancellation, unsaved changes, context updates, two-way bindings, slots, ref methods, recovery from malformed input, keyed list identity, navigation and reload. Run `npm run test:candidate` to include both warehouse and order checks.

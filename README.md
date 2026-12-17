@@ -52,7 +52,7 @@ For a reproducible setup, see the [versioned npm commands and GitHub downloads](
 
 ## Testing v1.1
 
-The local candidate is `1.1.0-rc.0`. See the [upgrade guide](docs/migration.md), [API reference](docs/api.md) and [production application checks](docs/application-checks.md).
+The local candidate is `1.1.0-rc.1`. See the [upgrade guide](docs/migration.md), [API reference](docs/api.md) and [production application checks](docs/application-checks.md).
 
 Try [component communication](docs/communication.md) in the **Props** playground example. The local compiler supports reactive props destructuring and custom two-way bindings. The optional `bingox/components` entry adds scoped context, typed events, public handles and named slots. Share state with `Theme.provide(theme)` and `const theme = Theme.use()`. A [provider callback](docs/communication.md#grant-updates-explicitly) grants write access. Use the [local starter](#create-a-standalone-application) for these features. The published 1.0.0 packages retain their original APIs.
 
@@ -141,6 +141,7 @@ Run the following scripts from the repository root. Build the [documentation sit
 | `npm run test:candidate` | Run the full release checks, including offline installation, upgrades and the extended application workload. |
 | `npm run test:upgrade` | Upgrade the verified npm 1.0.0 app and test both prop modes in three browsers. |
 | `npm run test:application` | Check production bundles, a lazy route and lifecycle cleanup in a warehouse app. |
+| `npm run test:orders` | Check concurrent orders, inventory conflicts and receipt retries with HTTP, SQLite and three browsers. |
 | `npm run verify:api` | Check the packed exports and TypeScript declarations against the reference tables. |
 | `npm run verify:release` | Verify matching versions and checksums after building the npm and delivery archives. |
 | `npm run test:npm` | Build and install `bingox` and `create-bingox` in an empty offline environment. Verify the starter, runtime and TypeScript declarations. |
@@ -157,7 +158,7 @@ Run the following scripts from the repository root. Build the [documentation sit
 | `npm run build:lib` | Generate ESM packages, declarations and source maps. |
 | `npm run build` / `npm run preview` | Build or preview the production playground. |
 | `npm run typecheck` / `npm test` | Check TypeScript or run Vitest. |
-| `npm run size` | Check all public core exports for external dependencies. Report gzip sizes over 4.5 KiB and fail above 5 KiB. |
+| `npm run size` | Check all public core exports for external dependencies. Fail above 4.5 KiB gzip. |
 | `npm run test:router` | Exercise async guards, layout reuse, Back and Forward in hash and history modes in Chromium, Firefox and WebKit. |
 | `npm run test:hot` | Check imported components, state, focus, selection and cleanup across live edits and verify the production bundle. |
 | `npm run test:debug` | Check the counter and deep cart traces in the browser. |

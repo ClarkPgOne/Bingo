@@ -112,7 +112,7 @@ function Outlet() {
 }
 ```
 
-When the provider changes the component, the previous view is disposed. Member tags such as `<page.Panel />` also follow a context record, an object created with `reactive()`, or an object literal in automatic mode. For a signal holding a component, write `<view.value />`. Plain module namespaces remain static. If a custom factory hides how a handle is created, use a known reactive source or an explicit conditional in JSX.
+When the provider changes the component, the previous view is disposed. Member tags such as `<page.Panel />` also follow a context record, an object created with `reactive()`, or an object literal in automatic mode. For a signal holding a component, write `<view.value />`. Plain module namespaces remain static. A dynamic member tag used with a DOM API such as `appendChild` produces a `DocumentFragment`. Insert it once and query the container if you need the current element after a switch. If a custom factory hides how a handle is created, use a known reactive source or an explicit conditional in JSX.
 
 ## Models and events
 

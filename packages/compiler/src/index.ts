@@ -6,7 +6,7 @@ import { actionButton, fieldKey, smartControl, stateMacro } from './features.js'
 // @preview-end
 import { transformCommunication } from './communication.js'
 import { planContexts } from './context.js'
-import { isComponentFunction, tagRoot, unboundRead } from './component.js'
+import { isComponentFunction, outerExpression, tagRoot, unboundRead } from './component.js'
 import { transformDestructuredProps } from './destructure.js'
 import { inlineComponents } from './inline.js'
 import { checkBinding, componentModel, componentProps } from './model.js'
@@ -17,7 +17,7 @@ import {
   inferCalculation,
   isAutomaticDirective,
   signalHandle,
-  reactiveMember,
+  reactiveOrigin,
   type AutomaticSource,
 } from './automatic.js'
 import { hotEntry } from './hot.js'
@@ -63,6 +63,17 @@ type Helper =
 function isComponent(path: NodePath) {
   const fn = path.parentPath?.parentPath?.parentPath
   return !!fn && fn.isFunction() && t.isBlockStatement(fn.node.body) && isComponentFunction(fn)
+}
+
+// Render paths accept a live selector. Other expressions can pass the
+// result to DOM APIs, including via an ordinary factory or a JSX prop.
+function rendersSelector(path: NodePath) {
+  const parent = outerExpression(path).parentPath
+  if (parent?.isJSXElement() || parent?.isJSXFragment()) return true
+  if (parent?.isJSXExpressionContainer()) return !parent.parentPath.isJSXAttribute()
+  if (!parent?.isReturnStatement() && !parent?.isArrowFunctionExpression()) return false
+  const fn = path.getFunctionParent()
+  return !!fn && isComponentFunction(fn)
 }
 
 function transformState(
@@ -532,7 +543,7 @@ function plugin({
               : (attr.value ?? t.booleanLiteral(true))
             if (!t.isExpression(expr)) throw compilerError(attrPath, 'BINGO_ATTRIBUTE')
             if (key.startsWith('bind:') && t.isMemberExpression(expr)) {
-              checkBinding(attrPath, expr, tracked, readonlySources)
+              checkBinding(attrPath, expr, tracked, readonlySources, native)
             }
             if (!native) {
               if (key.startsWith('bind:')) {
@@ -619,9 +630,6 @@ function plugin({
                 throw compilerError(attrPath, 'BINGO_BINDING')
               }
               const binding = t.isIdentifier(expr.object) && path.scope.getBinding(expr.object.name)
-              if (binding && componentProps(binding.path)) {
-                throw compilerError(attrPath, 'BINGO_PROP_BINDING')
-              }
               if (
                 binding &&
                 tracked.get(binding.identifier) === 'signal' &&
@@ -750,7 +758,7 @@ function plugin({
               !dynamicTag &&
               binding &&
               t.isJSXMemberExpression(name) &&
-              (componentProps(binding.path) || reactiveMember(binding.path, sources))
+              (componentProps(binding.path) || reactiveOrigin(binding.path, sources))
             )
               dynamicTag = t.identifier(root.name)
             const plan = t.isJSXElement(node) ? lists.get(node) : undefined
@@ -809,7 +817,15 @@ function plugin({
             else if (!control && (count > 1 || props.length > 0))
               out = hoist(shell, projected?.direct.has(node))
           }
-          const result = dynamicTag ? lazy(out) : out
+          let result: t.Expression = out
+          if (dynamicTag) {
+            const read = lazy(out)
+            // A fragment moves the live region and its anchors into the target DOM.
+            result =
+              server || hydrate || rendersSelector(path)
+                ? read
+                : t.callExpression(helper('fragment'), [t.arrayExpression([read])])
+          }
           built.add(result)
           t.inherits(result, node)
           path.replaceWith(

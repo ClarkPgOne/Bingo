@@ -90,6 +90,8 @@ function App() {
 
 ## Editing query parameters
 
+The following binding requires the 1.2 workspace preview. In 1.1, read `props.query` and navigate with the desired query string.
+
 A [queryParam field](interactive-state.md#input-bindings-and-query-parameters) follows programmatic navigation, replacements, redirects and browser traversal. An edit goes through the active router's guard as a browser URL change. On rejection the previous URL and bound fields are restored when there is a previously accepted page. When the path stays the same, an accepted field edit updates the query on the mounted page and its layouts without replacing the input. Read `props.query` inside JSX or a reactive calculation for live changes. A setup-time copy remains a snapshot.
 
 ## Guards and redirects

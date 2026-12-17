@@ -1,6 +1,6 @@
 import type { NodePath } from '@babel/core'
 import * as t from '@babel/types'
-import { collection, signalHandle, unwrap } from './automatic.js'
+import { collection, reactiveOrigin, unwrap } from './automatic.js'
 import { isComponentFunction, outerExpression } from './component.js'
 import { isDestructuredProp } from './destructure.js'
 import { componentProps } from './model.js'
@@ -110,18 +110,15 @@ export function planContexts(program: NodePath<t.Program>, reactiveProps: boolea
       const first = unwrap(args[0])
       // Props (including aliases) and signal.value are already live reads.
       // Never defer arbitrary function calls or computed property names.
-      if (t.isMemberExpression(first) && !first.computed && t.isIdentifier(first.object)) {
-        const receiverBinding = path.scope.getBinding(first.object.name)?.path
+      if (t.isMemberExpression(first) && !first.computed) {
+        const object = unwrap(first.object)
+        if (!t.isIdentifier(object)) return
+        const receiverBinding = path.scope.getBinding(object.name)?.path
         if (!receiverBinding) return
-        const init = receiverBinding.isVariableDeclarator() && receiverBinding.node.init
         if (
           componentProps(receiverBinding) ||
           (t.isIdentifier(first.property, { name: 'value' }) &&
-            receiverBinding.isVariableDeclarator() &&
-            init &&
-            t.isCallExpression(init) &&
-            t.isIdentifier(init.callee) &&
-            signalHandle(receiverBinding, init.callee))
+            reactiveOrigin(receiverBinding) === 'handle')
         )
           providers.push({ ...receiver, call: path.node })
         return

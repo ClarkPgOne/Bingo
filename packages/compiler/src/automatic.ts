@@ -95,23 +95,23 @@ export function signalHandle(path: NodePath<t.VariableDeclarator>, fn: t.Identif
   return reactiveFactory(path, fn) === 'handle'
 }
 
-// A JSX member selector already includes .value for an explicit handle.
-// Subscribe to the expression as written, keeping plain UI namespaces static.
-export function reactiveMember(path: NodePath, sources: Map<t.Identifier, AutomaticSource>) {
+// A context provider can defer a known handle read. JSX selectors also
+// follow store factories and state introduced by the component transform.
+export function reactiveOrigin(path: NodePath, sources?: Map<t.Identifier, AutomaticSource>) {
   const seen = new Set<t.Identifier>()
   while (path.isVariableDeclarator() && t.isIdentifier(path.node.id) && path.node.init) {
     const { id, init } = path.node
-    if (sources.has(id)) return true
+    if (sources?.has(id)) return 'local'
+    if (!sources && !path.scope.getBinding(id.name)?.constant) break
     if (seen.has(id)) break
     seen.add(id)
     const value = unwrap(init)
-    if (t.isCallExpression(value)) return !!reactiveFactory(path, value.callee)
+    if (t.isCallExpression(value)) return reactiveFactory(path, unwrap(value.callee))
     if (!t.isIdentifier(value)) break
     const target = path.scope.getBinding(value.name)
     if (!target?.constant) break
     path = target.path
   }
-  return false
 }
 
 // Only lift read expressions with a known state dependency. No arbitrary calls,

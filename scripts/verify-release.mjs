@@ -4,6 +4,7 @@ import { createHash } from 'node:crypto'
 import { mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { parseArgs } from 'node:util'
+import { unpack, verifyStarters } from './release-files.mjs'
 
 const {
   values: { final },
@@ -51,8 +52,6 @@ const archive = join(output, delivery + '.tar.gz')
 const digest = hash(readFileSync(archive))
 assert.equal(read(archive + '.sha256').trim(), digest + '  ' + delivery + '.tar.gz')
 
-const unpack = (file, path) =>
-  execFileSync('tar', ['-xzOf', file, path], { maxBuffer: 16 * 1024 * 1024 })
 const inside = (path) => unpack(archive, delivery + '/' + path)
 assert.equal(inside('README.md').toString().split('\n')[0], '# BingoX ' + version)
 for (const page of ['api', 'migration', 'release', 'application-checks']) {
@@ -108,20 +107,7 @@ for (const [channel, names] of [
 }
 // Independent npm and offline builds must generate byte-identical starters.
 const starter = (channel) => join(output, channel, version, 'create-bingox-' + version + '.tgz')
-for (const file of [
-  'index.mjs',
-  'destination.mjs',
-  'template/vendor/core/index.js',
-  'template/vendor/vite-plugin/index.js',
-  'template/vendor/router/index.js',
-  'template/vendor/store/index.js',
-]) {
-  const path = 'package/' + file
-  assert.ok(
-    unpack(starter('npm'), path).equals(unpack(starter('release'), path)),
-    file + ' differs across distributions',
-  )
-}
+verifyStarters(starter('npm'), starter('release'))
 mkdirSync('test-results', { recursive: true })
 writeFileSync(
   'test-results/release.json',

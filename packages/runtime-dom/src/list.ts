@@ -68,23 +68,21 @@ class Row<T> extends Scope implements Entry<T> {
     super()
     this.position = index
     this.#item = signal(item)
-    const content = this.setup(() =>
-      render(
+    this.setup(() => {
+      const content = render(
         () => this.#item.value,
         () => (this.#index ??= signal(this.position)).value,
-      ),
-    )
-    if (content instanceof Node && content.nodeType !== 11) {
-      this.first = content
-    } else {
-      this.setup(() =>
+      )
+      if (content instanceof Node && content.nodeType !== 11) {
+        this.first = content
+      } else {
         fragment([
           (this.first = document.createComment('')),
           content,
           (this.last = document.createComment('')),
-        ]),
-      )
-    }
+        ])
+      }
+    })
   }
   update(value: T, index: number) {
     this.#item.value = value
@@ -153,6 +151,7 @@ export function listBlock<T>(
     let order: Entry<T>[] | undefined
     let packed: Entry<T>[] | undefined
     let base: number
+    let stopped: boolean
     // On the first out-of-range key, migrate the original rows, including any
     // already matched prefix. Keep using the same seen table for rollback.
     function promote() {
@@ -160,6 +159,8 @@ export function listBlock<T>(
       packed = undefined
     }
     function clear(remove?: boolean, errors: unknown[] = []) {
+      // Failed initial construction rolls back its rows without stopping the list.
+      if (!remove) stopped = true
       for (const row of packed ?? rows.values()) {
         if (!row) break // The packed array can be partially filled after an exception.
         disposeTask(row, errors)
@@ -174,21 +175,18 @@ export function listBlock<T>(
       const items = props.each
       const getKey = props.by
       const keys = items.map((item) => getKey(item))
+      if (stopped) return
       untrack(() => {
         const length = items.length
         // The old order is dense even for sparse keys. One temporary byte per
         // previous index avoids a permanent marker on every mounted row.
         const seen = new Uint8Array(packed?.length ?? rows.size)
         const fresh = !seen.length
-        const next: Entry<T>[] = new Array(length)
+        const next: Entry<T>[] = Array(length)
         const host = tail.parentNode
         if (fresh) {
           base = keys[0] as number
-          if (
-            Number.isSafeInteger(base) &&
-            Number.isSafeInteger(base + length) &&
-            keys.every((key, i) => key === base + i)
-          )
+          if (length && keys.every((key, i) => Number.isSafeInteger(key) && key === base + i))
             packed = next
         } else if (packed && length !== packed.length) {
           promote()
@@ -210,18 +208,15 @@ export function listBlock<T>(
             } else if (!fresh) {
               // Validate while looking up the row. An invalid dense key cannot
               // match a row in the old array, so it starts a new map entry.
-              if (
-                Number.isInteger(key) &&
-                (key as number) >= base &&
-                (key as number) < base + length
-              )
-                row = packed[(key as number) - base]
-              else promote()
+              if (Number.isInteger(key)) row = packed[(key as number) - base]
+              if (!row) promote()
             }
             if (!row) {
               row = spec
                 ? new ProjectedRow(items[i], i, spec)
                 : new Row(items[i], i, read as ForProps<T>['children'])
+              // A ref can unmount the list before this row enters either lookup table.
+              if (stopped) return row.stop()
               if (!packed) {
                 rows.set((row.key = key), row)
               }
@@ -230,7 +225,7 @@ export function listBlock<T>(
               if (fresh) {
                 next[i] = row
                 ;(host ?? parent).insertBefore(
-                  row.last ? row.first.parentNode! : row.first,
+                  row.last?.parentNode ?? row.first,
                   host ? tail : before,
                 )
                 continue
@@ -281,7 +276,7 @@ export function listBlock<T>(
             }
           }
         let anchor: Node = tail
-        for (let i = length; i;) {
+        for (let i = length; i && !stopped;) {
           i--
           const row = next[i]
           const position = row.position

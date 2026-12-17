@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { setImmediate } from 'node:timers/promises'
+import { setImmediate, setTimeout } from 'node:timers/promises'
 import * as current from 'bingox'
 import { createContext } from 'bingox/components'
 import { action } from 'bingox/async'
@@ -27,18 +27,43 @@ function makeSample(api, kind) {
   handles.push(handle)
   return new WeakRef(payload)
 }
-async function retained(refs) {
-  // A WeakRef target remains live until the end of the current JS job.
+// Keep only indexes across jobs. A successful deref() pins its target until the
+// current job ends, even when no application reference remains.
+function liveIndexes(refs) {
+  const indexes = []
+  for (let i = 0; i < refs.length; i++) {
+    if (refs[i].deref() !== undefined) indexes.push(i)
+  }
+  return indexes
+}
+
+async function retained(refs, expected = 0) {
   for (let pass = 0; pass < 4; pass++) {
     await setImmediate()
     global.gc()
   }
-  return refs.filter((ref) => ref.deref() !== undefined).length
+  const first = liveIndexes(refs)
+  if (first.length === expected) return first.length
+  // V8 can keep transient roots during background compilation. Recheck the
+  // same cohort in later jobs with full collections off the sampling stack.
+  let live = first
+  for (const delay of [10, 25, 50, 100]) {
+    await setTimeout(delay)
+    await global.gc({ type: 'major', execution: 'async' })
+    live = liveIndexes(refs)
+    if (live.length === expected) break
+  }
+  console.log('GC recheck', {
+    initial: first.length,
+    remaining: live.length,
+    indexes: live.slice(0, 8),
+  })
+  return live.length
 }
 for (const [id, api] of Object.entries({ before, current })) {
   for (const kind of ['root', 'effect']) {
     const refs = Array.from({ length: count }, () => makeSample(api, kind))
-    const n = await retained(refs)
+    const n = await retained(refs, api === before ? count : 0)
     console.log(id, kind, n + '/' + count, 'payloads still reachable with stopped handles saved')
     if (api === current) assert.equal(n, 0, kind + ' retained its callback data')
   }
@@ -253,6 +278,23 @@ console.log('live deep trace', oldPaths + '/' + count, 'old branches still reach
 assert.equal(oldPaths, 0)
 assert.equal(deep.state.child.value, count)
 deep.dispose()
+
+// Positive control for the recheck path. Retain exactly two replaced proxies
+// while their parent is live. Both must be counted until explicitly released.
+function holdReplacements() {
+  const state = debugStore.reactive({ child: { value: 0 } }, 'control')
+  const held = [state.child]
+  state.child = { value: 1 }
+  held.push(state.child)
+  state.child = { value: 2 }
+  return { state, held, refs: held.map((value) => new WeakRef(value)) }
+}
+const control = holdReplacements()
+assert.equal(await retained(control.refs), 2, 'GC probe missed strongly held proxies')
+control.held.length = 0
+assert.equal(await retained(control.refs), 0, 'GC probe retained released proxies')
+assert.equal(control.state.child.value, 2)
+console.log('retention control detected both held proxies and their release')
 
 // Exercise the optional DOM entries after the isolated reactive checks above.
 const { JSDOM } = await import('jsdom')

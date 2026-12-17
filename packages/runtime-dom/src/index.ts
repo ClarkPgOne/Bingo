@@ -55,12 +55,14 @@ function attribute(node: Element, key: string, value: unknown) {
 }
 
 function setControl(node: Element, key: string, value: unknown) {
-  const next = key === 'value' ? String(value ?? '') : Boolean(value)
+  const next = key === 'value' ? String(value ?? '') : !!value
   // A select with no selection and a selected empty option both read as ''.
   // Only the latter contributes a field to FormData.
-  const field = node as Element & Record<string, unknown>
-  if (field[key] !== next || (next === '' && (node as HTMLSelectElement).selectedIndex < 0))
-    Reflect.set(field, key, next)
+  if (
+    (node as Element & Record<string, unknown>)[key] !== next ||
+    (next === '' && (node as HTMLSelectElement).selectedIndex < 0)
+  )
+    Reflect.set(node, key, next)
 }
 
 type FieldSource = Signal<unknown> | [() => unknown, (value: unknown) => void]
@@ -155,12 +157,12 @@ export function element(
       : mode === true
         ? document.createElementNS('http://www.w3.org/2000/svg', tag)
         : document.createElement(tag)
-  if (children === null) {
+  if (children === null)
     new Binding(typeof mode === 'function' ? mode : undefined, data).insert(node)
-    return node
+  else {
+    append(node, children)
+    if (data) bindProps(node, data as Props)
   }
-  append(node, children)
-  if (data) bindProps(node, data as Props)
   return node
 }
 

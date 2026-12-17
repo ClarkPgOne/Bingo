@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.1.0-rc.1 (local candidate)
+
+- Allow writable signal fields in destructured props in both compiler modes. Keep direct prop assignments read-only. Restore native DOM insertion for dynamic component tags.
+- Track context values through namespace imports, type assertions and constant aliases. Preserve the new callback ref when a keyed editor replaces its predecessor.
+- Stop list construction and dynamic DOM insertion when user code synchronously unmounts the parent. Release every partially created row.
+- Verify the 1.0.0 upgrade for both linked and copied vendor packages, including lockfile versions. Compare every starter file across channels and build the site in a fresh directory.
+- Recheck transient GC observations on the same objects and test the detector with deliberately retained proxies. Enforce a 4,608-byte gzip limit on both core builds.
+- Test two concurrent checkouts and recovery after a lost receipt in three browser engines with a local HTTP service and SQLite.
+
 ## 1.1.0-rc.0 (local candidate)
 
 - [Upgrade from 1.0.0](docs/migration.md) with a choice of live props or `reactiveProps: false` for setup snapshots. Keep all existing entry points.

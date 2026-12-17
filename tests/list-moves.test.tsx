@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest'
-import { For, mount, nextTick, onCleanup, signal } from 'bingox'
+import { For, effect, mount, nextTick, onCleanup, signal } from 'bingox'
 
 it('uses the longest surviving subsequence after removals, then swaps only displaced nodes', async () => {
   const host = document.createElement('main')
@@ -921,4 +921,76 @@ it('keeps row identity as a keyed list starts caching, fails validation and refi
   } finally {
     dispose()
   }
+})
+
+it.each([[], [1]].map((initial) => ({ initial })))(
+  'disposes the current row if a ref unmounts a list starting with $initial',
+  async ({ initial }) => {
+    const host = document.createElement('main')
+    const ids = signal(initial)
+    const tick = signal(0)
+    const observe = vi.fn()
+    const cleaned: number[] = []
+    const created: number[] = []
+    let dispose: () => void
+    function Item({ id }: { id: number }) {
+      created.push(id)
+      effect(() => observe(id, tick.value))
+      onCleanup(() => cleaned.push(id))
+      return (
+        <li
+          ref={() => {
+            if (id === 3) dispose()
+          }}
+        >
+          {id}
+        </li>
+      )
+    }
+    dispose = mount(
+      () => (
+        <ol>
+          <For each={ids.value} by={(id) => id}>
+            {(id) => <Item id={id()} />}
+          </For>
+        </ol>
+      ),
+      host,
+    )
+    ids.value = [1, 2, 3, 4]
+    await nextTick()
+    expect(host.innerHTML).toBe('')
+    expect(created).toEqual([1, 2, 3])
+    observe.mockClear()
+    tick.value++
+    await nextTick()
+    expect(observe).not.toHaveBeenCalled()
+    dispose()
+    expect(cleaned.sort()).toEqual([1, 2, 3])
+  },
+)
+
+it('abandons a pending move when an outgoing row unmounts its list', async () => {
+  const host = document.createElement('main')
+  const ids = signal([1, 2])
+  const cleaned: number[] = []
+  const dispose = mount(
+    () => (
+      <For each={ids.value} by={(id) => id}>
+        {(item) => {
+          const id = item()
+          onCleanup(() => {
+            cleaned.push(id)
+            if (id === 1) dispose()
+          })
+          return <div>{id}</div>
+        }}
+      </For>
+    ),
+    host,
+  )
+  ids.value = [2, 3]
+  await nextTick()
+  expect(host.innerHTML).toBe('')
+  expect(cleaned.sort()).toEqual([1, 2, 3])
 })

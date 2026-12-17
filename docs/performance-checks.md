@@ -57,7 +57,7 @@ Run `npm run bench:playground` to build the application and exercise the real ca
 
 ## Size and architectural changes
 
-`npm run size` measures all public core exports as minified ES2022 ESM compressed with level-9 gzip. A result over 4,608 bytes calls for review. A result over 5,120 bytes fails the check. Keep the compiler and optional packages out of this measurement and keep all core exports in it.
+`npm run size` measures all public core exports as minified ES2022 ESM compressed with level-9 gzip. A result over 4,608 bytes fails the check. Keep the compiler and optional packages out of this measurement and keep all core exports in it.
 
 The workspace includes experimental exports. `npm run pack:npm` reruns the same measurement on the isolated 1.1 source and builds both public archives. Run [application checks](application-checks.md) for tree shaking, lazy routing and post-disposal heap samples. Compare figures from the same build profile.
 

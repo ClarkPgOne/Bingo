@@ -66,6 +66,8 @@ export class Binding<Row extends object = never> extends Reaction<Child> {
       )
   }
   protected renderValue(value: Child): Child {
+    // A nested ref may have disposed this region while its reader was running.
+    if (this.stopped) return
     const text = this.text
     if (typeof value !== 'string' && typeof value !== 'number' && typeof value !== 'bigint')
       return this.region(value, text)

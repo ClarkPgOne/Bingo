@@ -328,3 +328,28 @@ it('does not move side-effecting parameter defaults into a different lexical sco
     expect(() => compile(source, { server })).toThrow(/component macros/)
   }
 })
+
+it('keeps the active callback ref when a keyed editor replaces its predecessor', async () => {
+  const host = document.createElement('main')
+  const ids = signal([1])
+  const calls: (number | null)[] = []
+  const assign = (handle: { id: number } | null) => calls.push(handle?.id ?? null)
+  function Editor({ id }: WithRef<{ id: number }> & { id: number }) {
+    expose({ id })
+    return <div>{id}</div>
+  }
+  const dispose = mount(
+    () => (
+      <For each={ids.value} by={(id) => id}>
+        {(id) => <Editor id={id()} ref={assign} />}
+      </For>
+    ),
+    host,
+  )
+  ids.value = [2]
+  await nextTick()
+  expect(host.textContent).toBe('2')
+  expect(calls).toEqual([1, 2])
+  dispose()
+  expect(calls).toEqual([1, 2, null])
+})

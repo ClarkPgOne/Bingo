@@ -7,10 +7,11 @@ Use this guide to test the 1.1 candidate on an application branch. The [release 
 1. In the framework checkout, run `npm run create:app -- ../upgrade-sample` to generate an empty project beside the checkout. To test the exact archive instead, use the [packaged starter](release.md#npm-packages). Choose a fresh destination.
 2. Compare the generated `package.json`, `tsconfig.json` and `vite.config.ts` with your app. Preserve application-specific options, dependencies and source files. If you edited `vendor/` locally, review the diff before replacing it.
 3. Replace `vendor/core`, `vendor/router`, `vendor/store` and `vendor/vite-plugin` together from the new project. Keep the four `file:vendor/…` dependency paths. A registry runtime installed on top of the vendored one can split the reactive graph.
-4. In the app, run `npm install` to refresh the lockfile. Check `npm ls bingox @bingox/router @bingox/store @bingox/vite-plugin` for a single matching set. Run `npm ci` and `npm run build`, then run your application tests. Restart the dev server after changing compiler options.
-5. Review the behavior checks below. Commit the four directories, lockfile and any migration changes together. To revert, restore that set from the prior app revision and rerun `npm ci`.
+4. Run `npm config get install-links` in the app. For the default `false`, run `npm install`. For `true`, npm can keep old copies of local packages when their paths stay the same. Run `npm install --no-install-links` followed by `npm install --install-links` to refresh the existing lockfile and restore copied packages. These flags apply only to each command. If you normally supply `--install-links` on the command line, follow the same two steps and pass it to `npm ci` too.
+5. Check `npm ls bingox @bingox/router @bingox/store @bingox/vite-plugin` and the four package versions in `package-lock.json` against the candidate. Run `npm ci` and `npm run build`, then run your application tests. Restart the dev server after changing compiler options.
+6. Review the behavior checks below. Commit the four directories, lockfile and any migration changes together. To revert, restore that set from the prior app revision and rerun `npm ci`.
 
-For a runtime-only consumer, use `npm install /absolute/path/to/bingox-1.1.0-rc.0.tgz` in the application. Existing explicit `signal` and `computed` code needs no JSX plugin. The standalone package does not include the router or store.
+For a runtime-only consumer, use `npm install /absolute/path/to/bingox-1.1.0-rc.1.tgz` in the application. Existing explicit `signal` and `computed` code needs no JSX plugin. The standalone package does not include the router or store.
 
 ## Check prop reads
 

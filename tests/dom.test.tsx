@@ -582,3 +582,17 @@ it('rechecks direct accessors on invalidation and releases the previous source',
   expect(text.textContent).toBe('new')
   expect(find('span').firstChild).toBe(text)
 })
+
+it('stops a dynamic write when a ref unmounts the root while rendering', async () => {
+  const visible = signal(false)
+  const cleanup = vi.fn()
+  function Panel() {
+    onCleanup(cleanup)
+    return <div ref={() => dispose!()}>Panel</div>
+  }
+  render(() => () => (visible.value ? <Panel /> : null))
+  visible.value = true
+  await nextTick()
+  expect(host.innerHTML).toBe('')
+  expect(cleanup).toHaveBeenCalledTimes(1)
+})

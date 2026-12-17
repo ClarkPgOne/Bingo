@@ -54,6 +54,7 @@ export function checkBinding(
   expr: t.MemberExpression,
   tracked: Map<t.Identifier, 'signal' | 'computed'>,
   readonlySources: WeakSet<t.Node>,
+  native: boolean,
 ) {
   let receiver = unwrap(expr.object)
   let owner = path
@@ -70,6 +71,10 @@ export function checkBinding(
     if (!t.isIdentifier(receiver)) break
     const binding = owner.scope.getBinding(receiver.name)
     if (!binding || seen.has(binding.identifier)) return
+    // A destructured field can itself hold a writable signal. Protect the
+    // original props parameter. Projection can pass a nested field directly.
+    if (direct && owner === path && binding.path.isIdentifier() && componentProps(binding.path))
+      throw compilerError(path, native ? 'BINGO_PROP_BINDING' : 'BINGO_COMPONENT_BINDING')
     if (direct && tracked.get(binding.identifier) === 'computed')
       throw compilerError(path, 'BINGO_DERIVED_BINDING')
     if (readonlySources.has(binding.identifier)) throw compilerError(path, 'BINGO_CONTEXT_READ')
@@ -115,8 +120,6 @@ export function componentModel(
   ) {
     throw compilerError(path, 'BINGO_COMPONENT_BINDING')
   }
-  const target = t.isIdentifier(expr.object) && path.scope.getBinding(expr.object.name)
-  if (target && componentProps(target.path)) throw compilerError(path, 'BINGO_COMPONENT_BINDING')
   // Resolve the receiver on every write. A keyed row can change object identity.
   const next = path.scope.generateUidIdentifier('next')
   return t.objectProperty(

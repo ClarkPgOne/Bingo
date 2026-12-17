@@ -196,13 +196,7 @@ export class Cell<T> extends Dependency implements Signal<T> {
     this.first = undefined
   }
   get value() {
-    if (active) {
-      // A newly observed leaf and its first reader can link both slots directly.
-      if (!this.first && !active.firstDep) {
-        this.first = active
-        active.firstDep = this
-      } else this.track(active)
-    }
+    if (active) this.track(active)
     return this.current
   }
   set value(next: T) {

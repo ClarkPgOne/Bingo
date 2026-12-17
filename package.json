@@ -1,6 +1,6 @@
 {
   "name": "bingox-workspace",
-  "version": "1.1.0-rc.0",
+  "version": "1.1.0-rc.1",
   "private": true,
   "license": "MIT",
   "type": "module",
@@ -85,7 +85,8 @@
     "verify:api": "node scripts/verify-api.mjs",
     "test:upgrade": "npm run pack:npm && node scripts/test-upgrade.mjs",
     "test:application": "npm run pack:npm && node scripts/test-application.mjs",
-    "test:candidate": "npm run check && npm run test:regressions && npm run test:npm && node scripts/test-upgrade.mjs && node scripts/test-application.mjs --long && npm run test:delivery && npm run verify:release",
+    "test:orders": "npm run pack:npm && node scripts/test-orders.mjs",
+    "test:candidate": "tsc -b --force && npm run check && npm run test:regressions && npm run test:npm && node scripts/test-upgrade.mjs && node scripts/test-application.mjs --long && node scripts/test-orders.mjs && npm run test:delivery && npm run verify:release",
     "verify:release": "node scripts/verify-release.mjs",
     "pack:release": "node scripts/pack-release.mjs",
     "test:release": "npm run pack:release && node scripts/test-release.mjs",

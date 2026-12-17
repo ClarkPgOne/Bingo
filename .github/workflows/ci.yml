@@ -42,6 +42,8 @@ jobs:
         run: node scripts/test-upgrade.mjs
       - name: Check production chunks, navigation and retained application state
         run: node scripts/test-application.mjs --long
+      - name: Verify concurrent checkout and receipt retries in three engines
+        run: node scripts/test-orders.mjs
       - name: Verify the installer, site, editor, forms, hot updates, SSR and static generation
         run: npm run test:delivery
       - name: Check release versions, package inventories and delivery checksums
@@ -78,6 +80,7 @@ jobs:
           name: bingox-delivery
           path: |
             test-results/application.json
+            test-results/orders.json
             test-results/release.json
             dist/development/BingoX-*.tar.gz
             dist/development/BingoX-*.sha256
