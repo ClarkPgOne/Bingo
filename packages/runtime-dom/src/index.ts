@@ -86,6 +86,7 @@ function readField(src: FieldSource) {
 // One object owns observation, input dispatch and teardown. Member expressions can change
 // their target, so the compiler keeps the getter/setter pair for those bindings.
 class FieldBinding extends Reaction implements EventListenerObject {
+  override slot = 0
   readonly #event: string
   readonly #node: HTMLInputElement
   readonly #key: 'value' | 'checked'

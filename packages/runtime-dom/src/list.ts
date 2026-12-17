@@ -283,7 +283,7 @@ export function listBlock<T>(
         // Pin the active editor and move its neighbors around it. When
         // focus is inside the host, every row may need to cross that pin.
         // Read focus after removals so cleanup can move it to another field.
-        const active = reordered ? (tail.getRootNode() as Document).activeElement : null
+        const active = reordered && (tail.getRootNode() as Document).activeElement
         const focused = active && Node.prototype.contains.call(host!, active) ? active : null
         if (reordered && !swap && !focused) stationary(next, seen)
         let anchor: Node = tail

@@ -92,6 +92,51 @@ it('preserves repeated cleanups and reverse order after early removal', () => {
   expect(log).toEqual(['last', ...Array(24).fill('duplicate'), 'first'])
 })
 
+it('removes the newest repeated cleanup even when another task follows it', () => {
+  const scope = new Scope()
+  const log: string[] = []
+  const repeated = Object.freeze(() => log.push('repeated'))
+  scope.add(repeated)
+  scope.add(() => log.push('between'))
+  scope.add(repeated)
+  scope.add(() => log.push('last'))
+  scope.delete(repeated)
+  scope.clear()
+  expect(log).toEqual(['last', 'between', 'repeated'])
+})
+
+it('detaches mixed child roots and effects in any order before stopping their owner', () => {
+  const log: number[] = []
+  const handles: (() => void)[] = []
+  const stop = createRoot((dispose) => {
+    for (let i = 0; i < 512; i++) {
+      const setup = () => onCleanup(() => log.push(i))
+      handles.push(
+        i % 2
+          ? effect(setup)
+          : createRoot((release) => {
+              setup()
+              return release
+            }),
+      )
+    }
+    return dispose
+  })
+  const order = [...Array.from({ length: 256 }, (_, i) => i), 511, 352, 510, 257]
+  for (const i of order) {
+    handles[i]()
+    handles[i]()
+  }
+  expect(log).toEqual(order)
+  stop()
+  stop()
+  const remaining = handles
+    .map((_, i) => i)
+    .filter((i) => !order.includes(i))
+    .reverse()
+  expect(log).toEqual([...order, ...remaining])
+})
+
 it('reuses a scope after removing tail registrations in reverse order', () => {
   const scope = new Scope()
   const old = vi.fn()

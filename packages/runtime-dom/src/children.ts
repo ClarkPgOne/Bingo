@@ -39,8 +39,8 @@ export class Binding<Row extends object = never> extends Reaction<Child> {
     attached = true,
   ) {
     super(attached, false)
-    if (input !== undefined) this.input = input
-    if (read) this.reader = read
+    this.input = input
+    this.reader = read
   }
 
   insert(parent: Node, before: Node | null = null) {

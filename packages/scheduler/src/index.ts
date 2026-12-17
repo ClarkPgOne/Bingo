@@ -30,8 +30,14 @@ export function cancelJob(job: Job | Callback) {
 export function enqueue(job: Job) {
   if (job.slot) return
   job.slot = queue.push(job)
-  // Multiple synchronous commits can share one scheduled drain.
-  pending ??= resolved.then(drain)
+  // Keep the scheduled drain across synchronous commits until the microtask runs.
+  pending ??= resolved.then(() => {
+    try {
+      flush()
+    } finally {
+      pending = undefined
+    }
+  })
 }
 
 /** @internal */
@@ -42,15 +48,6 @@ export function cancel(job: Job) {
   }
 }
 
-// Synchronous commits may drain the queue many times in one turn. Reuse
-// the already scheduled microtask until it actually runs.
-function drain() {
-  try {
-    flush()
-  } finally {
-    pending = undefined
-  }
-}
 /** @internal Preserve a lone failure and surface every error in a failed batch. */
 export function reportErrors(errors: [unknown, ...unknown[]], aggregate?: boolean): never
 export function reportErrors(errors: unknown[], aggregate?: boolean): void
@@ -72,13 +69,13 @@ function flush() {
       // All initial entries are unique. Track run counts only when a job schedules more work.
       if (i >= initialSize) {
         runs ??= new Map()
-        const count = (runs.get(job) ?? 0) + 1
-        // Only a job reaching the cap needs to check for its one possible initial run.
-        if (count > 100 || (count === 100 && queue.indexOf(job) < initialSize)) {
+        // Count completed runs after the initial queue, excluding this attempt.
+        const count = runs.get(job) ?? 0
+        if (count === 100 || (count === 99 && queue.indexOf(job) < initialSize)) {
           errors.push(Error('BingoX: circular updates'))
           break
         }
-        runs.set(job, count)
+        runs.set(job, count + 1)
       }
       try {
         job.run()

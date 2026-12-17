@@ -73,12 +73,13 @@ export class Scope {
   add(fn: Task) {
     ;(this.tasks ??= []).push(fn)
   }
-  // A disposer may be registered more than once. Remove just the newest
-  // registration. Full teardown detaches the array before invoking any task.
-  delete(fn: Task) {
+  // Roots and attached observers register one private handle each. Look from
+  // the front for those handles unless the tail matches. Other callbacks may
+  // repeat, so they must always remove the newest matching registration.
+  delete(fn: Task, unique?: boolean) {
     const tasks = this.tasks
     if (tasks) {
-      const i = tasks.lastIndexOf(fn)
+      const i = unique && tasks.at(-1) !== fn ? tasks.indexOf(fn) : tasks.lastIndexOf(fn)
       if (i >= 0) tasks.splice(i, 1)
     }
   }
@@ -126,7 +127,7 @@ export function createRoot<T>(setup: (dispose: Cleanup) => T, detached?: boolean
   let parent = detached ? undefined : owner
   parent?.add(dispose)
   function dispose() {
-    parent?.delete(dispose)
+    parent?.delete(dispose, true)
     parent = undefined
     scope.stopped = true
     scope.clear()
@@ -148,14 +149,14 @@ export class Dependency {
   }
   // Two readers (an input and its validation text) can share a source without a set.
   // A third reader promotes the group until it empties, avoiding churn on reruns.
-  // Reserve the first subscriber slot on the dependency itself.
-  protected first?: Reaction | Set<Reaction>
+  // Only signal cells reserve the first reader slot during construction.
+  declare protected first?: Reaction | Set<Reaction>
   declare private second?: Reaction
   track(observer = active) {
     if (!observer) return
     const current = this.first
     if (!current) this.first = observer
-    else if (observer === current || observer === this.second) return
+    else if (current === observer || this.second === observer) return
     else if (current instanceof Set) {
       if (current.has(observer)) return
       current.add(observer)
@@ -169,8 +170,7 @@ export class Dependency {
   remove(sub: Reaction) {
     const current = this.first
     if (current === sub || (current instanceof Set && current.delete(sub) && !current.size)) {
-      this.first = this.second
-      if (this.first) this.second = undefined
+      if ((this.first = this.second)) this.second = undefined
     } else if (this.second === sub) this.second = undefined
   }
   notify(except?: Reaction) {
@@ -194,6 +194,8 @@ export class Cell<T> extends Dependency implements Signal<T> {
   constructor(initial: T) {
     super()
     this.data = initial
+    // Keep the first reader beside the value, without allocating a side table.
+    this.first = undefined
   }
   get value() {
     this.track()
@@ -276,7 +278,7 @@ export abstract class Reaction<Result = unknown> extends Scope {
     this.stopped = true
     this.context = undefined
     cancel(this)
-    this.parent?.delete(this)
+    this.parent?.delete(this, true)
     this.parent = undefined
     this.reset()
   }
@@ -311,7 +313,7 @@ export abstract class Reaction<Result = unknown> extends Scope {
     }
   }
   protected abstract execute(): Result
-  // A binding acquires its queue slot on the first scheduled update.
+  // Text bindings acquire a slot on first enqueue. Effects and controls reserve it.
   declare slot?: number
   // Only setup needs failure cleanup and detachment. The common rerun calls track directly.
   start(detachStatic?: boolean) {
@@ -329,6 +331,7 @@ export abstract class Reaction<Result = unknown> extends Scope {
 }
 
 class Effect extends Reaction {
+  override slot = 0
   #fn?: () => void
   constructor(fn: () => void) {
     super()
