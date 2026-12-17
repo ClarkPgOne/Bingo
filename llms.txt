@@ -1,30 +1,33 @@
-# BingoX
+# BingoX 1.1.0
 
-> BingoX is a TypeScript and JSX UI framework that compiles bindings to direct DOM updates. Import its Vite plugin in the build, then use signals or compiler-managed component state in views.
+> BingoX compiles TypeScript and JSX components to direct DOM updates. Each binding tracks the values it reads.
 
 ## Start
 
-Use Node.js 22.18 or newer. Run `npm create bingox@latest my-app` with a new lowercase folder name, then `cd my-app`, `npm install` and `npm run dev`. Edit `src/main.tsx` and run `npm run build` for production. Keep `vendor/` with the app. It supplies bingox, @bingox/router, @bingox/store and @bingox/vite-plugin locally.
+Use Node.js 22.18 or newer. Run `npm create bingox@1.1.0 my-app` with a new lowercase folder name, then `cd my-app`, `npm install` and `npm run dev`. Edit `src/main.tsx` and run `npm run build` for production.
 
-For explicit signals and effects in an existing JavaScript or TypeScript project, run `npm install bingox`. The npm runtime alone does not transform JSX. Use the starter for compiler-managed state.
+The two public npm packages are `create-bingox` and `bingox`. The starter supplies `bingox`, `@bingox/router`, `@bingox/store` and `@bingox/vite-plugin` as local dependencies. The plugin includes the JSX compiler. Commit `vendor/` and `package-lock.json` together. Keep one copy of the runtime in the app.
 
-- [Getting started](https://github.com/ClarkPgOne/bingox/blob/main/docs/getting-started.md)
-- [Versioned installation and scope](https://github.com/ClarkPgOne/bingox/blob/main/docs/release.md)
-- [Component and API guide](https://github.com/ClarkPgOne/bingox/blob/main/docs/guide.md)
-- [Automatic calculations](https://github.com/ClarkPgOne/bingox/blob/main/docs/automatic.md)
-- [Proxy and record state](https://github.com/ClarkPgOne/bingox/blob/main/docs/deep.md)
+For explicit signals and effects in an existing JavaScript or TypeScript project, run `npm install bingox@1.1.0`. Use the starter for JSX and reactive `let` declarations.
 
-## Version selection
+- [Getting started](https://github.com/ClarkPgOne/bingox/blob/v1.1.0/docs/getting-started.md)
+- [Versioned installation and scope](https://github.com/ClarkPgOne/bingox/blob/v1.1.0/docs/release.md)
+- [Component and API guide](https://github.com/ClarkPgOne/bingox/blob/v1.1.0/docs/guide.md)
+- [Automatic calculations](https://github.com/ClarkPgOne/bingox/blob/v1.1.0/docs/automatic.md)
+- [Proxy and record state](https://github.com/ClarkPgOne/bingox/blob/v1.1.0/docs/deep.md)
 
-The registry starter is 1.0.0. Build the 1.1 candidate with `npm run create:app -- ../my-app` in the checkout. Use `reactiveProps: false` in the Vite plugin for 1.0 destructuring snapshots. See [migration](https://github.com/ClarkPgOne/bingox/blob/main/docs/migration.md) and the [API reference](https://github.com/ClarkPgOne/bingox/blob/main/docs/api.md). Quote and interactive state are experiments in the workspace only.
+## Upgrade from 1.0.0
 
-## Context in the v1.1 candidate
+Generate a new starter in a sibling folder. Compare configurations, replace all four vendor packages together and refresh the lockfile. See the [migration guide](https://github.com/ClarkPgOne/bingox/blob/v1.1.0/docs/migration.md) for linked and copied dependencies.
 
-Import createContext from bingox/components. In a component, declare let theme = 'light' and call Theme.provide(theme). Read const theme = Theme.use() in a descendant. To allow changes, pass an update callback to Theme.provide and capture Theme.useSetter() during setup. See [Context and isolation](https://github.com/ClarkPgOne/bingox/blob/main/docs/communication.md#context-and-isolation).
+Simple destructured props now follow updates, including aliases and literal defaults. Write `const initial = props.title` in setup for a snapshot. Set `reactiveProps: false` in the Vite plugin for 1.0 destructuring behavior. Form bindings commit before JSX handlers on the same control run.
 
 ## Component conventions
 
-Use a capitalized function in JSX or TSX. Component setup runs once per mount. A top-level let in a compiled component becomes a writable signal. Use explicit signal() and .value in ordinary TypeScript. In 1.0.0, destructuring captures snapshots. The v1.1 development compiler tracks simple props destructuring and custom bind:name pairs. See [Component communication](https://github.com/ClarkPgOne/bingox/blob/main/docs/communication.md) for the optional bingox/components entry. Keep calculations pure. Use derived(() => calculate(...)) inside a component for arbitrary live calculations. In automatic mode the compiler also infers supported arithmetic and array operations. Supply explicit attributes. Use stable unique keys and For for nontrivial list renderers. Register cleanup inside the owning component or effect. Call the disposer returned by mount. Use nextTick() before reading updated DOM.
+- Use a capitalized function in JSX or TSX. Setup runs once per mount. A top-level `let` in a compiled component becomes a writable signal. Use `signal()` and explicit `.value` reads in ordinary TypeScript.
+- Keep calculations pure. Write `derived(() => calculate(...))` for a live calculation. Automatic mode also infers supported arithmetic and array operations.
+- Supply explicit JSX attributes. Give each row in a `For` list a stable unique key. Call `await nextTick()` before reading the updated DOM.
+- Register `onCleanup(fn)` inside the owning component or effect. Call the disposer returned by `mount` to unmount the app.
 
 ```tsx
 import { mount } from 'bingox'
@@ -34,22 +37,29 @@ function Search() {
   let term = ''
   const names = ['Amber', 'Sky', 'Sage']
   const matches = names.filter(name => term === '' || name[0] === term[0])
-  return <label>Prefix <input bind:committed={term} />{matches.length} matches</label>
+  return <label>First letter <input bind:committed={term} />{matches.length} matches</label>
 }
 
 mount(Search, '#app')
 ```
 
+## Component communication
+
+Import helpers from `bingox/components`. In compiled JSX, `<Picker bind:value={count} />` supplies `value` and `onUpdateValue`. The child requests a change with `emit('update:value', next)`. Use named imports for the `emit` and `expose` compiler macros.
+
+Declare `const Theme = createContext('light')` once. Call `Theme.provide(theme)` during parent setup and read `const theme = Theme.use()` during descendant setup. To allow updates, supply a provider callback and capture `Theme.useSetter()` in the descendant during setup.
+
+- [API reference](https://github.com/ClarkPgOne/bingox/blob/v1.1.0/docs/api.md)
+- [Models, events, context, refs and slots](https://github.com/ClarkPgOne/bingox/blob/v1.1.0/docs/communication.md)
+- [Provider and consumer tracing with traceContext](https://github.com/ClarkPgOne/bingox/blob/v1.1.0/docs/communication-debug.md)
+- [Client error recovery with ErrorBoundary from bingox/errors](https://github.com/ClarkPgOne/bingox/blob/v1.1.0/docs/errors.md)
+
 ## Optional capabilities
 
-- [Multiple selection and composition](https://github.com/ClarkPgOne/bingox/blob/main/docs/forms.md)
-- [Hash and History routing](https://github.com/ClarkPgOne/bingox/blob/main/docs/router.md)
-- [Server rendering, ordered streams and hydration](https://github.com/ClarkPgOne/bingox/blob/main/docs/server.md)
-- [Static generation](https://github.com/ClarkPgOne/bingox/blob/main/docs/static.md)
-- [Compiler diagnostics and component metadata](https://github.com/ClarkPgOne/bingox/blob/main/docs/diagnostics.md)
-- [Embedding in HTML, React or Vue](https://github.com/ClarkPgOne/bingox/blob/main/docs/embedding.md)
-- [Update tracing](https://github.com/ClarkPgOne/bingox/blob/main/docs/debug.md)
-
-## Development branch tools
-
-The v1.1 checkout adds a client-only ErrorBoundary in bingox/errors and scoped traceContext listeners in bingox/components. Use the local starter for both. Read docs/errors.md, docs/communication-debug.md and docs/diagnostics.md. In the workspace, describeComponents(source, { communication: true }) describes emitted events, named slots, exposed methods, models and context usage.
+- [Multiple selection and composition](https://github.com/ClarkPgOne/bingox/blob/v1.1.0/docs/forms.md)
+- [Hash and History routing](https://github.com/ClarkPgOne/bingox/blob/v1.1.0/docs/router.md)
+- [Server rendering, ordered streams and hydration](https://github.com/ClarkPgOne/bingox/blob/v1.1.0/docs/server.md)
+- [Static generation](https://github.com/ClarkPgOne/bingox/blob/v1.1.0/docs/static.md)
+- [Compiler diagnostics and component metadata](https://github.com/ClarkPgOne/bingox/blob/v1.1.0/docs/diagnostics.md)
+- [Embedding in HTML, React or Vue](https://github.com/ClarkPgOne/bingox/blob/v1.1.0/docs/embedding.md)
+- [Update tracing](https://github.com/ClarkPgOne/bingox/blob/v1.1.0/docs/debug.md)

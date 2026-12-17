@@ -1,6 +1,6 @@
 # API reference
 
-Use the runtime and the JSX compiler from the same build. The [starter](getting-started.md) includes the router, store and Vite plugin under `vendor/`. Import those packages by their `@bingox/` names inside the starter. The standalone `bingox` package supplies the runtime entries and styles below. The compiler ships inside the plugin, with no separate compiler install.
+Use the runtime and JSX compiler from the same build. This inventory covers [BingoX 1.1.0](release.md). The [starter](getting-started.md) includes the router, store and Vite plugin under `vendor/`. Import those packages by their `@bingox/` names inside the starter. The standalone `bingox` package supplies the runtime entries and styles below. The compiler ships inside the plugin, with no separate compiler install.
 
 ## What changes in 1.1
 

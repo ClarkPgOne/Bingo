@@ -1,6 +1,6 @@
 # Recovering from component errors
 
-The v1.1 development build includes an optional `bingox/errors` entry for client-mounted applications. Use the [local starter](../README.md#create-a-standalone-application) and a matching compiler and runtime.
+BingoX 1.1 includes an optional `bingox/errors` entry for client-mounted applications. Use the [1.1 starter](../README.md#create-a-standalone-application) and a matching compiler and runtime.
 
 ## Keep an editor usable
 

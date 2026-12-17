@@ -1,6 +1,6 @@
 # Component communication
 
-These APIs are part of the **v1.1 candidate**. The published 1.0.0 starter uses the previous compiler and runtime. Use a matching compiler and runtime from this checkout. Follow [Run the playground](../README.md#run-the-playground), select **Props**, and switch between the source and compiled views. For a standalone project, use the [local starter](../README.md#create-a-standalone-application).
+BingoX 1.1.0 includes these APIs. Use a matching compiler and runtime. If you started with 1.0.0, [upgrade all four vendor packages](migration.md). Follow [Run the playground](../README.md#run-the-playground), select **Props**, and switch between the source and compiled views. For a standalone project, use the [1.1 starter](../README.md#create-a-standalone-application).
 
 ## Choose a communication pattern
 

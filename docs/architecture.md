@@ -12,7 +12,7 @@ For example, the compiler turns `let count = 0` into `let count = signal(0)` and
 
 [Automatic mode](automatic.md) uses lexical bindings to recognize state reads, then reuses computed values, proxy handlers and the existing list reconciler. The compiler imports store helpers only when it encounters eligible data literals. [Server transforms](server.md) skip DOM templates and emit string-renderer helpers. The optional server, hydration, island, debug, devtools, embed and frame entries are separate from the main core size budget. Hydration matches the server tree in order and attaches live bindings to the matched nodes. Opt-in keyed markers associate server-rendered row ranges with public keys across moves, insertions and removals. Ordinary client rendering keeps its existing templates.
 
-## Component communication in the v1.1 development build
+## Component communication in BingoX 1.1
 
 The compiler reads [simple destructured props](communication.md#live-props-and-defaults) through the original prop getters. It translates each component model to a getter and a matching update callback. Calls to `emit` and `expose` capture the original props object through a lexical binding. The server compiler omits these calls.
 

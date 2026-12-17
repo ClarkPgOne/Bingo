@@ -1,4 +1,4 @@
-# BingoX
+# BingoX 1.1.0
 
 **Write state with `let`. Update the DOM where the value changes.**
 
@@ -11,13 +11,13 @@ BingoX is a TypeScript UI framework. Its JSX compiler turns components into DOM 
 Use Node.js 22.18 or newer with npm. Choose a new lowercase project directory.
 
 ```sh
-npm create bingox@latest my-app
+npm create bingox@1.1.0 my-app
 cd my-app
 npm install
 npm run dev
 ```
 
-Open the URL printed by Vite and click the counter. The starter includes the compiler, router and store. Keep its `vendor/` directory with your app.
+Open the URL printed by Vite and click the counter twice. You should see **Clicks: 2** and **Double the count is 4**. The starter includes the runtime, router, store and Vite plugin with the JSX compiler. Commit `vendor/` and `package-lock.json` with your app.
 
 To try explicit derived state, replace `src/main.tsx` with this component.
 
@@ -43,24 +43,26 @@ Click twice to see **2 × 2 = 4**. Run `npm run build` to check types and create
 ### Add the runtime to an existing project
 
 ```sh
-npm install bingox
+npm install bingox@1.1.0
 ```
 
 Use [explicit signals and effects](docs/getting-started.md#install-the-runtime) in plain JavaScript or TypeScript. The [starter](https://www.npmjs.com/package/create-bingox) supplies the Vite plugin for JSX and reactive `let` declarations.
 
-For a reproducible setup, see the [versioned npm commands and GitHub downloads](docs/release.md#create-an-app). See the [changelog](CHANGELOG.md) for release history.
+See the [release guide](docs/release.md) for GitHub downloads and checksum verification.
 
-## Testing v1.1
+## What changed in 1.1.0
 
-The local candidate is `1.1.0-rc.3`. See the [upgrade guide](docs/migration.md), [API reference](docs/api.md) and [production application checks](docs/application-checks.md).
+- A child can edit a parent’s state with a [custom two-way binding](docs/communication.md#models-and-events). For example, `<Picker bind:value={count} />` passes the current count and an update callback. The child calls `emit('update:value', next)` to request a change.
+- Import `createContext`, `createRef` and `Slot` from `bingox/components` to share settings, call a child’s exposed methods and customize named sections. Try the **Props** playground example or follow the [component guide](docs/communication.md).
+- Use [`ErrorBoundary`](docs/errors.md) from `bingox/errors` to retry a failed client view while keeping the surrounding UI usable. [Context tracing](docs/communication-debug.md) shows which provider supplies a value.
 
-Try [component communication](docs/communication.md) in the **Props** playground example. The local compiler supports reactive props destructuring and custom two-way bindings. The optional `bingox/components` entry adds scoped context, typed events, public handles and named slots. Share state with `Theme.provide(theme)` and `const theme = Theme.use()`. A [provider callback](docs/communication.md#grant-updates-explicitly) grants write access. Use the [local starter](#create-a-standalone-application) for these features. The published 1.0.0 packages retain their original APIs.
+### Upgrade from 1.0.0
 
-The development build also includes [local error recovery](docs/errors.md), [context tracing](docs/communication-debug.md) and [component communication metadata](docs/diagnostics.md#communication-metadata). Local package tests write to `dist/development/` to keep previously downloaded releases intact.
+Generate a fresh app in a sibling folder and update the four packages in `vendor/` together. The [upgrade guide](docs/migration.md) covers the lockfile and configuration changes. For a runtime-only project, use the install command above.
 
-## v1.2 development preview
+Review simple destructured props, which now follow parent updates. Use `const initial = props.title` during setup to keep a snapshot, or set `reactiveProps: false` in the Vite plugin to preserve the previous behavior across the app. Form bindings now update the model before JSX event handlers on the same control run.
 
-The 1.1 packages exclude these experiments. Use `npm run create:preview -- ../preview-app` from a development checkout or try the [Quote example](examples/playground/src/demos/Quote.tsx) with the local compiler and runtime. Edit a price or quantity, save a snapshot in this tab, then switch examples and return. See [state memory, actions, incremental calculations and input bindings](docs/interactive-state.md) for the APIs and their limits.
+See the [changelog](CHANGELOG.md), [API reference](docs/api.md) and [production application checks](docs/application-checks.md).
 
 ## Working with BingoX
 
@@ -112,7 +114,7 @@ npm install
 npm run dev
 ```
 
-The local starter snapshots the 1.1 package set into `vendor/`. Later edits to the framework do not automatically update that copy. See the [release guide](docs/release.md#npm-packages) to verify the packaged build.
+The local starter snapshots the 1.1 package set into `vendor/`. Later edits to the framework do not automatically update that copy. See the [release guide](docs/release.md) to verify the packaged build. The [workspace experiments](docs/interactive-state.md) are excluded from both the 1.1.0 starter and the standalone runtime.
 
 ## Repository layout
 
@@ -141,7 +143,7 @@ Run the following scripts from the repository root. Build the [documentation sit
 | `npm run test:candidate` | Run the full release checks, including offline installation, upgrades and the extended application workload. |
 | `npm run test:upgrade` | Upgrade the verified npm 1.0.0 app and test both prop modes in three browsers. |
 | `npm run test:application` | Check production bundles, a lazy route and lifecycle cleanup in a warehouse app. |
-| `npm run test:orders` | Check concurrent orders, inventory conflicts and receipt retries with HTTP, SQLite and three browsers. |
+| `npm run test:orders` | On Node.js 24, check concurrent orders, inventory conflicts and receipt retries with HTTP, SQLite and three browsers. |
 | `npm run verify:api` | Check the packed exports and TypeScript declarations against the reference tables. |
 | `npm run verify:release` | Verify matching versions and checksums after building the npm and delivery archives. |
 | `npm run test:npm` | Build and install `bingox` and `create-bingox` in an empty offline environment. Verify the starter, runtime and TypeScript declarations. |

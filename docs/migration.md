@@ -1,17 +1,19 @@
 # Upgrade from BingoX 1.0.0
 
-Use this guide to test the 1.1 candidate on an application branch. The [release guide](release.md) distinguishes the published npm packages from the local candidate. Keep the old lockfile and vendor directory together in source control so you can roll back.
+Upgrade to [BingoX 1.1.0](release.md) on an application branch. Keep the old lockfile and any `vendor/` directory together in source control so you can roll back. The main behavior change is that eligible destructured props now stay live by default.
+
+## Upgrade a runtime-only project
+
+If your project installs `bingox` from npm, run `npm install bingox@1.1.0` in the project directory. Explicit `signal` and `computed` code needs no JSX plugin. The standalone package does not include the router or store. If your project uses `file:vendor/core`, follow the starter instructions below.
 
 ## Upgrade a starter project
 
-1. In the framework checkout, run `npm run create:app -- ../upgrade-sample` to generate an empty project beside the checkout. To test the exact archive instead, use the [packaged starter](release.md#npm-packages). Choose a fresh destination.
+1. From the parent directory of your app, run `npm create bingox@1.1.0 upgrade-sample`. Choose a fresh destination alongside your app. You can also use the [starter archive](release.md#github-release-assets).
 2. Compare the generated `package.json`, `tsconfig.json` and `vite.config.ts` with your app. Preserve application-specific options, dependencies and source files. If you edited `vendor/` locally, review the diff before replacing it.
 3. Replace `vendor/core`, `vendor/router`, `vendor/store` and `vendor/vite-plugin` together from the new project. Keep the four `file:vendor/…` dependency paths. A registry runtime installed on top of the vendored one can split the reactive graph.
 4. Run `npm config get install-links` in the app. For the default `false`, run `npm install`. For `true`, npm can keep old copies of local packages when their paths stay the same. Run `npm install --no-install-links` followed by `npm install --install-links` to refresh the existing lockfile and restore copied packages. These flags apply only to each command. If you normally supply `--install-links` on the command line, follow the same two steps and pass it to `npm ci` too.
-5. Check `npm ls bingox @bingox/router @bingox/store @bingox/vite-plugin` and the four package versions in `package-lock.json` against the candidate. Run `npm ci` and `npm run build`, then run your application tests. Restart the dev server after changing compiler options.
+5. Run `npm ls bingox @bingox/router @bingox/store @bingox/vite-plugin`. Verify that all four packages show `1.1.0` in both the output and `package-lock.json`. Run `npm ci` and `npm run build`, then run your application tests. Restart the dev server after changing compiler options.
 6. Review the behavior checks below. Commit the four directories, lockfile and any migration changes together. To revert, restore that set from the prior app revision and rerun `npm ci`.
-
-For a runtime-only consumer, use `npm install /absolute/path/to/bingox-1.1.0-rc.3.tgz` in the application. Existing explicit `signal` and `computed` code needs no JSX plugin. The standalone package does not include the router or store.
 
 ## Check prop reads
 
@@ -53,10 +55,10 @@ The switch restores snapshot semantics for destructuring. Other fixes and featur
 | A label changed after upgrade | Compare the setup and live reads above. If many components rely on snapshots, enable the compatibility option during migration. |
 | A context is read-only | Give the provider an update callback. Call `useSetter()` during descendant setup. Use [context tracing](communication-debug.md) to identify a closer provider. |
 | A list loses focus or state | Give every row a stable unique key. Keep a single runtime across the router, store and app. |
-| The Quote demo fails to compile | The [1.2 experiments](interactive-state.md) use a separate workspace starter. The 1.1 packages exclude them. |
+| The lockfile still shows 1.0.0 | Check `npm config get install-links` and refresh copied packages as described in step 4. |
 
 ## What the upgrade test covers
 
-`npm run test:upgrade` checks the SHA-512 digests of both published 1.0.0 tarballs before installing them. It tests the [old consumer](../tests/fixtures/upgrade/consumer.mjs) and a [starter with an order screen](../tests/fixtures/upgrade/Orders.tsx) before and after replacement. It runs both 1.1 prop modes in Chromium, Firefox and WebKit and checks a fresh install from the updated lockfile. Use `BINGOX_BASELINE_DIR` for locally saved archives. The starter's build dependencies must also be cached to run with `npm_config_offline=true`.
+`npm run test:upgrade` checks the SHA-512 digests of both published 1.0.0 tarballs before installing them. It tests the [old consumer](../tests/fixtures/upgrade/consumer.mjs) and a [starter with an order screen](../tests/fixtures/upgrade/Orders.tsx) before and after replacement. It covers linked and copied vendor packages, checks a clean install from each updated lockfile and exercises both 1.1 prop modes in Chromium, Firefox and WebKit. Use `BINGOX_BASELINE_DIR` for locally saved archives. The starter's build dependencies must also be cached to run with `npm_config_offline=true`.
 
 Check the [API inventory](api.md) and [larger application workload](application-checks.md) for additional coverage. These fixtures cannot cover every downstream integration.

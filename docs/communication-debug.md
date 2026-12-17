@@ -1,6 +1,6 @@
 # Inspect context flow
 
-These APIs are available in the v1.1 development build. Use the matching local compiler and runtime. See [component communication](communication.md) for the complete provider and consumer setup.
+Use the matching BingoX 1.1 compiler and runtime to trace component communication. See [component communication](communication.md) for the complete provider and consumer setup.
 
 In the [playground](../README.md#run-the-playground), select **Props**, expand **Context activity** and toggle **Save $6 per seat**. The same provider number appears for the initial state and the requested change. The demonstration labels its own components and keeps the six most recent events.
 
