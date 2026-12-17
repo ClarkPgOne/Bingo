@@ -27,8 +27,8 @@ export class Binding<Row extends object = never> extends Reaction<Child> {
   /** @internal A verified branch passes its model directly to a shared reader. */
   declare input?: unknown
   declare private text?: Text
-  declare protected startNode?: Comment
-  declare private endNode?: Comment
+  declare protected head?: Comment
+  declare private tail?: Comment
   declare protected reader?: ((input: unknown) => Child) | Row
 
   // A missing reader means a tracked .value access. Projected rows pass their list
@@ -70,7 +70,7 @@ export class Binding<Row extends object = never> extends Reaction<Child> {
     if (typeof value !== 'string' && typeof value !== 'number' && typeof value !== 'bigint')
       return this.region(value, text)
     const next = String(value)
-    if (!text) return this.startNode ? this.region(value) : next
+    if (!text) return this.head ? this.region(value) : next
     // Avoid two DOM reads during an equal-length run. A length mismatch
     // alone proves that a growing or shrinking string needs a write.
     if (sameWidth || text.length === next.length) {
@@ -83,11 +83,11 @@ export class Binding<Row extends object = never> extends Reaction<Child> {
   // Keep comment creation and range replacement off the scalar update path.
   private region(value: Child, text?: Text) {
     let initial: DocumentFragment | undefined
-    let start = this.startNode,
-      end = this.endNode!
+    let start = this.head,
+      end = this.tail!
     if (!start) {
-      start = this.startNode = document.createComment('')
-      end = this.endNode = document.createComment('')
+      start = this.head = document.createComment('')
+      end = this.tail = document.createComment('')
       if (text) {
         text.replaceWith(start, end)
         this.text = undefined
@@ -107,7 +107,7 @@ export class Binding<Row extends object = never> extends Reaction<Child> {
       : input === undefined
         ? read()
         : read(input)
-    if (this.firstDep || this.text || this.startNode) return this.renderValue(value)
+    if (this.firstDep || this.text || this.head) return this.renderValue(value)
     // A nonreactive result only needs its nested cleanup tasks. Avoid keeping
     // the getter and its input tree alive after the initial insertion.
     this.input = this.reader = undefined

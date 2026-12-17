@@ -90,13 +90,21 @@ class Row<T> extends Scope implements Entry<T> {
   }
 }
 
-function move<T>(row: Entry<T>, before?: Node) {
-  if (before && row.last?.nextSibling === before) return
-  let current: Node | null = row.first
+// Walk each range backwards, just like the list. This lets us leave one
+// focused node in place even in the middle of a multi-node fragment.
+function move<T>(row: Entry<T>, before?: Node, active?: Element | null) {
+  const first = row.first
+  let current: Node | null = row.last ?? first
   while (current) {
-    const next: Node | null = row.last && current !== row.last ? current.nextSibling : null
-    if (before) before.parentNode!.insertBefore(current, before)
-    else current.parentNode?.removeChild(current)
+    const next: Node | null = current === first ? null : current.previousSibling
+    if (before) {
+      if (
+        current.nextSibling !== before &&
+        (!active || !Node.prototype.contains.call(current, active))
+      )
+        before.parentNode!.insertBefore(current, before)
+      before = current
+    } else current.parentNode?.removeChild(current)
     current = next
   }
 }
@@ -200,8 +208,8 @@ export function listBlock<T>(
             let row: Entry<T> | undefined
             if (!packed) {
               // A missing or moved key falls back to the map, including NaN.
-              const prior = order?.[i]
-              row = prior && prior.key === key ? prior : rows.get(key)
+              row = order?.[i]
+              if (!row || row.key !== key) row = rows.get(key)
             } else if (!fresh) {
               // Validate while looking up the row. An invalid dense key cannot
               // match a row in the old array, so it starts a new map entry.
@@ -261,7 +269,7 @@ export function listBlock<T>(
         // Packed lists have an empty map. Otherwise it holds the union of
         // previous and current keys, so a larger map implies a key change.
         const swap = displaced === 2 && seen.length === length && rows.size <= length
-        if (reordered && !swap) stationary(next, seen)
+
         // Finish assigning dense positions even when user teardown throws.
         if (rows.size > length)
           for (const [key, row] of rows) {
@@ -272,14 +280,19 @@ export function listBlock<T>(
               move(row)
             }
           }
+        // Pin the active editor and move its neighbors around it. When
+        // focus is inside the host, every row may need to cross that pin.
+        // Read focus after removals so cleanup can move it to another field.
+        const active = reordered ? (tail.getRootNode() as Document).activeElement : null
+        const focused = active && Node.prototype.contains.call(host!, active) ? active : null
+        if (reordered && !swap && !focused) stationary(next, seen)
         let anchor: Node = tail
-        for (let i = length; i && !stopped;) {
-          i--
+        for (let i = length; i-- && !stopped;) {
           const row = next[i]
           const position = row.position
           // A pure swap preserves the key set, so both displaced rows already exist.
-          if (swap ? position !== i : position < 0 || (reordered && seen[position] !== 2))
-            move(row, anchor)
+          if (focused || (swap ? position !== i : reordered ? seen[position] !== 2 : position < 0))
+            move(row, anchor, focused)
           row.update(items[i], i)
           row.position = i
           anchor = row.first

@@ -4,7 +4,7 @@ import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSyn
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { test } from 'node:test'
-import { buildSite, verifyStarters } from './release-files.mjs'
+import { buildSite, verifyChangelog, verifyStarters } from './release-files.mjs'
 import { stableSource } from './stable.mjs'
 
 test('release selection preserves unmarked code and handles multiple preview blocks', () => {
@@ -101,4 +101,15 @@ test('site rebuilds replace retired files without touching other artifacts', asy
   assert.deepEqual(readdirSync(join(dist, 'site')), ['index.html'])
   assert.deepEqual(readdirSync(dist).sort(), ['other', 'site'])
   assert.equal(readFileSync(join(dist, 'other'), 'utf8'), 'keep')
+})
+
+test('changelog headings match exactly across candidate and stable builds', () => {
+  verifyChangelog('## 1.1.0-rc.3 (local candidate)', '1.1.0-rc.3')
+  verifyChangelog('# Notes\r\n\r\n## 1.1.0 (2026-12-17)', '1.1.0')
+  verifyChangelog('## [BingoX 1.0.0](./release)', '1.0.0')
+  for (const heading of ['1.1.0-rc.2', '1.1.0-beta.1', '1.1.01', '11.1.0', '1.1.0+extra'])
+    assert.throws(() => verifyChangelog('## ' + heading + '\n## 1.1.0', '1.1.0'), /version/)
+  assert.throws(() => verifyChangelog('## 1.1.0-rc.30', '1.1.0-rc.3'), /version/)
+  assert.throws(() => verifyChangelog('## 1.1.0 (local candidate)', '1.1.0'), /Final/)
+  assert.throws(() => verifyChangelog('# No release yet', '1.1.0'), /version/)
 })

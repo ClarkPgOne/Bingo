@@ -76,7 +76,7 @@ it('keeps each cleanup registration in a wide scope', () => {
   expect(clean).toHaveBeenCalledTimes(24)
 })
 
-it('indexes on early removal without losing repeated cleanups or reverse order', () => {
+it('preserves repeated cleanups and reverse order after early removal', () => {
   const scope = new Scope()
   const log: string[] = []
   const repeated = () => log.push('duplicate')
@@ -268,7 +268,7 @@ it('deduplicates, cancels and requeues both ends of a wide job queue', async () 
 it('detaches failed text readers from a live scope even when cleanup throws', async () => {
   class Host extends Scope {
     get count() {
-      return Array.isArray(this.tasks) ? this.tasks.length : (this.tasks?.size ?? 0)
+      return this.tasks?.length ?? 0
     }
   }
   const scope = new Host()

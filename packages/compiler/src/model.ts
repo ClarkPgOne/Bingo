@@ -10,9 +10,12 @@ import { isComponentFunction, outerExpression } from './component.js'
 export function collectPropSources(fn: NodePath<t.Function>, props: WeakSet<t.Node>) {
   const [param] = fn.node.params
   if (!param || !isComponentFunction(fn)) return
+  // Babel binds a defaulted parameter to the assignment pattern. Keep that
+  // path for consumers, and follow aliases through the identifier on its left.
   props.add(param)
-  if (!t.isIdentifier(param)) return
-  const root = fn.scope.getBinding(param.name)
+  const input = t.isAssignmentPattern(param) ? param.left : param
+  if (!t.isIdentifier(input)) return
+  const root = fn.scope.getBinding(input.name)
   if (!root?.constant) return
   const pending = [root]
   while (pending.length) {
@@ -100,8 +103,10 @@ export function checkBinding(
     if (
       direct &&
       owner === path &&
-      (binding.path.isIdentifier() || binding.path.isVariableDeclarator()) &&
-      propSources.has(binding.path.node)
+      propSources.has(binding.path.node) &&
+      (binding.path.isIdentifier() ||
+        binding.path.isVariableDeclarator() ||
+        (binding.path.isAssignmentPattern() && t.isIdentifier(binding.path.node.left)))
     )
       throw compilerError(path, native ? 'BINGO_PROP_BINDING' : 'BINGO_COMPONENT_BINDING')
     if (direct && tracked.get(binding.identifier) === 'computed')

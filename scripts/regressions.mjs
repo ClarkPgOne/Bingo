@@ -7,7 +7,7 @@ import { build } from 'esbuild'
 import { chromium, firefox, webkit } from 'playwright'
 
 const source = `
-import { computed, createRoot, effect, mount, nextTick, signal } from 'bingox'
+import { computed, createRoot, effect, For, mount, nextTick, signal } from 'bingox'
 import { reactive } from '@bingox/store'
 import { Choice } from 'fixture:context'
 import { createContext, traceContext } from 'bingox/components'
@@ -128,6 +128,67 @@ async function verifyDetached(host) {
   catch(error){return error.message}
   finally{release()}
 }
+async function verifyInitialDisposal(host) {
+  const data = signal('before')
+  let reads = 0
+  const dispose = createRoot(stop=>mount(()=>{
+    stop()
+    return ()=>{reads++;return data.value}
+  },host))
+  data.value = 'after'
+  await nextTick()
+  const result = [reads, host.childNodes.length]
+  dispose()
+  return result
+}
+
+async function verifyFocus(host) {
+  const ids = signal(['a','b','c'])
+  const stop = mount(() => For({
+    get each(){return ids.value},
+    by: key=>key,
+    children: row => <label><input value={row()}/></label>
+  }), host)
+  const field=host.querySelector('input')
+  let blurs=0
+  field.onblur=()=>blurs++
+  field.focus()
+  field.value='draft'
+  field.setSelectionRange(1,4)
+  ids.value=['c','b','a']
+  await nextTick()
+  const result = [host.lastElementChild.firstChild===field,
+    document.activeElement===field,field.value,field.selectionStart,field.selectionEnd,blurs]
+  stop()
+  return result
+}
+
+async function verifyDefaultProps(host) {
+  const Name=createContext('unknown')
+  function Consumer() {
+    const label=Name.use()
+    return <span>{label}</span>
+  }
+  function Wrapper(props = {}) {
+    const alias=props
+    Name.provide(alias.title)
+    return <div><alias.View/><Consumer/></div>
+  }
+  let change
+  function Parent() {
+    let title='one'
+    change=()=>{title='two'}
+    return <Wrapper title={title} View={title==='one'?A:B}/>
+  }
+  const stop=mount(Parent,host)
+  const before=host.textContent
+  change()
+  await nextTick()
+  const after=host.textContent
+  stop()
+  return [before,after]
+}
+
 export async function verify() {
   const dispose=mount(App,document.body)
   const text=selector=>document.querySelector(selector)?.textContent
@@ -151,9 +212,12 @@ export async function verify() {
   const selectors=await verifySelectors(host)
   const selection=await verifySelect(host)
   const detached=await verifyDetached(host)
+  const disposal=await verifyInitialDisposal(host)
+  const focus=await verifyFocus(host)
+  const defaults=await verifyDefaultProps(host)
   const empty=host.childNodes.length===0
   host.remove()
-  return {initial,partial,end,events,selectors,selection,detached,empty:empty&&document.body.childNodes.length===0}
+  return {initial,partial,end,events,selectors,selection,detached,disposal,focus,defaults,empty:empty&&document.body.childNodes.length===0}
 }
 `
 const { outputFiles } = await build({
@@ -203,9 +267,15 @@ for (const engine of [chromium, firefox, webkit]) {
       selectors: ['AAAA', 'BBBB'],
       selection: { missing: null, empty: '', writes: ['red', 'b'] },
       detached: 'detached',
+      disposal: [0, 0],
+      focus: [true, true, 'draft', 1, 4, 0],
+      defaults: ['Aone', 'Btwo'],
       empty: true,
     })
-    console.log(engine.name(), 'reactivity, context, selection, dynamic JSX and boundary retry OK')
+    console.log(
+      engine.name(),
+      'reactivity, context, selection, dynamic JSX, boundary retry, root disposal and list focus OK',
+    )
   } finally {
     await browser.close()
   }

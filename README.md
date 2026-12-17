@@ -52,7 +52,7 @@ For a reproducible setup, see the [versioned npm commands and GitHub downloads](
 
 ## Testing v1.1
 
-The local candidate is `1.1.0-rc.2`. See the [upgrade guide](docs/migration.md), [API reference](docs/api.md) and [production application checks](docs/application-checks.md).
+The local candidate is `1.1.0-rc.3`. See the [upgrade guide](docs/migration.md), [API reference](docs/api.md) and [production application checks](docs/application-checks.md).
 
 Try [component communication](docs/communication.md) in the **Props** playground example. The local compiler supports reactive props destructuring and custom two-way bindings. The optional `bingox/components` entry adds scoped context, typed events, public handles and named slots. Share state with `Theme.provide(theme)` and `const theme = Theme.use()`. A [provider callback](docs/communication.md#grant-updates-explicitly) grants write access. Use the [local starter](#create-a-standalone-application) for these features. The published 1.0.0 packages retain their original APIs.
 

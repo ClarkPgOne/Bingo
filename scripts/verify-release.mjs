@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto'
 import { mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { parseArgs } from 'node:util'
-import { unpack, verifyStarters } from './release-files.mjs'
+import { unpack, verifyChangelog, verifyStarters } from './release-files.mjs'
 
 const {
   values: { final },
@@ -40,12 +40,7 @@ assert.ok(guide.startsWith('# BingoX ' + version + '\n'))
 assert.ok(guide.includes('BingoX-' + version + '.tar.gz.sha256'))
 assert.ok(guide.includes('packages/create-bingox-' + version + '.tgz'))
 assert.ok(guide.includes('dist/development/npm/' + version + '/'))
-assert.ok(
-  read('CHANGELOG.md')
-    .split('\n')
-    .find((line) => line.startsWith('## '))
-    ?.includes(version),
-)
+verifyChangelog(read('CHANGELOG.md'), version)
 const output = 'dist/development'
 const delivery = 'BingoX-' + version
 const archive = join(output, delivery + '.tar.gz')

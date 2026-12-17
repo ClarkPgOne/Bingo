@@ -107,7 +107,7 @@ export function signal<T>(
     field,
     // @preview-end
   )
-  if (!name) return source
+  if (name === undefined) return source
   const cell = capture()
   if (!cell) return source
   return {

@@ -1,4 +1,12 @@
-import { createRoot, effect, onCleanup, Reaction, untrack, type Signal } from '@bingox/reactivity'
+import {
+  createRoot,
+  effect,
+  onCleanup,
+  ownerStopped,
+  Reaction,
+  untrack,
+  type Signal,
+} from '@bingox/reactivity'
 
 import { append, Binding, fragment, type Child } from './children.js'
 export { For, listBlock } from './list.js'
@@ -17,8 +25,9 @@ export function mount(view: () => Child, target: string | Element) {
   mounts.get(host)?.()
   return createRoot((dispose) => {
     const result = view()
-    // The hydration entry returns the existing host after claiming its children.
-    if (result !== host) host.replaceChildren(result instanceof Node ? result : fragment([result]))
+    // A view or its nested readers can dispose the parent during construction.
+    const node = result === host || result instanceof Node ? result : fragment([result])
+    if (ownerStopped()) return dispose
     mounts.set(host, dispose)
     onCleanup(() => {
       if (mounts.get(host) === dispose) {
@@ -26,6 +35,8 @@ export function mount(view: () => Child, target: string | Element) {
         host.replaceChildren()
       }
     })
+    // The hydration entry returns the existing host after claiming its children.
+    if (node !== host) host.replaceChildren(node)
     return dispose
   })
 }
@@ -41,7 +52,7 @@ function attribute(node: Element, key: string, value: unknown) {
     style.cssText = ''
     for (const [name, v] of Object.entries(value)) {
       if (/-/.test(name)) style.setProperty(name, String(v))
-      else (style as unknown as Record<string, unknown>)[name] = v
+      else Reflect.set(style, name, v)
     }
     return
   }
@@ -101,7 +112,6 @@ class FieldBinding extends Reaction implements EventListenerObject {
   // invalidates this shortcut, including edits from another control.
   #echo?: string | boolean
 
-  override slot = 0
   override invalidate() {
     this.#echo = undefined
     super.invalidate()
@@ -167,8 +177,7 @@ export function element(
 }
 
 function bindProps(node: Element, props: Props) {
-  for (const key of Object.keys(props)) {
-    const value = props[key]
+  for (const [key, value] of Object.entries(props)) {
     if (/^bind:/.test(key)) {
       new FieldBinding(
         node as HTMLInputElement,

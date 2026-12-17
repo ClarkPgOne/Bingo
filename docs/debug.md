@@ -8,6 +8,8 @@ Open **Cart** in development and change the notebook quantity from 1 to 2. The w
 
 The subtotal reads the array, its length, and each row's price and quantity. The playground previews the first three input names. The event received by `trace` contains the full list. See [browser tools](devtools.md) for another way to inspect events.
 
+Explicit debug labels can be empty strings. Omitting the optional label disables tracing for that signal or store.
+
 ## Instrument a component
 
 Use the Vite plugin in the application that compiles the component.

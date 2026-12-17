@@ -4,7 +4,7 @@ Build the final packages from a clean checkout. Keep prerelease work on the deve
 
 ## Prepare the candidate
 
-1. Select one version for the root, each private workspace package, playground and snippets extension. For a candidate, use `1.1.0-rc.2`. The Chromium manifest uses a numeric `version` and shows the full candidate in `version_name`. Update the [release guide](release.md), [changelog](../CHANGELOG.md), migration instructions and both package READMEs.
+1. Select one version for the root, each private workspace package, playground and snippets extension. For a candidate, use `1.1.0-rc.3`. The Chromium manifest uses a numeric `version` and shows the full candidate in `version_name`. Update the [release guide](release.md), [changelog](../CHANGELOG.md), migration instructions and both package READMEs.
 2. Check the [API reference](api.md) against the public surface. Keep the 1.0.0 table intact. The private workspace supports the Quote preview. The distribution build excludes the three preview modules and the paired `// @preview-start` and `// @preview-end` sections, then type-checks the remaining source. Keep the markers on separate lines. Never edit built declarations to hide an API.
 3. Install the locked dependencies with `npx pnpm@11.25.0 install --frozen-lockfile`. Use Node 22.18 or later, Python 3 and tar. Install the Playwright browsers with `./node_modules/.bin/playwright install chromium firefox webkit`.
 4. Run `npm run test:candidate`. Review test failures, the three-engine [upgrade](migration.md), [production application](application-checks.md) report and the paired [performance checks](performance-checks.md) in CI. Check `test-results/release.json` for the version, intended tag and verified hashes.

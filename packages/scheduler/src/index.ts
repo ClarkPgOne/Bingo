@@ -52,12 +52,14 @@ function drain() {
   }
 }
 /** @internal Preserve a lone failure and surface every error in a failed batch. */
+export function reportErrors(errors: [unknown, ...unknown[]], aggregate?: boolean): never
+export function reportErrors(errors: unknown[], aggregate?: boolean): void
 export function reportErrors(errors: unknown[], aggregate?: boolean) {
   if (!aggregate && errors.length === 1) throw errors[0]
   if (errors.length) throw new AggregateError(errors, 'BingoX: batch failed')
 }
 function flush() {
-  if (initialSize || !queue.length) return
+  if (initialSize) return
   initialSize = queue.length
   let runs: Map<Job, number> | undefined
   const errors: unknown[] = []

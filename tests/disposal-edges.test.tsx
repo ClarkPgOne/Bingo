@@ -1,6 +1,87 @@
 import { expect, it, vi } from 'vitest'
 import { createRoot, effect, For, mount, nextTick, onCleanup, signal, type Child } from 'bingox'
 
+it('cancels a child mount when its view synchronously closes the parent', async () => {
+  const host = document.createElement('main')
+  const value = signal('before')
+  const read = vi.fn(() => value.value)
+  const cleaned = vi.fn()
+  const child = createRoot((stop) =>
+    mount(() => {
+      stop()
+      onCleanup(cleaned)
+      return read
+    }, host),
+  )
+  expect(cleaned).toHaveBeenCalledOnce()
+  expect(host.childNodes).toHaveLength(0)
+  value.value = 'after'
+  await nextTick()
+  expect(read).not.toHaveBeenCalled()
+  const replacement = mount(() => 'replacement', host)
+  child()
+  expect(cleaned).toHaveBeenCalledOnce()
+  expect(host.textContent).toBe('replacement')
+  replacement()
+})
+
+it('abandons staged output and skips sibling readers when an initial reader closes the root', () => {
+  const host = document.createElement('main')
+  const later = vi.fn(() => 'late')
+  createRoot((stop) =>
+    mount(
+      () => [
+        'staged',
+        () => {
+          stop()
+          return 'detached'
+        },
+        later,
+      ],
+      host,
+    ),
+  )
+  expect(later).not.toHaveBeenCalled()
+  expect(host.childNodes).toHaveLength(0)
+})
+
+it('releases late subscriptions when setup exits but preserves detached roots', async () => {
+  const value = signal(0)
+  const child = vi.fn(() => value.value)
+  const detached = vi.fn(() => value.value)
+  const release = createRoot((stop) => {
+    stop()
+    effect(child)
+    return createRoot((dispose) => {
+      effect(detached)
+      return dispose
+    }, true)
+  })
+  try {
+    const calls = child.mock.calls.length
+    value.value++
+    await nextTick()
+    expect(child).toHaveBeenCalledTimes(calls)
+    expect(detached).toHaveLastReturnedWith(1)
+  } finally {
+    release()
+  }
+})
+
+it('reports setup and late cleanup failures together after synchronous disposal', () => {
+  const setup = Error('setup')
+  const cleanup = Error('cleanup')
+  const run = () =>
+    createRoot((stop) => {
+      stop()
+      onCleanup(() => {
+        throw cleanup
+      })
+      throw setup
+    })
+  expect(run).toThrow(expect.objectContaining({ errors: [setup, cleanup] }))
+})
+
 it('abandons a nested first render after a ref disposes the root', async () => {
   const host = document.createElement('main')
   const open = signal(false)

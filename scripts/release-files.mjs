@@ -3,6 +3,16 @@ import { execFileSync } from 'node:child_process'
 import { mkdir, mkdtemp, rename, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 
+// Match the entire release token, including a possible prerelease suffix.
+// Historical releases can use a linked heading such as [BingoX 1.0.0](...).
+export function verifyChangelog(text, version) {
+  const heading = text.split(/\r?\n/).find((line) => line.startsWith('## '))
+  const token = heading?.match(/^## (?:\[?BingoX )?([^\s\]]+)(?=\]|\s|$)/)?.[1]
+  assert.equal(token, version, 'Latest changelog version')
+  if (!version.includes('-'))
+    assert.doesNotMatch(heading, /\b(?:candidate|pre-?release|rc)\b/i, 'Final changelog heading')
+}
+
 export const unpack = (file, path) =>
   execFileSync('tar', ['-xzOf', file, path], { maxBuffer: 16 * 1024 * 1024 })
 

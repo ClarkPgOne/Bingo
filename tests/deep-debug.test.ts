@@ -1,6 +1,6 @@
 import { expect, it, vi } from 'vitest'
 import { createRoot, effect, nextTick, untrack } from 'bingox'
-import { computed, trace, type TraceEvent } from 'bingox/debug'
+import { computed, signal, trace, type TraceEvent } from 'bingox/debug'
 import { reactive as plain } from '@bingox/store'
 import { deepSignal, reactive } from '@bingox/store/debug'
 
@@ -178,4 +178,21 @@ it('preserves membership and key tracking without subscribing to listeners or un
   await nextTick()
   expect(events.at(-2)).toMatchObject({ name: 'profile.draft', before: 'abc', after: 'undefined' })
   state.dispose()
+})
+
+it('keeps explicit empty labels in trace output and ignores omitted labels', () => {
+  for (const label of ['', 'valid', undefined]) {
+    const { value, events, dispose } = capture(() => ({
+      count: signal(0, label),
+      row: reactive({ n: 0 }, label),
+      deep: deepSignal({ n: 0 }, label),
+    }))
+    value.count.value++
+    value.row.n++
+    value.deep.value.n++
+    expect(events.map((event) => event.name)).toEqual(
+      label === undefined ? [] : [label, label + '.n', label + '.n'],
+    )
+    dispose()
+  }
 })

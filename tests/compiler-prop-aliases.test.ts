@@ -6,7 +6,12 @@ import * as components from 'bingox/components'
 import * as client from 'bingox/hydrate'
 import * as server from 'bingox/server'
 
-function panel(state: unknown, reactiveProps: boolean, mode: 'client' | 'server' | 'hydrate') {
+function panel(
+  parameter: string,
+  state: unknown,
+  reactiveProps: boolean,
+  mode: 'client' | 'server' | 'hydrate',
+) {
   const { code } = compile(
     `
     import { createContext } from 'bingox/components'
@@ -14,7 +19,7 @@ function panel(state: unknown, reactiveProps: boolean, mode: 'client' | 'server'
     function Leaf(){ const name = Key.use(); return <span>{name}</span> }
     function A(){ return <i>A</i> }
     function B(){ return <b>B</b> }
-    function Panel(props) {
+    function Panel(${parameter}) {
       const first = props as Props
       const copy = (first! satisfies Props)
       const snapshot = copy.label
@@ -41,17 +46,20 @@ function panel(state: unknown, reactiveProps: boolean, mode: 'client' | 'server'
   )
 }
 
-describe.each([true, false])('whole props aliases with reactiveProps=%s', (reactiveProps) => {
+const cases = [true, false].flatMap((reactiveProps) =>
+  ['props', 'props: Props = {}'].map((parameter) => ({ reactiveProps, parameter })),
+)
+describe.each(cases)('$parameter, reactiveProps=$reactiveProps', ({ reactiveProps, parameter }) => {
   it.each(['client', 'hydrate'] as const)(
     'keeps provider and view live in %s mode',
     async (mode) => {
       const host = document.createElement('main')
       const state = { label: runtime.signal('1'), alt: runtime.signal(false) }
       if (mode === 'hydrate')
-        host.innerHTML = server.renderToString(panel(state, reactiveProps, 'server'))
+        host.innerHTML = server.renderToString(panel(parameter, state, reactiveProps, 'server'))
       const original = host.querySelector('i')
       const onMismatch = vi.fn()
-      const app = panel(state, reactiveProps, mode)
+      const app = panel(parameter, state, reactiveProps, mode)
       const stop =
         mode === 'client' ? runtime.mount(app, host) : client.hydrate(app, host, { onMismatch })
       try {
@@ -73,10 +81,10 @@ describe.each([true, false])('whole props aliases with reactiveProps=%s', (react
   )
 
   it.each(['input', 'Field'])('rejects writes through aliases on %s', (tag) => {
-    for (const target of ['first.name', "(copy as Props)['name']"]) {
+    for (const target of ['props.name', 'first.name', "(copy as Props)['name']"]) {
       expect(() =>
         compile(
-          `function Editor(props){
+          `function Editor(${parameter}){
         const first = props
         const copy = first!
         return <${tag} bind:value={${target}}/>
@@ -97,12 +105,12 @@ describe.each([true, false])('whole props aliases with reactiveProps=%s', (react
     expect(() =>
       compile(
         `
-      function Editor(props) {
+      function Editor(${parameter}) {
         const first = props.model
         const second = first
         return <input bind:value={second.value}/>
       }
-      function Child(props){
+      function Child(${parameter}){
         const copy = props
         function field(copy){return <input bind:value={copy.value}/>}
         return <div><Field bind:value={copy.model.value}/>{field(copy.model)}</div>
@@ -116,4 +124,9 @@ describe.each([true, false])('whole props aliases with reactiveProps=%s', (react
       ),
     ).not.toThrow()
   })
+})
+
+it('allows writes to a signal destructured from a defaulted parameter', () => {
+  const source = 'function Field({model} = {}) {return <input bind:value={model.value}/>}'
+  expect(() => compile(source)).not.toThrow()
 })

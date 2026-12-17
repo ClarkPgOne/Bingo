@@ -994,3 +994,104 @@ it('abandons a pending move when an outgoing row unmounts its list', async () =>
   expect(host.innerHTML).toBe('')
   expect(cleaned.sort()).toEqual([1, 2, 3])
 })
+
+it('keeps the focused editor attached across swaps, promotion and mixed moves', async () => {
+  const host = document.body.appendChild(document.createElement('main'))
+  const keys = signal([1, 2, 3, 4])
+  const stop = mount(
+    () => (
+      <form>
+        <For each={keys.value} by={(id) => id}>
+          {(item) => (
+            <label>
+              {item()}
+              <input name="contains" />
+            </label>
+          )}
+        </For>
+      </form>
+    ),
+    host,
+  )
+  const field = host.querySelector('input')!
+  const form = host.querySelector('form')!
+  // Named form controls can shadow DOM methods in browsers.
+  Object.defineProperty(form, 'contains', { value: field })
+  const blur = vi.fn()
+  field.addEventListener('blur', blur)
+  try {
+    field.focus()
+    field.value = 'draft'
+    field.setSelectionRange(1, 4, 'backward')
+    for (const ids of [
+      [4, 2, 3, 1],
+      [3, 1, 2, 4],
+      [5, 2, 1, 4],
+      [1, 4, 2, 5],
+    ]) {
+      keys.value = ids
+      await nextTick()
+      expect(host.textContent).toBe(ids.join(''))
+      expect(form.children[ids.indexOf(1)].firstElementChild).toBe(field)
+      expect(document.activeElement).toBe(field)
+      expect(field.value).toBe('draft')
+      expect([field.selectionStart, field.selectionEnd, field.selectionDirection]).toEqual([
+        1,
+        4,
+        'backward',
+      ])
+    }
+    expect(blur).not.toHaveBeenCalled()
+    keys.value = [2, 4]
+    await nextTick()
+    expect(field.isConnected).toBe(false)
+    expect(document.activeElement).not.toBe(field)
+  } finally {
+    stop()
+    host.remove()
+  }
+})
+
+it('moves fragment siblings around the active node without touching adjacent controls', async () => {
+  const host = document.body.appendChild(document.createElement('main'))
+  const keys = signal(['a', 'b', 'c', 'd'])
+  const stop = mount(
+    () => (
+      <section>
+        <input />
+        <For each={keys.value} by={(id) => id}>
+          {(item) => (
+            <>
+              <b>{item()}</b>
+              <input />
+              <em>{item()}</em>
+            </>
+          )}
+        </For>
+        <input />
+      </section>
+    ),
+    host,
+  )
+  const [start, a, b, c, d, end] = host.querySelectorAll('input')
+  const fields = { a, b, c, d }
+  try {
+    for (const [target, order] of [
+      [a, 'dbca'],
+      [d, 'bcad'],
+      [start, 'abcd'],
+      [end, 'dbca'],
+    ] as const) {
+      target.focus()
+      keys.value = [...order]
+      await nextTick()
+      expect(document.activeElement).toBe(target)
+      expect(host.textContent).toBe([...order].map((x) => x + x).join(''))
+      const expected = [start, ...keys.value.map((x) => fields[x as keyof typeof fields]), end]
+      host.querySelectorAll('input').forEach((node, i) => expect(node).toBe(expected[i]))
+    }
+  } finally {
+    stop()
+    host.remove()
+  }
+})

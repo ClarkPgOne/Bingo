@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.1.0-rc.3 (local candidate)
+
+- Follow aliases of defaulted component parameters in context providers and dynamic tags. Reject direct and aliased two-way writes to those props.
+- Prevent a nested mount from committing after its parent is disposed during setup. Release late cleanup registrations and subscriptions.
+- Keep the active input and its selection attached when reordering keyed client rows, including multi-node rows.
+- Preserve explicit empty debug labels. Require the full changelog version to match the build, including the candidate suffix.
+
 ## 1.1.0-rc.2 (local candidate)
 
 - Reopen saved dynamic views after a conditional branch hides them. Keep imperative DOM insertion working and stop nested rendering when a parent unmounts.

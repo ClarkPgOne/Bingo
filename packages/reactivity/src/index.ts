@@ -43,15 +43,11 @@ export function untrack<A, T>(fn: (value?: A) => T, value?: A): T {
   }
 }
 
-function invoke(task: Task) {
-  if (typeof task === 'function') task()
-  else task.stop()
-}
-
 /** @internal Let cleanup finish before reporting errors. */
 export function disposeTask(task: Task, errors: unknown[]) {
   try {
-    invoke(task)
+    if (typeof task === 'function') task()
+    else task.stop()
   } catch (error) {
     errors.push(error)
   }
@@ -60,12 +56,9 @@ export function disposeTask(task: Task, errors: unknown[]) {
 // A failed setup can fail again while rolling back. Preserve the original
 // exception and leave a single failure unchanged.
 function rollback(error: unknown, task: Task): never {
-  try {
-    invoke(task)
-  } catch (cleanup) {
-    reportErrors([error, cleanup])
-  }
-  throw error
+  const errors: [unknown, ...unknown[]] = [error]
+  disposeTask(task, errors)
+  return reportErrors(errors)
 }
 
 /** @internal A reader may unmount its owner during a nested insertion. */
@@ -76,28 +69,18 @@ export function ownerStopped() {
 export class Scope {
   /** @internal */
   declare stopped?: boolean
-  declare protected tasks?: Task[] | Set<Task>
+  declare protected tasks?: Task[]
   add(fn: Task) {
-    const tasks = this.tasks
-    // Keep duplicate cleanup registrations distinct in the indexed form.
-    if (tasks instanceof Set) tasks.add(tasks.has(fn) ? () => invoke(fn) : fn)
-    else if (tasks) tasks.push(fn)
-    else this.tasks = [fn]
+    ;(this.tasks ??= []).push(fn)
   }
+  // A disposer may be registered more than once. Remove just the newest
+  // registration. Full teardown detaches the array before invoking any task.
   delete(fn: Task) {
-    if (Array.isArray(this.tasks)) {
-      const tasks = this.tasks
-      // A just-created observer can detach in constant time. Only an out-of-order
-      // removal needs a membership index for the remaining siblings.
-      if (tasks[tasks.length - 1] === fn) {
-        tasks.pop()
-        if (!tasks.length) this.tasks = undefined
-        return
-      }
-      this.tasks = new Set<Task>()
-      for (const task of tasks) this.add(task)
+    const tasks = this.tasks
+    if (tasks) {
+      const i = tasks.lastIndexOf(fn)
+      if (i >= 0) tasks.splice(i, 1)
     }
-    this.tasks?.delete(fn)
   }
   stop() {
     this.clear()
@@ -107,10 +90,9 @@ export class Scope {
     if (!tasks) return
     this.tasks = undefined
     untrack(() => {
-      const list = tasks instanceof Set ? [...tasks] : tasks
       const errors: unknown[] = []
-      for (let i = list.length; i;) disposeTask(list[--i], errors)
-      reportErrors(errors, list.length > 1)
+      for (let i = tasks.length; i;) disposeTask(tasks[--i], errors)
+      reportErrors(errors, tasks.length > 1)
     })
   }
   // Used by detached rows and roots. Restore both contexts even if user setup fails.
@@ -123,15 +105,17 @@ export class Scope {
       // Only roots pass a disposer. Keep this temporary closure outside the disposer scope.
       return untrack(dispose ? () => init(dispose) : (init as () => T))
     } catch (error) {
-      rollback(error, dispose ?? this)
+      return rollback(error, dispose ?? this)
     } finally {
       owner = parent
+      // A synchronously disposed root can still register work as setup returns.
+      if (this.stopped) this.clear()
     }
   }
 }
 
 export function onCleanup(dispose: Cleanup) {
-  if (!owner) throw new Error('BingoX: onCleanup needs root or effect')
+  if (!owner) throw Error('BingoX: onCleanup needs a root')
   owner.add(dispose)
 }
 
@@ -144,6 +128,7 @@ export function createRoot<T>(setup: (dispose: Cleanup) => T, detached?: boolean
   function dispose() {
     parent?.delete(dispose)
     parent = undefined
+    scope.stopped = true
     scope.clear()
   }
   return scope.setup(setup, dispose)
@@ -163,8 +148,8 @@ export class Dependency {
   }
   // Two readers (an input and its validation text) can share a source without a set.
   // A third reader promotes the group until it empties, avoiding churn on reruns.
-  // A generic dependency acquires its subscriber slot on demand.
-  declare protected first?: Reaction | Set<Reaction>
+  // Reserve the first subscriber slot on the dependency itself.
+  protected first?: Reaction | Set<Reaction>
   declare private second?: Reaction
   track(observer = active) {
     if (!observer) return
@@ -203,27 +188,24 @@ export class Dependency {
 
 export class Cell<T> extends Dependency implements Signal<T> {
   peek() {
-    return this.current
+    return this.data
   }
-  declare private current: T
+  declare private data: T
   constructor(initial: T) {
     super()
-    this.current = initial
-    // Reserve the first reader next to the value. Most cells are immediately
-    // observed and would otherwise grow on the first component subscription.
-    this.first = undefined
+    this.data = initial
   }
   get value() {
     this.track()
-    return this.current
+    return this.data
   }
   set value(next: T) {
     this.write(next)
   }
   // Low-level callers can exclude an observer when forwarding a value.
   write(next: T, except?: Reaction) {
-    if (Object.is(this.current, next)) return
-    this.current = next
+    if (Object.is(this.data, next)) return
+    this.data = next
     this.notify(except)
   }
 }
@@ -292,7 +274,7 @@ export abstract class Reaction<Result = unknown> extends Scope {
   stop() {
     if (this.stopped) return
     this.stopped = true
-    if (this.context) this.context = undefined
+    this.context = undefined
     cancel(this)
     this.parent?.delete(this)
     this.parent = undefined
@@ -323,8 +305,8 @@ export abstract class Reaction<Result = unknown> extends Scope {
       // An onCleanup callback may have disposed this observer while it was resetting.
       if (!this.stopped) this.track()
     } catch (error) {
-      const handle = this.context?.onError
-      if (synchronousRead || !handle) throw error
+      const handle = !synchronousRead && this.context?.onError
+      if (!handle) throw error
       handle(error)
     }
   }
@@ -338,7 +320,7 @@ export abstract class Reaction<Result = unknown> extends Scope {
     } catch (error) {
       rollback(error, this)
     } finally {
-      if (detachStatic && !this.firstDep && !this.tasks) owner?.delete(this)
+      if (detachStatic && !this.firstDep && !this.tasks?.length) owner?.delete(this)
     }
   }
   invalidate() {
@@ -347,7 +329,6 @@ export abstract class Reaction<Result = unknown> extends Scope {
 }
 
 class Effect extends Reaction {
-  override slot = 0
   #fn?: () => void
   constructor(fn: () => void) {
     super()
