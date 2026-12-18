@@ -77,6 +77,7 @@ for (const pkg of ['core', 'router', 'store', 'vite-plugin']) {
           'row-key',
           'readonly-context',
           'draft-context',
+          'preedit',
         ]
       : ['deep', 'debug']
     await build({

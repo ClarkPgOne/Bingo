@@ -1,10 +1,16 @@
 # Upgrade from BingoX 1.0 or 1.1
 
-Try [1.2.0-rc.3](release.md) on an application branch. Before changing dependencies, save the full application revision, including `package.json`, the lockfile, source code, config files and any `vendor/` directory. Keep the old tarballs if the lockfile points to local archives. Record the original install mode and any command-line overrides. The candidate adds optional modules and compiler syntax. Existing 1.1 code keeps its prop defaults. For 1.0 applications, also [check prop reads](#check-prop-reads).
+Try [1.2.0-rc.4](release.md) on an application branch. Before changing dependencies, save the full application revision, including `package.json`, the lockfile, source code, config files and any `vendor/` directory. Keep the old tarballs if the lockfile points to local archives. Record the original install mode and any command-line overrides. The candidate adds optional modules and compiler syntax. Existing 1.1 code keeps its prop defaults. For 1.0 applications, also [check prop reads](#check-prop-reads).
+
+## Moving from rc.3
+
+For a server-rendered editor that loads on demand, register [the island observer](server.md#replay-interactions-while-loading) before the first edit. Hydrate the existing controls synchronously in the loaded module using the same runtime. The observer preserves an active composition even with replay disabled. If the page cannot observe early input, keep fields disabled until the editor is ready. A standalone `hydrate()` cannot recover events that already happened.
+
+Test with a delayed import. Start composing a note before the editor loads, then finish loading it. Submitting during composition must leave the draft and saved order unchanged. Confirm the text and submit again. The new note should be saved exactly once. Also verify that an ordinary early edit survives activation.
 
 ## Moving from rc.2
 
-**External Vite modules.** When moving from rc.2 to rc.3, back up drafts for files imported from outside the Vite root. These files now have separate path identities. Previously an external `src/Editor.tsx` and a local `src/Editor.tsx` could share a generated identifier in the same storage scope. An explicit key bypasses the generated name, so do not reuse the same explicit key for unrelated fields in that scope.
+**External Vite modules.** When moving from rc.2 to rc.3 or later, back up drafts for files imported from outside the Vite root. These files now have separate path identities. Previously an external `src/Editor.tsx` and a local `src/Editor.tsx` could share a generated identifier in the same storage scope. An explicit key bypasses the generated name, so do not reuse the same explicit key for unrelated fields in that scope.
 
 The app should import the matching runtime, compiler and Vite plugin. Verify that pressing Save during composition never sends a stale value, and that confirming text allows the next submit. If you started with rc.1, also review the [earlier draft changes](#moving-from-rc1).
 
@@ -12,7 +18,7 @@ The app should import the matching runtime, compiler and Vite plugin. Verify tha
 
 While the old editor is still open, copy important drafts to a safe location outside the app, separately for each account and record. Do this **before** switching builds in either direction. In-memory drafts disappear on reload. Session storage is scoped to the tab and saved drafts can expire. Application rollback does not roll back browser storage.
 
-| Draft in rc.1 | What to check in rc.2 and rc.3 |
+| Draft in rc.1 | What to check in rc.2 and later |
 | --- | --- |
 | Automatically remembered local field | The generated name now includes the module path. Expect a fresh field when the identifier changes. |
 | `remember()` without an explicit key | The old compiler used a path suffix. Vite uses a project-relative name for modules under its root. Short or deep paths can change. Check the order editor's note and lines even if the component name did not change. |
@@ -23,7 +29,7 @@ There is no automatic draft migration. An old path suffix can also match a diffe
 
 ## Upgrade a runtime-only project
 
-Run `npm run test:npm` in the installed candidate checkout. From your application, run `npm install /absolute/path/to/bingox/dist/development/npm/1.2.0-rc.3/bingox-1.2.0-rc.3.tgz` with the path to that checkout. Keep the tarball available for subsequent installs. For the published release, use `npm install bingox@1.1.0` instead. Explicit `signal` and `computed` code needs no JSX plugin. The standalone package does not include the router or store. If your project uses `file:vendor/core`, follow the starter instructions below.
+Run `npm run test:npm` in the installed candidate checkout. From your application, run `npm install /absolute/path/to/bingox/dist/development/npm/1.2.0-rc.4/bingox-1.2.0-rc.4.tgz` with the path to that checkout. Keep the tarball available for subsequent installs. For the published release, use `npm install bingox@1.1.0` instead. Explicit `signal` and `computed` code needs no JSX plugin. The standalone package does not include the router or store. If your project uses `file:vendor/core`, follow the starter instructions below.
 
 ## Upgrade a starter project
 
@@ -31,7 +37,7 @@ Run `npm run test:npm` in the installed candidate checkout. From your applicatio
 2. Compare the generated `package.json`, `tsconfig.json` and `vite.config.ts` with your app. Preserve application-specific options, dependencies and source files. If you edited `vendor/` locally, review the diff before replacing it.
 3. Replace `vendor/core`, `vendor/router`, `vendor/store` and `vendor/vite-plugin` together from the new project. Keep the four `file:vendor/…` dependency paths. A registry runtime installed on top of the vendored one can split the reactive graph.
 4. Check `npm config get install-links` and the flags used by your build scripts. Use **one** of the two sequences below. The flags apply to individual commands.
-5. In both `npm ls` and `package-lock.json`, verify that the four packages resolve to `1.2.0-rc.3` for this candidate. For linked dependencies the lockfile stores versions under `vendor/`. For copied dependencies inspect the entries under `node_modules/`.
+5. In both `npm ls` and `package-lock.json`, verify that the four packages resolve to `1.2.0-rc.4` for this candidate. For linked dependencies the lockfile stores versions under `vendor/`. For copied dependencies inspect the entries under `node_modules/`.
 6. Run the application tests, restart the dev server and review the behavior checks below. Keep all four vendor directories, the manifest, lockfile and migration changes together.
 
 **Linked dependencies** (default)

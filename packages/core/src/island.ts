@@ -1,3 +1,5 @@
+import { claimPreedits, type Preedits } from './preedit.js'
+
 type Unmount = () => void
 type Loader = () => Promise<{ default: (host: Element) => Unmount }>
 
@@ -18,7 +20,8 @@ export interface IslandOptions {
 // An outer inactive island must leave its nested islands in charge of their own events.
 const islands = new WeakSet<Element>()
 const synthetic = new WeakSet<Event>()
-const interactions = ['click', 'input', 'change']
+const phases = ['compositionstart', 'compositionend', 'input', 'focus']
+const interactions = [...phases, 'click', 'change']
 
 function action(target: Element) {
   // Replaying a native activation could follow a link, submit twice or toggle a control.
@@ -40,7 +43,9 @@ function action(target: Element) {
 
 // Never retain an original Event or a serialized field value. Hydration recovers the
 // live draft and selection. Discard targets that were replaced during local repair.
-function record(host: Element, activate: () => void) {
+function record(host: Element, activate: () => void, replay: boolean) {
+  const fields: Preedits = new WeakMap()
+  const events = replay ? interactions : phases
   const queue: (() => void)[] = []
   function capture(event: Event) {
     const target = event.target
@@ -50,6 +55,30 @@ function record(host: Element, activate: () => void) {
       if (node instanceof Element && islands.has(node)) return
     }
     const { type, bubbles, cancelable, composed } = event
+    // A composition can straddle the asynchronous import. Pass its phase
+    // to the matching control even when interaction replay is disabled.
+    if (type === 'compositionstart') {
+      fields.set(target, 'explicit')
+      return
+    }
+    if (type === 'focus') {
+      // An interrupted session can leave the unfinished text in the DOM.
+      if (fields.has(target)) fields.set(target, 'abandoned')
+      return
+    }
+    if (type === 'compositionend') {
+      fields.delete(target)
+      return
+    }
+    if (type === 'input') {
+      if (fields.get(target) === 'abandoned') fields.delete(target)
+      if ((event as InputEvent).isComposing) {
+        if (!fields.has(target)) fields.set(target, 'implicit')
+        return
+      }
+      if (fields.get(target) === 'implicit') fields.delete(target)
+    }
+    if (!replay || fields.has(target)) return
     const init = { bubbles, cancelable, composed }
     let dispatch: () => void
     if (type === 'click') {
@@ -77,8 +106,7 @@ function record(host: Element, activate: () => void) {
     } else {
       if (
         !target.matches('input, textarea, select') ||
-        target.matches('input[type=password], input[type=file]') ||
-        (event as InputEvent).isComposing
+        target.matches('input[type=password], input[type=file]')
       )
         return
       dispatch = () => {
@@ -91,14 +119,14 @@ function record(host: Element, activate: () => void) {
     event.stopImmediatePropagation()
     if (queue.length === 64) queue.shift()
     queue.push(() => {
-      if (host.contains(target) && !target.matches(':disabled')) dispatch()
+      if (host.contains(target) && !target.matches(':disabled') && !fields.has(target)) dispatch()
     })
     activate()
   }
-  for (const type of interactions) host.addEventListener(type, capture, true)
+  for (const type of events) host.addEventListener(type, capture, true)
   return () => {
-    for (const type of interactions) host.removeEventListener(type, capture, true)
-    return queue
+    for (const type of events) host.removeEventListener(type, capture, true)
+    return { queue, fields }
   }
 }
 
@@ -129,20 +157,20 @@ export function activateWhenVisible(host: Element, load: Loader, options?: Islan
     try {
       const { default: mount } = await fetchModule()
       if (!target) return
-      const events = takeEvents?.()
+      const { queue, fields } = takeEvents!()
       takeEvents = undefined
-      const stop = mount(target)
+      const host = target
+      const stop = claimPreedits(fields, () => mount(host))
       if (typeof stop !== 'function')
         throw new TypeError('BingoX: island mount must return a disposer')
       // A mount callback can dispose its own island before returning.
       if (!target) stop()
       else {
         unmount = stop
-        if (events)
-          for (const replay of events) {
-            if (!unmount) return
-            replay()
-          }
+        for (const replay of queue) {
+          if (!unmount) return
+          replay()
+        }
         resolve('active')
       }
     } catch (error) {
@@ -185,7 +213,7 @@ export function activateWhenVisible(host: Element, load: Loader, options?: Islan
 
   islands.add(host)
   try {
-    if (options?.replay) takeEvents = record(host, activate)
+    takeEvents = record(host, activate, !!options?.replay)
     if (typeof IntersectionObserver === 'function') {
       observer = new IntersectionObserver((entries) => {
         if (entries.some((entry) => entry.target === target && entry.isIntersecting))

@@ -1,5 +1,14 @@
 # Changelog
 
+## BingoX 1.2.0-rc.4
+
+This candidate fixes text composition across deferred hydration and prevents stale order submissions. The published runtime and starter remain at 1.1.0.
+
+- [Deferred editors](docs/migration.md#moving-from-rc3) keep unfinished text out of the model while a module loads. Start the island observer before editing begins. Ordinary edits still survive hydration.
+- [Committed fields](docs/forms.md) recover on refocus when a keyboard closes without ending composition. Smart inputs continue to guard submission when their form owner changes or the form moves into another DOM tree.
+- The [order editor](docs/interactive-state.md#edit-an-order) rejects a submit from the previous form immediately after an account or order switch.
+- Automated browser checks cover input during deferred activation. The [physical keyboard checklist](docs/mobile.md#device-checklist-for-the-release-candidate) remains open on Android and iOS.
+
 ## BingoX 1.2.0-rc.3
 
 This candidate fixes form submission during composition and isolates drafts for modules outside the Vite root. The published runtime and starter remain at 1.1.0.

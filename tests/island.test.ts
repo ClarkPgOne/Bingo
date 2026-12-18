@@ -1,4 +1,7 @@
 import { afterEach, expect, it, vi } from 'vitest'
+import { signal } from 'bingox'
+import { smartInput } from 'bingox/forms'
+import { hydrate, element } from 'bingox/hydrate'
 import { activateWhenVisible, type Island } from 'bingox/island'
 
 afterEach(() => {
@@ -324,3 +327,143 @@ it('releases inactive event listeners when visibility observation fails during s
   expect(observer.disconnect).toHaveBeenCalledOnce()
   expect(loader).not.toHaveBeenCalled()
 })
+
+it.each(['observe', 'replay', 'move', 'refocus', 'edit'] as const)(
+  'keeps unfinished input out of the hydrated model (%s)',
+  async (mode) => {
+    visibility()
+    const host = document.createElement('div')
+    host.innerHTML = '<form><input value="kept"></form>'
+    document.body.append(host)
+    const field = host.querySelector('input')!
+    const model = signal('kept')
+    const submit = vi.fn((event: Event) => event.preventDefault())
+    const island = activateWhenVisible(
+      host,
+      async () => ({
+        default: () =>
+          hydrate(
+            () =>
+              element('form', { onSubmit: () => submit }, [
+                element(
+                  'input',
+                  smartInput({ 'bind:value': model, debounce: () => 60000 }, 'value', null, false),
+                  [],
+                ),
+              ]),
+            host,
+          ),
+      }),
+      { replay: mode !== 'observe' },
+    )
+    try {
+      field.focus()
+      const boot = island.activate()
+      if (mode === 'replay') field.dispatchEvent(new Event('input', { bubbles: true }))
+      field.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }))
+      field.value = 'draft'
+      field.dispatchEvent(new InputEvent('input', { isComposing: true, bubbles: true }))
+      if (mode === 'refocus' || mode === 'edit') {
+        field.blur()
+        field.focus()
+        if (mode === 'edit') {
+          field.value = 'new edit'
+          field.dispatchEvent(new Event('input', { bubbles: true }))
+        }
+        await boot
+        expect(model.value).toBe(mode === 'edit' ? 'new edit' : 'kept')
+        expect(field.value).toBe(model.value)
+        field.form!.requestSubmit()
+        expect(submit).toHaveBeenCalledOnce()
+        return
+      }
+      await boot
+      if (mode === 'move') {
+        const container = document.createElement('div')
+        container.attachShadow({ mode: 'open' }).append(host)
+      }
+      expect(host.querySelector('input')).toBe(field)
+      expect(model.value).toBe('kept')
+      expect(field.value).toBe('draft')
+      field.form!.requestSubmit()
+      expect(submit).not.toHaveBeenCalled()
+      field.value = 'final'
+      field.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true }))
+      field.form!.requestSubmit()
+      expect(model.value).toBe('final')
+      expect(submit).toHaveBeenCalledOnce()
+    } finally {
+      island.dispose()
+      host.remove()
+    }
+  },
+)
+
+it.each(['end', 'input', 'before'] as const)(
+  'preserves committed textarea input across activation (%s)',
+  async (mode) => {
+    visibility()
+    const host = document.createElement('div')
+    host.innerHTML = '<textarea>old</textarea>'
+    const field = host.querySelector('textarea')!
+    const text = signal('old')
+    const island = activateWhenVisible(
+      host,
+      async () => ({
+        default: () => hydrate(() => element('textarea', { 'bind:committed': text }, []), host),
+      }),
+      { replay: true },
+    )
+    if (mode !== 'input')
+      field.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }))
+    field.value = 'draft'
+    field.dispatchEvent(new InputEvent('input', { isComposing: true, bubbles: true }))
+    if (mode === 'before') {
+      field.value = 'done'
+      field.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true }))
+    }
+    await island.activate()
+    expect(text.value).toBe(mode === 'before' ? 'done' : 'old')
+    expect(field.value).toBe(mode === 'before' ? 'done' : 'draft')
+    field.value = 'done'
+    field.dispatchEvent(
+      mode === 'end'
+        ? new CompositionEvent('compositionend', { bubbles: true })
+        : new InputEvent('input', { bubbles: true }),
+    )
+    expect(text.value).toBe('done')
+    island.dispose()
+  },
+)
+
+it.each(['before', 'after'])(
+  'recovers a committed field when composition stops without an end event %s hydration',
+  async (timing) => {
+    visibility()
+    const host = document.createElement('div')
+    host.innerHTML = '<textarea>kept</textarea>'
+    document.body.append(host)
+    const field = host.querySelector('textarea')!
+    const text = signal('kept')
+    const island = activateWhenVisible(host, async () => ({
+      default: () => hydrate(() => element('textarea', { 'bind:committed': text }, []), host),
+    }))
+    try {
+      field.focus()
+      field.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }))
+      field.value = 'unfinished'
+      field.dispatchEvent(new InputEvent('input', { isComposing: true, bubbles: true }))
+      if (timing === 'before') field.blur()
+      await island.activate()
+      if (timing === 'after') field.blur()
+      field.focus()
+      expect(field.value).toBe('kept')
+      field.value = 'new edit'
+      field.dispatchEvent(new InputEvent('input'))
+      expect(text.value).toBe('new edit')
+    } finally {
+      island.dispose()
+      host.remove()
+    }
+  },
+)

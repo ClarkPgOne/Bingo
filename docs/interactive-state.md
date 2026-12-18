@@ -1,6 +1,6 @@
 # Interactive state
 
-The **1.2.0-rc.3** runtime, starter and offline archives include these APIs. The published 1.1.0 starter predates them. From an installed checkout of the candidate, run `npm run create:app -- ../order-app` to [create a matching app](release.md#create-an-app). The generated project includes compatible TypeScript declarations and the required JSX transforms.
+The **1.2.0-rc.4** runtime, starter and offline archives include these APIs. The published 1.1.0 starter predates them. From an installed checkout of the candidate, run `npm run create:app -- ../order-app` to [create a matching app](release.md#create-an-app). The generated project includes compatible TypeScript declarations and the required JSX transforms.
 
 In the framework checkout, run `npm run dev` and select **Quote** to edit a print order. Change the poster price to 14.50 and the quantity to 3. The total becomes $58.50. Switch examples and return to restore the draft. **Save in tab** writes a separate snapshot to session storage after a simulated delay.
 
@@ -117,6 +117,8 @@ The first read observes the array and each distinct item. Editing a tracked fiel
 Safe integer totals use deltas. Fractions and unsafe totals use ordered addition over cached contributions. A shared dependency can dirty many rows but only notifies consumers once until the next read. If membership is stable and all affected rows keep their group keys, the existing map and buckets are reused. Structural edits and rebuilding groups can scan the collection. Standard `reduce` keeps its original semantics. For plain TypeScript, use `sumBy.track(() => rows, select)` in a root and read the returned signal's `.value`.
 
 ## Input bindings and query parameters
+
+If a server-rendered form is editable during a deferred import, [register the island observer](./server.md#replay-interactions-while-loading) before the first edit. This lets committed and smart bindings distinguish an unfinished composition from an ordinary early edit. A plain text `bind:value` without debounce still updates immediately. Keep the form disabled until hydration if you cannot observe the start of editing.
 
 Use one binding per field. Invalid drafts keep the last valid model and set native custom validity. Use `reportValidity()` when saving through a button outside ordinary form submission.
 

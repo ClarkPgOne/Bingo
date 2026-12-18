@@ -623,3 +623,51 @@ it('recovers on refocus after an interrupted composition with no end event', () 
   expect(saved.mock.calls).toEqual([['fresh']])
   stop()
 })
+
+it('follows a focused smart input when its form owner changes during composition or debounce', async () => {
+  const host = document.createElement('div')
+  document.body.append(host)
+  const save = vi.fn()
+  const target = signal('first')
+  const text = signal('old')
+  const submit = (e: SubmitEvent) => {
+    e.preventDefault()
+    save((e.target as Element).id, text.value)
+  }
+  const stop = mount(
+    () => (
+      <section>
+        <form id="first" onSubmit={submit} />
+        <form id="second" onSubmit={submit} />
+        <input form={target.value} bind:value={text.value} debounce={60000} />
+      </section>
+    ),
+    host,
+  )
+  try {
+    const input = host.querySelector('input')!
+    const first = host.querySelector('form')!
+    input.focus()
+    input.dispatchEvent(new CompositionEvent('compositionstart'))
+    input.value = 'draft'
+    input.dispatchEvent(new InputEvent('input', { isComposing: true }))
+    target.value = 'second'
+    await nextTick()
+    expect(input.form?.id).toBe('second')
+    input.form!.requestSubmit()
+    expect(save).not.toHaveBeenCalled()
+    first.requestSubmit()
+    expect(save.mock.calls).toEqual([['first', 'old']])
+    input.value = 'ready'
+    input.dispatchEvent(new CompositionEvent('compositionend'))
+    target.value = 'first'
+    await nextTick()
+    first.requestSubmit()
+    expect(save.mock.calls).toEqual([
+      ['first', 'old'],
+      ['first', 'ready'],
+    ])
+  } finally {
+    stop()
+  }
+})

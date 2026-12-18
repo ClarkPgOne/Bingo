@@ -5,7 +5,9 @@ import { Remember, remember } from 'bingox/memory'
 
 const dollars = (cents: number) => '$' + (cents / 100).toFixed(2)
 
-function Editor({ account, order }: { account: string; order: string }) {
+function Editor(props: { account: string; order: string }) {
+  const account = props.account
+  const order = props.order
   let lines = remember([
     { name: 'Prints', units: 2, cents: 1250 },
     { name: 'Frames', units: 1, cents: 500 },
@@ -29,6 +31,8 @@ function Editor({ account, order }: { account: string; order: string }) {
       aria-label="Print order"
       onSubmit={(event) => {
         event.preventDefault()
+        // Props can change before Remember disposes this form.
+        if (props.account !== account || props.order !== order) return
         if (save.error != null) void save.retry()
         else void save()
       }}

@@ -41,8 +41,19 @@ async function build(target) {
     import Orders from './Orders'
     import {mount} from 'bingox'
     import {hydrate} from 'bingox/hydrate'
-    const attach = import.meta.env.MODE==='hydrate' ? hydrate : mount
-    Object.assign(window, { dispose: attach(Orders, '#app') })
+    import {activateWhenVisible} from 'bingox/island'
+    const host = document.querySelector('#app')!
+    if (import.meta.env.MODE==='hydrate' && 'delayEditor' in window) {
+      const gate = window.delayEditor
+      const island = activateWhenVisible(host, async () => {
+        await gate
+        return {default: (node: Element) => hydrate(Orders, node)}
+      }, {replay:true})
+      Object.assign(window,{activate: island.activate, dispose: island.dispose})
+    } else {
+      const attach = import.meta.env.MODE==='hydrate' ? hydrate : mount
+      Object.assign(window, { dispose: attach(Orders, '#app') })
+    }
   `,
   )
   run('run', 'build')
@@ -161,6 +172,19 @@ async function check(page, app, mode) {
     }
   })
   assert.equal(await page.evaluate(() => sessionStorage.length), count)
+
+  // Submit the old form in the same turn as the switch, before disposal.
+  for (const name of ['Switch account', 'Switch order']) {
+    const requests = await button(name).evaluate((control) => {
+      const form = document.querySelector('form')
+      control.click()
+      form.requestSubmit()
+      return window.requests.length
+    })
+    assert.equal(requests, 3, name + ' must not submit the previous draft')
+    await button(name).click()
+    assert.equal(await note.inputValue(), 'Leave at desk')
+  }
   await submit()
   assert.equal(await page.evaluate(() => window.requests.length), 4)
   await page.evaluate(() => window.dispose())
@@ -168,11 +192,68 @@ async function check(page, app, mode) {
   assert.equal(await page.locator('#app').innerHTML(), '')
 }
 
+async function checkPreedit(page, app) {
+  await page.route('**/*', (route) =>
+    route.fulfill({
+      contentType: 'text/html',
+      body: '<!doctype html><div id="app">' + app.markup + '</div>',
+    }),
+  )
+  await page.goto('http://127.0.0.1/orders')
+  await page.evaluate(() => {
+    window.posts = []
+    window.fetch = async (_url, init) => {
+      window.posts.push(JSON.parse(init.body).note)
+      return new Response(null, { status: 204 })
+    }
+    window.delayEditor = new Promise((resolve) => {
+      window.attach = resolve
+    })
+  })
+  await page.addScriptTag({ path: app.hydrate, type: 'module' })
+  await page.waitForFunction(() => typeof window.activate === 'function')
+  const input = page.getByLabel('Delivery note')
+  await input.focus()
+  const original = await input.elementHandle()
+  await input.evaluate(async (n) => {
+    const boot = window.activate()
+    n.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }))
+    n.value = 'unconfirmed'
+    n.dispatchEvent(new InputEvent('input', { isComposing: true, bubbles: true }))
+    window.attach()
+    await boot
+    n.form.requestSubmit()
+  })
+  assert.ok(await original.evaluate((n) => n.isConnected && document.activeElement === n))
+  assert.equal(await input.inputValue(), 'unconfirmed')
+  assert.deepEqual(await page.evaluate(() => window.posts), [])
+  assert.ok(
+    await page.evaluate(() =>
+      Object.values(sessionStorage).every((value) => !value.includes('unconfirmed')),
+    ),
+  )
+  await input.evaluate((n) => {
+    n.value = 'confirmed'
+    n.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true }))
+    n.form.requestSubmit()
+  })
+  assert.deepEqual(await page.evaluate(() => window.posts), ['confirmed'])
+  await page.evaluate(() => window.dispose())
+}
+
 export async function checkPackedEditor(target) {
   const app = await build(target)
   for (const engine of [chromium, firefox, webkit]) {
     const browser = await launchPinned(engine)
     try {
+      const pending = await browser.newPage()
+      pending.setDefaultTimeout(7500)
+      const failures = []
+      pending.on('pageerror', (error) => failures.push(error.message))
+      await checkPreedit(pending, app)
+      assert.deepEqual(failures, [])
+      await pending.close()
+      console.log(engine.name(), 'packed editor deferred hydration preserved composition')
       for (const mode of ['mount', 'hydrate']) {
         const page = await browser.newPage()
         page.setDefaultTimeout(7500)

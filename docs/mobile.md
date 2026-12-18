@@ -24,6 +24,8 @@ The test enables mobile viewport handling and touch input in fresh browser conte
 
 Run `npm run test:interactions` from the installed checkout. The suite mounts and hydrates a compiled editor in Chromium, Firefox and WebKit. It replays explicit and implicit composition, attempts submission during preedit, commits the completed value, and checks currency validation when blur comes before or after composition end. The Chromium run also sends preedit updates, a commit and a cancellation through the browser input protocol. The event replay checks refocusing a field whose keyboard closed without a composition end event. It checks trusted preedit input and the final submitted value. The protocol may mark the final composition event as untrusted.
 
+Run `npm run test:delivery` to exercise the packed order editor during [deferred hydration](server.md#replay-interactions-while-loading). The test starts composition while the import is pending. It checks that an unfinished note stays out of storage and blocks submission, then verifies that the confirmed note is sent once.
+
 These tests use a narrow desktop browser viewport and synthetic events or browser input commands. They do not choose candidates from a mobile operating system keyboard.
 
 ## Physical validation

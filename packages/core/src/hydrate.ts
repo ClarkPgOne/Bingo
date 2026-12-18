@@ -17,6 +17,7 @@ import {
   type ForProps,
   type Signal,
 } from './index.js'
+import { preedit } from './preedit.js'
 import { formElement } from './forms.js'
 import { listStart, listEnd, rowStart, rowEnd, rowKey } from './row-key.js'
 
@@ -321,7 +322,8 @@ function prepare(node: Element, props: Props | null) {
     const value = (props?.['bind:value'] ?? props?.['bind:committed']) as Binding | undefined
     const initial =
       node instanceof HTMLTextAreaElement ? normalizeLines(node.defaultValue) : node.defaultValue
-    if (value && node.value !== initial) adopt(value, node.value)
+    if (value && node.value !== initial && !(props?.['bind:committed'] && preedit(node)))
+      adopt(value, node.value)
     const checked = props?.['bind:checked'] as Binding | undefined
     if (checked && node instanceof HTMLInputElement && node.checked !== node.defaultChecked)
       adopt(checked, node.checked)

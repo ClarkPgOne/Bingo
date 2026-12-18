@@ -16,7 +16,7 @@ Run `npm run test:upgrade` with the published baselines. Check the original runt
 
 ## Prepare the release
 
-1. Use the same version (`1.2.0-rc.3` for this candidate) for the root, each private workspace package, playground and snippets extension. The Chromium manifest uses a numeric `version`. If present, `version_name` must match the full package version. Update the [release guide](release.md), [changelog](../CHANGELOG.md), migration instructions and both package READMEs.
+1. Use the same version (`1.2.0-rc.4` for this candidate) for the root, each private workspace package, playground and snippets extension. The Chromium manifest uses a numeric `version`. If present, `version_name` must match the full package version. Update the [release guide](release.md), [changelog](../CHANGELOG.md), migration instructions and both package READMEs.
 2. Check the [API reference](api.md) against the public surface. Preserve the 1.0.0 and 1.1.0 inventories and compile both consumer fixtures. Check the candidate modules, compiler transforms and declarations in both tarballs. Keep framework internals out of the root entry. Never edit built declarations to hide an API.
 3. Install the locked dependencies with `npx pnpm@11.25.0 install --frozen-lockfile`. Use Node.js 24 to match CI, plus Python 3 and tar. Install the Playwright browsers with `./node_modules/.bin/playwright install chromium firefox webkit`. Verify them with `node scripts/pinned-browsers.mjs`.
 4. Run `npm run test:candidate`. Review test failures, the three-engine [upgrade](migration.md), [production application](application-checks.md) report and the paired [performance checks](performance-checks.md) in CI. Check `test-results/release.json` for the version, intended tag and verified hashes.

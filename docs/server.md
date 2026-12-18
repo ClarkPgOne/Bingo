@@ -150,6 +150,10 @@ cart.ready.catch(() => {
 })
 ```
 
+For editable server markup, install the observer before users can start composing text. With or without replay it tracks the composition phase on the original control while the import is pending. The loaded module must hydrate synchronously in its default function, using the same BingoX runtime. Committed and smart bindings then wait for confirmation. The observer does not copy the draft. An earlier queued field notification is skipped if the control is still composing when replay starts.
+
+For an editor that should start loading immediately, call `void cart.activate()` after registering the observer. A later standalone `hydrate()` cannot reconstruct composition events it missed. If the observer cannot start early enough, keep the fields disabled until the editor is ready. Use an explicit button type or block native submission while loading if submitting the server form would be unsafe.
+
 The loaded module should export a default function that hydrates the host and returns a disposer. The observer buffers up to the most recent 64 eligible interactions in arrival order, then removes its capture listeners before mounting. After hydration each queued event is dispatched once on its original surviving element. The ready promise settles after dispatch. Disposing, failing to load, or replacing a target during repair discards pending events for that target.
 
 - Use enabled `<button type="button">` controls for replayable actions. Normal links, labels, controls with native activation, form submission and composing input keep their browser behavior. Replay never grants trusted user activation for browser permissions.

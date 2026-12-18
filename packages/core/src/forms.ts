@@ -1,3 +1,4 @@
+import { preedit } from './preedit.js'
 import { effect, element, signal, onCleanup, untrack, type Child, type Signal } from './index.js'
 
 type Binding = Signal<unknown> | [() => unknown, (value: unknown) => void]
@@ -19,19 +20,31 @@ function listen(node: Element, event: string, callback: EventListener) {
 }
 
 function committed(node: HTMLInputElement | HTMLTextAreaElement, binding: Binding) {
-  let composing = false
+  const phase = preedit(node)
+  let composing = phase === 'abandoned' ? undefined : phase
   function commit() {
     if (read(binding) !== node.value) write(binding, node.value)
   }
   listen(node, 'compositionstart', () => {
-    composing = true
+    composing = 'explicit'
   })
   listen(node, 'compositionend', () => {
-    composing = false
+    composing = undefined
     commit()
   })
+  listen(node, 'focus', () => {
+    // Keep a late compositionend valid through blur, up to the next focus.
+    if (!composing) return
+    composing = undefined
+    node.value = read(binding) as string
+  })
   listen(node, 'input', (event) => {
-    if (!composing && !(event as InputEvent).isComposing) commit()
+    if ((event as InputEvent).isComposing) {
+      composing ??= 'implicit'
+      return
+    }
+    if (composing === 'implicit') composing = undefined
+    if (!composing) commit()
   })
   effect(() => {
     const value = read(binding)
@@ -223,7 +236,8 @@ export function smartInput(
     let timer: ReturnType<typeof setTimeout> | undefined
     let pending: { text: string; value: unknown } | undefined
     let disposed = false
-    let form: HTMLFormElement | null = null
+    let submitRoot: Node | undefined
+    let submitOwner: HTMLFormElement | null = null
     let composing: 'explicit' | 'implicit' | undefined
     let blurred = false
     let echo: string | undefined
@@ -233,8 +247,10 @@ export function smartInput(
       if (timer !== undefined) clearTimeout(timer)
       timer = undefined
       pending = undefined
-      form?.removeEventListener('submit', submit, true)
-      form = null
+      submitRoot?.removeEventListener('submit', submit, true)
+      submitRoot = undefined
+      submitOwner?.removeEventListener('submit', submit, true)
+      submitOwner = null
     }
     function display(value: unknown) {
       const text = editing && codec.edit ? codec.edit(value) : codec.format(value)
@@ -298,10 +314,13 @@ export function smartInput(
       }
     }
     function watchSubmit() {
-      // Forms can live in a shadow root or a detached tree. Only an active
-      // draft needs to listen, and capture must precede the form's onSubmit.
-      form = node.form
-      form?.addEventListener('submit', submit, true)
+      // A form attribute or a form ID can change while the draft is active.
+      // Capture within the current tree and resolve the owner at submit time.
+      submitRoot = node.getRootNode()
+      submitRoot.addEventListener('submit', submit, true)
+      // The entire form may move to a different tree before the next edit.
+      submitOwner = node.form
+      submitOwner?.addEventListener('submit', submit, true)
     }
     function input(immediate = false) {
       cancel()
@@ -385,7 +404,12 @@ export function smartInput(
       cancel()
     })
     // Preserve a pre-hydration draft, including an incomplete decimal.
-    if (node.value !== node.defaultValue) input(true)
+    const phase = preedit(node)
+    if (phase === 'abandoned') display(previous.value)
+    else if (phase) {
+      start(phase)
+      blurred = !editing
+    } else if (node.value !== node.defaultValue) input(true)
     else display(previous.value)
     effect(() => {
       sync()

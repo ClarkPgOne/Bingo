@@ -48,7 +48,9 @@ The server marks matching options as selected. Hydration adopts an edited select
 
 Use `bind:committed` with a string and a textarea or a plain text input. Supported literal input types are `text`, `search`, `tel`, `url`, `email` and `password`. Do not serialize credentials into server HTML.
 
-Outside a composition session, ordinary input events update the model immediately. From `compositionstart` through `compositionend`, the browser owns the visible draft. Model changes during this period leave it in place. When composition ends, the control's current value wins. A final input event with the same text does not write twice. An explicit `onInput` handler still receives intermediate events. Read the model for committed text. Hydration preserves edits made to a matching control before activation.
+Outside a composition session, ordinary input events update the model immediately. From `compositionstart` through `compositionend`, the browser owns the visible draft. Model changes during this period leave it in place. When composition ends, the control's current value wins. A final input event with the same text does not write twice. An explicit `onInput` handler still receives intermediate events. Read the model for committed text. Hydration preserves edits made to a matching control before activation. If a keyboard closes without sending `compositionend`, refocusing restores the last model value so the next edit can commit. A late end event before refocus still commits the text.
+
+For a deferred editor, [start the island observer](./server.md#replay-interactions-while-loading) before users can edit. An unfinished composition can then continue across hydration. A standalone `hydrate()` call cannot distinguish an ordinary early edit from a composition whose events it missed.
 
 ## Verification
 

@@ -1,4 +1,4 @@
-# Create a BingoX 1.2.0-rc.3 app
+# Create a BingoX 1.2.0-rc.4 app
 
 `create-bingox` generates a TypeScript app with JSX, Vite and the BingoX compiler. To add signals to an existing JavaScript or TypeScript project, see the [BingoX runtime](https://www.npmjs.com/package/bingox).
 
@@ -7,7 +7,7 @@
 The local candidate CLI includes a matching runtime, compiler, router and store. Use Node.js 22.18 or newer and a new lowercase folder name. From the directory containing the candidate tarball, run the following commands.
 
 ```sh
-npm exec --offline --yes --package="$PWD/create-bingox-1.2.0-rc.3.tgz" -- create-bingox my-app
+npm exec --offline --yes --package="$PWD/create-bingox-1.2.0-rc.4.tgz" -- create-bingox my-app
 cd my-app
 npm install
 npm run dev
@@ -56,7 +56,7 @@ Commit `vendor/` and `package-lock.json` with your app. The starter uses local `
 
 ## Upgrade from 1.0 or 1.1
 
-Create a separate candidate app beside your existing project using the archive command above. Compare the generated configuration with your own and update `vendor/core`, `vendor/router`, `vendor/store` and `vendor/vite-plugin` together. Before switching builds, save the old project revision and copy important preview drafts outside the app. The [candidate upgrade guide](https://github.com/ClarkPgOne/bingox/blob/codex/dev/docs/migration.md) covers linked and copied installations, draft keys and rollback. Use the same install mode for `npm ls` and `npm ci`. Verify all four packages report `1.2.0-rc.3`.
+Create a separate candidate app beside your existing project using the archive command above. Compare the generated configuration with your own and update `vendor/core`, `vendor/router`, `vendor/store` and `vendor/vite-plugin` together. Before switching builds, save the old project revision and copy important preview drafts outside the app. The [candidate upgrade guide](https://github.com/ClarkPgOne/bingox/blob/codex/dev/docs/migration.md) covers linked and copied installations, draft keys and rollback. Use the same install mode for `npm ls` and `npm ci`. Verify all four packages report `1.2.0-rc.4`.
 
 From version 1.1 onward, simple destructured props track parent updates. Set `reactiveProps: false` on the Vite plugin to retain setup snapshots while migrating. Form bindings now commit before JSX event handlers on the same control run. See the [component guide](https://github.com/ClarkPgOne/bingox/blob/v1.1.0/docs/communication.md) for custom bindings, typed events, context and slots.
 
