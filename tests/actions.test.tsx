@@ -1,6 +1,6 @@
 import { expect, it, vi } from 'vitest'
-import { createRoot, mount, nextTick } from 'bingox'
-import { action } from 'bingox/async'
+import { createRoot, effect, mount, nextTick, signal } from 'bingox'
+import { action, type ActionContext } from 'bingox/async'
 import { compile } from '@bingox/compiler'
 
 function deferred<T>() {
@@ -197,5 +197,143 @@ it('settles every queued caller even when an abort listener immediately starts a
   expect((await Promise.all(requests)).every((value) => value === undefined)).toBe(true)
   expect(save.pending).toBe(false)
   expect(save.data).toBe(42)
+  stop()
+})
+
+it.each(['exclusive', 'queue', 'latest', 'parallel'] as const)(
+  'checks live disabled and pending state before dispatching a %s button',
+  async (mode) => {
+    const request = deferred<number>()
+    const run = vi.fn(() => request.promise)
+    const locked = signal(false)
+    function Editor() {
+      const save = action(run, { mode })
+      return (
+        <button type="submit" action={save} disabled={locked.value} pending="Saving">
+          Submit
+        </button>
+      )
+    }
+    const host = document.createElement('main')
+    const stop = mount(Editor, host)
+    const button = host.querySelector('button')!
+    const click = () => button.dispatchEvent(new MouseEvent('click', { cancelable: true }))
+    locked.value = true
+    expect(click()).toBe(false)
+    expect(run).not.toHaveBeenCalled()
+    locked.value = false
+    expect(click()).toBe(true)
+    expect(click()).toBe(false)
+    await nextTick()
+    expect(button.textContent).toBe('Saving')
+    expect(button.disabled).toBe(true)
+    request.resolve(1)
+    await request.promise
+    await nextTick()
+    expect(button.disabled).toBe(false)
+    expect(button.textContent).toBe('Submit')
+    expect(run).toHaveBeenCalledTimes(1)
+    stop()
+  },
+)
+
+it.each(['action={other}', 'disabled={locked} disabled', 'pending="Save" pending="Wait"'])(
+  'rejects ambiguous action button state with %s',
+  (conflict) => {
+    expect(() => compile('function A(){return <button action={save} ' + conflict + '/>}')).toThrow(
+      /button action/,
+    )
+  },
+)
+
+it.each(['latest', 'parallel'] as const)(
+  'guards user writes from an older %s response even after the newer response settled',
+  async (mode) => {
+    const requests = [deferred<string>(), deferred<string>()]
+    const writes: string[] = []
+    const contexts: ActionContext[] = []
+    const { load, stop } = createRoot((stop) => ({
+      stop,
+      load: action(
+        async function (id: number) {
+          contexts.push(this)
+          const value = await requests[id].promise
+          if (this.isCurrent()) writes.push(value)
+          return value
+        },
+        { mode },
+      ),
+    }))
+    const older = load(0)
+    expect(contexts[0].isCurrent()).toBe(true)
+    const newer = load(1)
+    expect(contexts[0].isCurrent()).toBe(false)
+    expect(contexts[0].signal.aborted).toBe(mode === 'latest')
+    requests[1].resolve('new')
+    expect(await newer).toBe('new')
+    expect(contexts[1].isCurrent()).toBe(false)
+    requests[0].resolve('old')
+    expect(await older).toBe(mode === 'latest' ? undefined : 'old')
+    expect(writes).toEqual(['new'])
+    expect(load.data).toBe('new')
+    expect(load.pending).toBe(false)
+    stop()
+  },
+)
+
+it('transfers ownership when a queued job starts and clears it before abort listeners run', async () => {
+  const jobs = [deferred<string>(), deferred<string>()]
+  const contexts: ActionContext[] = []
+  const aborts: boolean[] = []
+  const { save, stop } = createRoot((stop) => ({
+    stop,
+    save: action(
+      function (id: number) {
+        contexts.push(this)
+        this.signal.addEventListener('abort', () => aborts.push(this.isCurrent()))
+        return jobs[id].promise
+      },
+      { mode: 'queue' },
+    ),
+  }))
+  const first = save(0)
+  const second = save(1)
+  const queued = save(2)
+  expect(contexts.map((job) => job.isCurrent())).toEqual([true])
+  jobs[0].resolve('saved')
+  expect(await first).toBe('saved')
+  expect(contexts.map((job) => job.isCurrent())).toEqual([false, true])
+  stop()
+  expect(aborts).toEqual([false])
+  expect(await Promise.all([second, queued, save.retry()])).toEqual([
+    undefined,
+    undefined,
+    undefined,
+  ])
+  jobs[1].reject(new Error('late failure'))
+  await Promise.resolve()
+  expect(contexts).toHaveLength(2)
+  expect(save.success).toBe(false)
+  expect(save.error).toBeUndefined()
+  expect(save.pending).toBe(false)
+})
+
+it('does not subscribe a cancelling effect to the reads of an abort listener', async () => {
+  const incidental = signal('unrelated')
+  const requests: string[] = []
+  const stop = createRoot((stop) => {
+    const save = action(function () {
+      this.signal.addEventListener('abort', () => requests.push(incidental.value))
+      return new Promise<void>(() => {})
+    })
+    effect(() => {
+      void save()
+      save.cancel()
+    })
+    return stop
+  })
+  incidental.value = 'changed'
+  await nextTick()
+  expect(requests).toEqual(['unrelated'])
   stop()
 })

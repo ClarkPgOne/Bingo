@@ -1,8 +1,9 @@
-import { existsSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs'
+import { readFileSync, writeFileSync, mkdirSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { cpus } from 'node:os'
 import { createHash } from 'node:crypto'
 import { chromium, firefox, webkit } from 'playwright'
+import { launchPinned } from './pinned-browsers.mjs'
 import { createBundler, median } from './bench-browser.mjs'
 import { renderers, resident, heap } from './renderer-memory.mjs'
 import { compile } from '../benchmarks/browsers/baseline-compiler.js'
@@ -16,7 +17,7 @@ const drivers = {
   solid: 'solid.jsx',
 }
 const engines = { chrome: chromium, firefox, webkit }
-const names = { chrome: 'Chrome', firefox: 'Firefox', webkit: 'WebKit' }
+const names = { chrome: 'Chromium', firefox: 'Firefox', webkit: 'WebKit' }
 const scenes = ['form', 'tree', 'deep']
 const quick = process.argv.includes('--quick')
 const filter = (flag, values) => {
@@ -32,7 +33,6 @@ const tests = filter('scene', scenes)
 const heapOnly = process.argv.includes('--heap-only')
 const partial = heapOnly || quick || ids.length < 6 || browsers.length < 3 || tests.length < 3
 const dir = partial ? 'test-results/browsers' : 'benchmarks/results'
-const chromeSystem = existsSync('/Applications/Google Chrome.app/Contents/MacOS/Google Chrome')
 const version = (name) =>
   JSON.parse(readFileSync('node_modules/' + name + '/package.json', 'utf8')).version
 const meta = {
@@ -252,7 +252,7 @@ const results = prior?.browsers ?? {},
 mkdirSync(dir, { recursive: true })
 mkdirSync('test-results/browsers', { recursive: true })
 if (heapOnly) {
-  const browser = await chromium.launch(chromeSystem ? { channel: 'chrome' } : {})
+  const browser = await launchPinned(chromium)
   try {
     const values = {}
     for (const scene of tests) {
@@ -273,12 +273,10 @@ if (heapOnly) {
 }
 for (const engine of browsers) {
   const initial = renderers(engine)
-  const browser = await engines[engine].launch(
-    engine === 'chrome' && chromeSystem ? { channel: 'chrome' } : {},
-  )
+  const browser = await launchPinned(engines[engine])
   try {
     const info = {
-      name: engine === 'chrome' && !chromeSystem ? 'Chromium' : names[engine],
+      name: names[engine],
       version: browser.version(),
     }
     console.log(info.name, info.version, '| cold / warm / update ms, RSS delta MiB, rAF / idle fps')

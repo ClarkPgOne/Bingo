@@ -6,7 +6,9 @@ import { median } from './bench-browser.mjs'
 // browser process trees or assume that the largest renderer belongs to the measured tab.
 export function renderers(engine) {
   const names = {
-    chrome: /Chrome Helper .*Renderer\)$/,
+    // The pinned headless shell shares its executable name across processes.
+    // locate() identifies the renderer by its page CPU pulse and checks it twice.
+    chrome: /(?:\/headless_shell|(?:Chrome|Chromium) Helper .*Renderer\))$/,
     firefox: /\/plugin-container$/,
     webkit: /\/com\.apple\.WebKit\.WebContent\.Development$/,
   }

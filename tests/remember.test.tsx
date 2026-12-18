@@ -1,5 +1,7 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import { mount, nextTick } from 'bingox'
+import { createContext, inject, provide } from 'bingox/components'
+import { ErrorBoundary } from 'bingox/errors'
 import { remember, Remember } from 'bingox/memory'
 
 afterEach(() => {
@@ -292,4 +294,47 @@ it('propagates the memory scope through a deferred child', () => {
   const again = mount(view, host)
   expect(host.textContent).toBe('1')
   again()
+})
+
+it('keeps field restoration separate from user keys through providers and boundaries', async () => {
+  const theme = createContext('light')
+  function Editor() {
+    let count = 0
+    let scratch = 0
+    const label = inject('remember', '')
+    const color = theme.use()
+    return (
+      <button
+        onClick={() => {
+          count++
+          scratch++
+        }}
+      >
+        {label}/{color}/{count}/{scratch}
+      </button>
+    )
+  }
+  function Settings() {
+    provide('remember', 'user')
+    theme.provide('dark')
+    return (
+      <ErrorBoundary fallback={() => 'error'}>
+        <Editor />
+      </ErrorBoundary>
+    )
+  }
+  const host = document.createElement('div')
+  const view = () => (
+    <Remember id="provider-boundary" include={['count']}>
+      <Settings />
+    </Remember>
+  )
+  const stop = mount(view, host)
+  host.querySelector('button')!.click()
+  await nextTick()
+  expect(host.textContent).toBe('user/dark/1/1')
+  stop()
+  const dispose = mount(view, host)
+  expect(host.textContent).toBe('user/dark/1/0')
+  dispose()
 })

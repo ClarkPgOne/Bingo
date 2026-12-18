@@ -50,7 +50,7 @@ Bingo used a `Map` for string keys and took longer to create the list than React
 
 ## Method and reproduction
 
-Run `npm run bench` from the project root. The script builds each browser bundle and writes the [summary](../benchmarks/results/summary.json) and [per-round samples](../benchmarks/results/samples.json). `npm run bench:quick` tests only 10,000 numeric keys and writes to `test-results/bench`, leaving the full comparison intact. The runner prefers Chrome on macOS. Elsewhere, install Playwright Chromium with `pnpm exec playwright install chromium`.
+Run `npm run bench` from the project root. The script builds each browser bundle and writes the [summary](../benchmarks/results/summary.json) and [per-round samples](../benchmarks/results/samples.json). `npm run bench:quick` tests only 10,000 numeric keys and writes to `test-results/bench`, leaving the full comparison intact. Install the locked Playwright Chromium build with `pnpm exec playwright install chromium`.
 
 1. The [runner](../scripts/bench.mjs) uses production esbuild bundles and isolated browser contexts. It serves isolated pages locally to avoid differences in network access and timer resolution. Each implementation mounts a full `ul` with 20px rows in a 1280 × 800 viewport. None uses virtual scrolling.
 2. Each size and implementation gets 4 warmup rounds followed by 11 timed rounds with rotating start order. The report uses medians from 198 timed rounds in total. Package downloads, compilation, navigation and ID preparation fall outside the timed intervals.

@@ -46,8 +46,8 @@ it('builds a portable app and refuses to overwrite an existing directory', () =>
     expect(readFileSync(join(dir, 'LICENSE'), 'utf8')).toBe(readFileSync('LICENSE', 'utf8'))
   }
   const workspace = JSON.parse(readFileSync('packages/core/package.json', 'utf8'))
-  expect(core.version).toBe(workspace.previewVersion)
-  expect(core.version).not.toBe(workspace.version)
+  expect(core.version).toBe(workspace.version)
+  expect(core.previewVersion).toBeUndefined()
   expect(core.exports['./memory']).toBeDefined()
   expect(router.peerDependencies.bingox).toBe(core.version)
   expect(existsSync(join(target, 'vendor/router', router.types))).toBe(true)
@@ -56,6 +56,9 @@ it('builds a portable app and refuses to overwrite an existing directory', () =>
   expect(existsSync(join(target, 'vendor/core/core/frame.d.ts'))).toBe(true)
   for (const name of [
     'components',
+    'async',
+    'compute',
+    'memory',
     'forms',
     'frame',
     'island',
@@ -91,7 +94,10 @@ it('shares core across starter packages and resolves their declarations', () => 
     `
     import { createRoot, effect, flushSync } from 'bingox'
     import { createRef } from 'bingox/components'
-    import { formElement } from 'bingox/forms'
+    import { formElement, queryParam } from 'bingox/forms'
+    import { action } from 'bingox/async'
+    import { sumBy, avgBy, countBy, groupBy } from 'bingox/compute'
+    import { remember, type RememberProps } from 'bingox/memory'
     import { renderToString, renderToStream } from 'bingox/server'
     import { embed } from 'bingox/embed'
     import { hydrate } from 'bingox/hydrate'
@@ -105,6 +111,25 @@ it('shares core across starter packages and resolves their declarations', () => 
       window: new EventTarget(),
       location: new URL('https://example.test/#/'),
     })
+    const scope: RememberProps = { id: 'line', account: 'demo', version: 2, children: null }
+    const candidate = createRoot(dispose => {
+      const rows = reactive([{units: 2}, {units: 4}])
+      const units = sumBy.track(() => rows, row => row.units)
+      const groups = groupBy.track(() => rows, row => row.units)
+      const save = action(async function () {
+        return this.isCurrent() ? units.value : 0
+      })
+      const a = avgBy.track(() => rows, row => row.units)
+      const n = countBy.track(() => rows, row => row.units > 2)
+      if (units.value !== 6 || groups.value.size !== 2 || a.value !== 3 || n.value !== 1)
+        throw Error('Incorrect candidate aggregates')
+      rows[0].units++
+      return { save, dispose }
+    })
+    if (!scope.id || !remember.cell || !queryParam.cell || await candidate.save() !== 7)
+      throw Error('Invalid candidate integration')
+    candidate.dispose()
+    if (await candidate.save() !== undefined) throw Error('Leaked action scope')
     const panel = createRef<{ focus(): void }>()
     if (panel.current !== null) throw Error('Unexpected initial component ref')
     if (![formElement, activateWhenVisible, renderToStream, embed, hydrate, trace, connectDevtools].every(fn => typeof fn === 'function') || renderToString(()=>'<hello>') !== '&lt;hello&gt;')

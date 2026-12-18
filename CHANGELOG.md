@@ -1,5 +1,15 @@
 # Changelog
 
+## BingoX 1.2.0-rc.1
+
+This local candidate includes the runtime, matching compiler, starter, TypeScript declarations and offline packages. The published npm packages remain at 1.1.0. See the [candidate setup](docs/release.md#create-an-app) and [upgrade guide](docs/migration.md).
+
+- [Async actions](docs/interactive-state.md#run-an-action) support cancellation, retries and four concurrency policies. Use `this.isCurrent()` to guard manual writes after awaiting work.
+- [Smart inputs](docs/interactive-state.md#input-bindings-and-query-parameters) support currency, numbers, custom codecs and delayed writes. Query-backed fields respect browser traversal and rejected navigation.
+- [Draft recovery](docs/interactive-state.md#restore-a-view) scopes saved values to accounts, records and schema versions. Restore form fields and scroll position when a view returns.
+- [Incremental aggregates](docs/interactive-state.md#incremental-calculations) track selected fields for totals, averages, counts and groups. Ordered addition preserves rounding for fractional values.
+- The three-engine upgrade checks cover published 1.0.0 and 1.1.0 runtimes and starters with linked and copied local dependencies. Benchmark checks use pinned browsers.
+
 ## [BingoX 1.1.0](https://github.com/ClarkPgOne/bingox/releases/tag/v1.1.0)
 
 Create a new app with `npm create bingox@1.1.0 my-app` or add the standalone runtime with `npm install bingox@1.1.0`. For an existing starter app, [upgrade all four vendor packages together](docs/migration.md). All 1.0.0 entry points remain available.

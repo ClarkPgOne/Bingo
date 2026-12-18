@@ -10,9 +10,10 @@ const packages = resolve(here, '..')
 const json = async (path) => JSON.parse(await readFile(path, 'utf8'))
 const workspace = await json(join(packages, '../package.json'))
 const compiler = await json(join(packages, 'compiler/package.json'))
-// The private playground and the released starter have distinct entry sets and peers.
+// Pin the runtime and every vendor peer to the same candidate.
 const coreManifest = await json(join(packages, 'core/package.json'))
-const version = coreManifest.previewVersion ?? workspace.version
+const version = workspace.version
+if (coreManifest.version !== version) throw new Error('BingoX: inconsistent starter version')
 const entries = Object.keys(coreManifest.exports)
   .filter((key) => key.startsWith('./') && !key.endsWith('.css'))
   .map((key) => key.slice(2))
@@ -53,21 +54,31 @@ for (const pkg of ['core', 'router', 'store', 'vite-plugin']) {
   await build({
     // Keep checkout and temporary paths out of generated bundle comments.
     absWorkingDir: dirname(packages),
-    entryPoints: [join(src, 'index.js')],
+    // Share the private Reaction class without exposing it on the root entry.
+    entryPoints: (core ? ['index', 'compute'] : ['index']).map((name) => join(src, name + '.js')),
+    splitting: core,
+    chunkNames: 'shared-[hash]',
     bundle: !store,
     format: 'esm',
     platform: plugin ? 'node' : 'browser',
     target: 'es2022',
     // The router and store share the app's active effect, cleanup owner and flush queue.
     external: plugin ? Object.keys(babel) : pkg === 'router' ? ['bingox'] : [],
-    outfile: join(dir, 'index.js'),
+    outdir: dir,
   })
   if (core)
     for (const file of ['form.css', 'dense.css'])
       await cp(join(packages, 'core', file), join(dir, file))
   if (core || store) {
     // Share the core owner and the store's canonical proxy cache across optional entries.
-    const modules = core ? [...entries, 'row-key', 'readonly-context'] : ['deep', 'debug']
+    const modules = core
+      ? [
+          ...entries.filter((name) => name !== 'compute'),
+          'row-key',
+          'readonly-context',
+          'draft-context',
+        ]
+      : ['deep', 'debug']
     await build({
       absWorkingDir: dirname(packages),
       entryPoints: modules.map((name) => join(src, name + '.js')),

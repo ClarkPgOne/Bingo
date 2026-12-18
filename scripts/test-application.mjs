@@ -2,7 +2,6 @@ import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import {
   cpSync,
-  existsSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -15,6 +14,7 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { gzipSync } from 'node:zlib'
 import { chromium, firefox, webkit } from 'playwright'
+import { launchPinned } from './pinned-browsers.mjs'
 import { build, preview } from 'vite'
 
 const { version } = JSON.parse(readFileSync('package.json', 'utf8'))
@@ -62,11 +62,21 @@ async function bundle() {
   assert.equal(chunks.length, 2, 'Expected just an entry and a lazy editor')
   assert.ok(entry && editor && entry.dynamicImports.includes(editor.fileName))
   assert.ok(!entry.imports.includes(editor.fileName), 'Editor must not load with the entry')
-  const core = Object.entries(entry.modules).find(([id]) =>
-    id.endsWith('/node_modules/bingox/index.js'),
-  )?.[1]
-  assert.ok(core?.renderedExports.includes('mount'))
-  assert.ok(core.removedExports.includes('derived') && core.removedExports.includes('computed'))
+  // The installed runtime shares reactivity with optional aggregates. Rollup
+  // can inline re-exports from the public entry into this private module.
+  const runtime = Object.entries(entry.modules)
+    .filter(([id]) => /\/node_modules\/bingox\/(index|shared-[\w-]+)\.js$/.test(id))
+    .map(([, mod]) => mod)
+  const retained = runtime.flatMap((mod) => mod.renderedExports)
+  const removed = runtime.flatMap((mod) => mod.removedExports)
+  assert.ok(retained.includes('mount'))
+  for (const name of ['derived', 'computed']) {
+    assert.ok(removed.includes(name) && !retained.includes(name), name + ' was not tree shaken')
+  }
+  for (const chunk of chunks)
+    assert.ok(
+      !Object.keys(chunk.modules).some((id) => /\/bingox\/(async|compute|memory)\.js$/.test(id)),
+    )
   assert.ok(Object.keys(editor.modules).some((id) => id.endsWith('/bingox/forms.js')))
   for (const chunk of chunks) {
     for (const id of Object.keys(chunk.modules)) {
@@ -147,10 +157,7 @@ async function exercise(start) {
 }
 
 async function verify(engine, url, lazyPath) {
-  const chrome =
-    engine === chromium &&
-    existsSync('/Applications/Google Chrome.app/Contents/MacOS/Google Chrome')
-  const browser = await engine.launch(chrome ? { channel: 'chrome' } : {})
+  const browser = await launchPinned(engine)
   try {
     const page = await browser.newPage()
     const errors = []

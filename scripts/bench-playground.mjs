@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
-import { existsSync } from 'node:fs'
 import { mkdir, writeFile } from 'node:fs/promises'
 import { chromium, firefox, webkit } from 'playwright'
+import { browserDetails, launchPinned } from './pinned-browsers.mjs'
 import { preview } from 'vite'
 import { openAdmin } from './check-admin.mjs'
 import { openCart } from './check-cart.mjs'
@@ -121,10 +121,7 @@ try {
   for (const name of names) {
     if (!Object.hasOwn(engines, name)) throw Error('Unknown Playwright engine: ' + name)
     const engine = engines[name]
-    const chrome =
-      engine === chromium &&
-      existsSync('/Applications/Google Chrome.app/Contents/MacOS/Google Chrome')
-    const browser = await engine.launch(chrome ? { channel: 'chrome' } : {})
+    const browser = await launchPinned(engine)
     try {
       const page = await browser.newPage({
         viewport: { width: 1440, height: 940 },
@@ -149,7 +146,7 @@ try {
           'ms',
         )
       }
-      results.browsers[name] = { name: chrome ? 'chrome' : name, version: browser.version(), cases }
+      results.browsers[name] = { ...browserDetails(name, browser.version()), cases }
     } finally {
       await browser.close()
     }

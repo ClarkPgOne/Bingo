@@ -1,10 +1,11 @@
 // Run "npm run build:lib && node scripts/bench-templates.mjs" from the project root.
 import { createHash } from 'node:crypto'
-import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
+import { mkdirSync, writeFileSync } from 'node:fs'
 import { cpus } from 'node:os'
 import { resolve } from 'node:path'
 import { build } from 'esbuild'
 import { chromium, firefox, webkit } from 'playwright'
+import { launchPinned } from './pinned-browsers.mjs'
 import { compile } from '@bingox/compiler'
 import { legacyImports } from './bench-imports.mjs'
 import { compile as baseline } from '../benchmarks/browsers/baseline-compiler.js'
@@ -245,13 +246,11 @@ async function benchmark(browser) {
   return { checks, summary, samples }
 }
 
-const chrome = existsSync('/Applications/Google Chrome.app/Contents/MacOS/Google Chrome')
 for (const [key, launcher] of Object.entries({ chrome: chromium, firefox, webkit })) {
-  const browser = await launcher.launch(key === 'chrome' && chrome ? { channel: 'chrome' } : {})
+  const browser = await launchPinned(launcher)
   try {
     const result = await benchmark(browser)
-    const name =
-      key === 'chrome' ? (chrome ? 'Chrome' : 'Chromium') : key === 'firefox' ? 'Firefox' : 'WebKit'
+    const name = key === 'chrome' ? 'Chromium' : key === 'firefox' ? 'Firefox' : 'WebKit'
     results.browsers[key] = { name, version: browser.version(), ...result }
     console.log(name, browser.version(), '| 1,000 cards, median mount time (ms)')
     console.table(result.summary)

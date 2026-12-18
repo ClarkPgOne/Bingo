@@ -2,7 +2,6 @@ import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import {
   cpSync,
-  existsSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -13,6 +12,7 @@ import {
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { chromium, firefox, webkit } from 'playwright'
+import { launchPinned } from './pinned-browsers.mjs'
 import { service, snapshot } from './orders-service.mjs'
 
 const json = (path) => JSON.parse(readFileSync(path, 'utf8'))
@@ -108,10 +108,6 @@ async function journal(p, expected) {
 }
 async function exercise(type, dist, tmp) {
   const file = join(tmp, type.name() + '.sqlite')
-  const useChrome =
-    type === chromium &&
-    !existsSync(type.executablePath()) &&
-    existsSync('/Applications/Google Chrome.app/Contents/MacOS/Google Chrome')
   const app = await service(dist, file)
   let browser
   const pages = []
@@ -119,7 +115,7 @@ async function exercise(type, dist, tmp) {
   const names = ['Alex', 'Blair']
   let winner
   try {
-    browser = await type.launch(useChrome ? { channel: 'chrome' } : {})
+    browser = await launchPinned(type)
     for (let i = 0; i < 2; i++) {
       const p = await browser.newPage()
       p.setDefaultTimeout(8000)
@@ -217,7 +213,7 @@ async function exercise(type, dist, tmp) {
     })),
   })
   return {
-    engine: useChrome ? 'Chrome' : type.name(),
+    engine: type.name(),
     version: browser.version(),
     concurrentRequests: app.peak(),
     posts: app.posts,

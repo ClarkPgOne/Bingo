@@ -99,7 +99,8 @@ try {
       import assert from 'node:assert/strict'
       import { compile } from '@bingox/compiler'
       import bingo from '@bingox/vite-plugin'
-      assert.throws(() => compile('function App(){let n=1;return <input bind:money={n}/> }'), error => error.diagnostic?.code === 'BINGO_BINDING')
+      assert.match(compile('function App(){let n=1;return <input bind:money={n}/> }').code, /smartInput/)
+      assert.throws(() => compile('function App(){let n=1;return <input bind:unknown={n}/> }'), error => error.diagnostic?.code === 'BINGO_BINDING')
       if (!compile('function Test(){return <p>ok</p>}').code.includes('bingox') ||
         bingo().name !== 'bingo:jsx') throw Error('Packaged build tools did not load')
     `,
@@ -132,17 +133,14 @@ try {
     writeFileSync(source, boundary)
     execFileSync('npm', ['run', 'build'], { cwd: target, stdio: 'inherit' })
     console.log('Generated application, communication and error boundary builds passed')
-    // Keep exercising the development-only example in a separate, matching starter.
-    const preview = join(project, 'preview-demo')
-    execFileSync(process.execPath, ['packages/create-bingox/index.mjs', preview])
     const order = readFileSync('docs/interactive-state.md', 'utf8')
       .split('```tsx\n')[1]
       ?.split('\n```')[0]
     assert.ok(order?.includes("from 'bingox/compute'"))
-    writeFileSync(join(preview, 'src/main.tsx'), order)
-    install(preview, ['--offline'])
-    execFileSync('npm', ['run', 'build'], { cwd: preview, stdio: 'inherit' })
-    console.log('Workspace-only quote example passed')
+    writeFileSync(source, order)
+    execFileSync('npm', ['run', 'build'], { cwd: target, stdio: 'inherit' })
+    const { checkPackedEditor } = await import('./packed-editor.mjs')
+    await checkPackedEditor(target)
   }
 } finally {
   rmSync(project, { recursive: true, force: true })

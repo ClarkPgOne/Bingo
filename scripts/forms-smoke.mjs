@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict'
-import { existsSync } from 'node:fs'
 import { build } from 'esbuild'
 import { compile } from '@bingox/compiler'
 import { chromium, firefox, webkit } from 'playwright'
+import { launchPinned } from './pinned-browsers.mjs'
 
 const jsx = `
   import { action } from 'bingox/async'
@@ -76,9 +76,8 @@ const direct = await bundle(
 `,
 )
 
-const chrome = existsSync('/Applications/Google Chrome.app/Contents/MacOS/Google Chrome')
 for (const engine of [chromium, firefox, webkit]) {
-  const browser = await engine.launch(chrome && engine === chromium ? { channel: 'chrome' } : {})
+  const browser = await launchPinned(engine)
   try {
     const page = await browser.newPage()
     const errors = []

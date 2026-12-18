@@ -15,7 +15,7 @@ npm run dev
 
 If npm asks to install `create-bingox`, confirm the prompt. Open the local URL printed by Vite. Click **Clicks: 0** twice. The button should read **Clicks: 2** and the line below it should show **Double the count is 4**. Click **Reset** to return both values to zero.
 
-To pin the [1.1.0 starter](release.md#create-an-app), run `npm create bingox@1.1.0 my-app`. To update an existing 1.0.0 project, follow the [upgrade guide](migration.md) and check how your components read props.
+To pin the [published 1.1.0 starter](release.md#published-110-packages), run `npm create bingox@1.1.0 my-app`. To try [interactive state](interactive-state.md), use the [local 1.2 candidate](release.md#create-an-app). For an existing 1.0 or 1.1 project, follow the [upgrade guide](migration.md).
 
 ## Make your first edit
 

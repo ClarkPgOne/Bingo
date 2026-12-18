@@ -1,6 +1,5 @@
 import type { NodePath } from '@babel/core'
 import * as t from '@babel/types'
-// @preview-start
 import { collection } from './automatic.js'
 import { compilerError } from './diagnostics.js'
 
@@ -30,10 +29,26 @@ export function fieldKey(path: NodePath<t.VariableDeclarator>, field: string, fi
   return [moduleName, component, field].join(':')
 }
 
-// @preview-end
-function passwordType(type: t.Expression): boolean {
+function passwordType(
+  type: t.Expression,
+  scope: NodePath['scope'],
+  seen = new Set<t.Node>(),
+): boolean {
+  if (seen.has(type)) return false
+  seen.add(type)
   if (t.isConditionalExpression(type))
-    return passwordType(type.consequent) || passwordType(type.alternate)
+    return passwordType(type.consequent, scope, seen) || passwordType(type.alternate, scope, seen)
+  if (t.isTSAsExpression(type) || t.isTSSatisfiesExpression(type) || t.isTSNonNullExpression(type))
+    return passwordType(type.expression, scope, seen)
+  if (t.isIdentifier(type)) {
+    const binding = scope.getBinding(type.name)
+    if (binding?.constant && binding.path.isVariableDeclarator()) {
+      const init = binding.path.node.init
+      if (t.isExpression(init)) return passwordType(init, binding.path.scope, seen)
+    }
+  }
+  if (t.isTemplateLiteral(type) && !type.expressions.length)
+    return type.quasis[0].value.cooked?.toLowerCase() === 'password'
   return t.isStringLiteral(type) && type.value.toLowerCase() === 'password'
 }
 
@@ -56,12 +71,11 @@ export function passwordBinding(path: NodePath<t.VariableDeclarator>, name: stri
       )
         return false
       const type = attribute(input, 'type')
-      return type && passwordType(value(type))
+      return type && passwordType(value(type), attr.scope)
     }) ?? false
   )
 }
 
-// @preview-start
 export function stateMacro(
   path: NodePath<t.VariableDeclarator>,
   kind: string,
@@ -110,7 +124,6 @@ export function stateMacro(
   }
 }
 
-// @preview-end
 function attribute(node: t.JSXOpeningElement, key: string) {
   return node.attributes.find(
     (attr): attr is t.JSXAttribute =>
@@ -124,7 +137,6 @@ function value(attr: t.JSXAttribute) {
   return t.booleanLiteral(true)
 }
 
-// @preview-start
 // Lower button sugar to the standard event, attributes and conditional child.
 // SSR, hydration and client mounts then share exactly the same semantics.
 export function actionButton(path: NodePath<t.JSXElement>) {
@@ -134,21 +146,46 @@ export function actionButton(path: NodePath<t.JSXElement>) {
   if (!action || !t.isJSXExpressionContainer(action.value)) return
   const handle = value(action)
   if (t.isStringLiteral(handle)) return
+  const pending = attribute(node, 'pending')
+  const disabled = attribute(node, 'disabled')
   if (
     (!t.isIdentifier(handle) && !t.isMemberExpression(handle)) ||
     attribute(node, 'onClick') ||
-    attribute(node, 'aria-busy')
+    attribute(node, 'aria-busy') ||
+    node.attributes.some(
+      (attr) =>
+        t.isJSXAttribute(attr) &&
+        t.isJSXIdentifier(attr.name) &&
+        ['action', 'pending', 'disabled'].includes(attr.name.name) &&
+        attr !== attribute(node, attr.name.name),
+    )
   )
     throw compilerError(path, 'BINGO_ACTION')
-  const pending = attribute(node, 'pending')
-  const disabled = attribute(node, 'disabled')
   node.attributes = node.attributes.filter((a) => a !== action && a !== pending && a !== disabled)
   const busy = () => t.memberExpression(t.cloneNode(handle), t.identifier('pending'))
   const add = (key: string, expr: t.Expression) =>
     node.attributes.push(t.jsxAttribute(t.jsxIdentifier(key), t.jsxExpressionContainer(expr)))
-  add('disabled', disabled ? t.logicalExpression('||', value(disabled), busy()) : busy())
+  const blocked = () =>
+    disabled ? t.logicalExpression('||', t.cloneNode(value(disabled)), busy()) : busy()
+  add('disabled', blocked())
   add('aria-busy', busy())
-  add('onClick', t.arrowFunctionExpression([], t.callExpression(t.cloneNode(handle), [])))
+  // The DOM can still appear enabled until the next flush. Guard at dispatch
+  // as well, even for queued and parallel actions or an explicit submit button.
+  const event = path.scope.generateUidIdentifier('event')
+  add(
+    'onClick',
+    t.arrowFunctionExpression(
+      [event],
+      t.conditionalExpression(
+        blocked(),
+        t.callExpression(
+          t.memberExpression(t.cloneNode(event), t.identifier('preventDefault')),
+          [],
+        ),
+        t.callExpression(t.cloneNode(handle), []),
+      ),
+    ),
+  )
   if (!attribute(node, 'type'))
     node.attributes.push(t.jsxAttribute(t.jsxIdentifier('type'), t.stringLiteral('button')))
   if (pending) {
@@ -207,4 +244,3 @@ export function smartControl(path: NodePath, node: t.JSXOpeningElement, key: str
     throw compilerError(path, 'BINGO_FORM_BINDING')
   return { name, codec }
 }
-// @preview-end

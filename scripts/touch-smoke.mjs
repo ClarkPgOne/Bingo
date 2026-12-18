@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
-import { existsSync } from 'node:fs'
 import { chromium, devices, webkit } from 'playwright'
+import { launchPinned } from './pinned-browsers.mjs'
 import { preview } from 'vite'
 
 const portrait = { width: 390, height: 844 }
@@ -16,19 +16,6 @@ function playground(address) {
     throw new Error('BINGO_TEST_URL must point to a loopback playground')
   url.hash = '/'
   return url
-}
-
-async function launch(engine) {
-  try {
-    return await engine.launch()
-  } catch (error) {
-    if (
-      engine !== chromium ||
-      !existsSync('/Applications/Google Chrome.app/Contents/MacOS/Google Chrome')
-    )
-      throw error
-    return chromium.launch({ channel: 'chrome' })
-  }
 }
 
 async function layout(page, width, height) {
@@ -162,7 +149,7 @@ try {
     [chromium, 'Pixel 5'],
     [webkit, 'iPhone 13'],
   ]) {
-    const browser = await launch(engine)
+    const browser = await launchPinned(engine)
     try {
       await exercise(browser, url, device)
       console.log(

@@ -1,7 +1,8 @@
-import { existsSync, mkdirSync, writeFileSync, readFileSync } from 'node:fs'
+import { mkdirSync, writeFileSync, readFileSync } from 'node:fs'
 import { cpus } from 'node:os'
 import { resolve } from 'node:path'
 import { chromium } from 'playwright'
+import { launchPinned } from './pinned-browsers.mjs'
 import { createSuite, median } from './bench-browser.mjs'
 import { compile } from '../benchmarks/complex/before-compiler.js'
 
@@ -144,11 +145,7 @@ async function stability(browser, live) {
   return { raw, summary }
 }
 
-const browser = await chromium.launch(
-  existsSync('/Applications/Google Chrome.app/Contents/MacOS/Google Chrome')
-    ? { channel: 'chrome' }
-    : {},
-)
+const browser = await launchPinned(chromium)
 try {
   const version = (name) =>
     JSON.parse(readFileSync('node_modules/' + name + '/package.json', 'utf8')).version
@@ -168,7 +165,7 @@ try {
     ...config,
   }
   console.log(
-    'Chrome',
+    'Chromium',
     meta.browser,
     'mount, update, update p95, update with layout, unmount (ms), heap, residuals',
   )

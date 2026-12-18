@@ -1,8 +1,8 @@
+import { draftContext } from './draft-context.js'
 import {
   createRoot,
   fragment,
   onCleanup,
-  scopeContext,
   signal,
   untrack,
   type Child,
@@ -53,10 +53,11 @@ export function ErrorBoundary(props: ErrorBoundaryProps): Child {
         return createRoot(() => {
           // Failed setup unwinds before the fallback runs. A later retry
           // disposes the previous branch before constructing the new one.
-          const parent = scopeContext()
-          scopeContext({
+          const parent = draftContext()
+          draftContext({
             values: parent?.values ?? Object.create(null),
             capture: parent?.capture ?? identity,
+            remember: parent?.remember,
             onError: branchHandler((error) => {
               // Several queued descendants may fail before the fallback renders.
               if (failure) return

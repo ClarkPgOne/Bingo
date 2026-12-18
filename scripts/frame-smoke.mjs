@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
-import { existsSync } from 'node:fs'
 import { build } from 'esbuild'
 import { chromium, firefox, webkit } from 'playwright'
+import { launchPinned } from './pinned-browsers.mjs'
 
 // Bundle both public imports in one module graph. No server, fake clock or rAF shim.
 const { outputFiles } = await build({
@@ -72,13 +72,12 @@ const { outputFiles } = await build({
   write: false,
 })
 
-const chrome = existsSync('/Applications/Google Chrome.app/Contents/MacOS/Google Chrome')
 for (const [name, engine] of [
-  [chrome ? 'Chrome' : 'Chromium', chromium],
+  ['Chromium', chromium],
   ['Firefox', firefox],
   ['WebKit', webkit],
 ]) {
-  const browser = await engine.launch(engine === chromium && chrome ? { channel: 'chrome' } : {})
+  const browser = await launchPinned(engine)
   try {
     const page = await browser.newPage()
     const errors = []

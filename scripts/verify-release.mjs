@@ -49,12 +49,14 @@ assert.equal(read(archive + '.sha256').trim(), digest + '  ' + delivery + '.tar.
 
 const inside = (path) => unpack(archive, delivery + '/' + path)
 assert.equal(inside('README.md').toString().split('\n')[0], '# BingoX ' + version)
-for (const page of ['api', 'migration', 'release', 'application-checks']) {
+for (const page of ['api', 'migration', 'release', 'application-checks', 'interactive-state']) {
   const file = 'site/' + page + '.html'
   assert.ok(inside(file).equals(readFileSync('dist/' + file)), file)
 }
 for (const file of ['LICENSE', 'SECURITY.md', 'llms.txt'])
   assert.ok(inside(file).equals(readFileSync(file)), file)
+const editor = 'examples/order-editor/Orders.tsx'
+assert.ok(inside(editor).equals(readFileSync(editor)), editor)
 const inventory = {}
 for (const [channel, names] of [
   ['npm', ['bingox', 'create-bingox']],

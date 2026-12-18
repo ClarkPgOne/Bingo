@@ -1,9 +1,7 @@
 import { transformSync, type NodePath, type PluginObj } from '@babel/core'
 import * as t from '@babel/types'
 import { passwordBinding } from './features.js'
-// @preview-start
 import { actionButton, fieldKey, smartControl, stateMacro } from './features.js'
-// @preview-end
 import { transformCommunication } from './communication.js'
 import { planContexts } from './context.js'
 import { isComponentFunction, outerExpression, tagRoot, unboundRead } from './component.js'
@@ -53,9 +51,7 @@ type Helper =
   | 'component'
   | 'element'
   | 'formElement'
-  // @preview-start
   | 'smartInput'
-  // @preview-end
   | 'fragment'
   | 'template'
   | 'listBlock'
@@ -140,7 +136,6 @@ function transformState(
       }
       const sensitive = passwordBinding(path, id.name)
       if (sensitive) sensitiveFields.add(id)
-      // @preview-start
       const special = stateMacro(path, kind, helper, server, filename, sensitive)
       if (special) {
         id.typeAnnotation = null
@@ -149,7 +144,6 @@ function transformState(
         tracked.set(id, special)
         return
       }
-      // @preview-end
       const providers = !auto && contexts.deep.get(id)
       const deep = (auto || providers) && init ? collection(init) : undefined
       let mode: 'signal' | 'computed'
@@ -189,13 +183,11 @@ function transformState(
       } else return
       if (!sensitive && t.isCallExpression(path.node.init)) {
         if (deep ? debugStore : debug) path.node.init.arguments.push(t.stringLiteral(id.name))
-        // @preview-start
         const primitive =
           kind === 'let' &&
           (t.isStringLiteral(init) || t.isNumericLiteral(init) || t.isBooleanLiteral(init))
         if (primitive && !server)
           path.node.init.arguments.push(t.stringLiteral(fieldKey(path, id.name)))
-        // @preview-end
       }
       if (providers && init && deep && t.isCallExpression(path.node.init)) {
         const shallow = t.callExpression(helper('signal'), [t.cloneNode(init, true)])
@@ -432,9 +424,7 @@ function plugin({
         }
         // Direct eval can call or reassign a component without leaving a binding reference.
         const dynamicScope = program.scope.hasGlobal('eval')
-        // @preview-start
         program.traverse({ JSXElement: actionButton })
-        // @preview-end
         transformCommunication(program, server)
         const enabled = automaticMode(program, automatic)
         const keyedImport = lowerKeyedMaps(program, enabled)
@@ -563,9 +553,7 @@ function plugin({
           const props: (t.ObjectMethod | t.ObjectProperty)[] = []
           const attributes = path.isJSXElement() ? path.get('openingElement').get('attributes') : []
           let extendedField = false
-          // @preview-start
           let smart: ReturnType<typeof smartControl>
-          // @preview-end
           for (const attrPath of attributes) {
             const attr = attrPath.node
             if (t.isJSXSpreadAttribute(attr)) throw compilerError(attrPath, 'BINGO_SPREAD')
@@ -617,13 +605,11 @@ function plugin({
               let valid = ['bind:value', 'bind:checked', 'bind:committed', 'bind:values'].includes(
                 key,
               )
-              // @preview-start
               smart = smartControl(attrPath, opening!, key)
               if (smart) {
                 valid = true
                 extendedField = true
               }
-              // @preview-end
               if (key === 'bind:value' && t.isJSXIdentifier(name, { name: 'select' }))
                 extendedField = true
               if (key === 'bind:values' || key === 'bind:committed') {
@@ -671,7 +657,6 @@ function plugin({
                 props.push(t.objectProperty(t.stringLiteral(key), expr.object))
                 continue
               }
-              // @preview-start
               // Smart controls can commit after the originating event. Pass
               // the receiver and key together so a draft cannot change owners.
               if (smart && !t.isSuper(expr.object) && !t.isPrivateName(expr.property)) {
@@ -687,7 +672,6 @@ function plugin({
                 )
                 continue
               }
-              // @preview-end
               const input = path.scope.generateUidIdentifier('input')
               value = t.arrayExpression([
                 lazy(expr),
@@ -752,7 +736,6 @@ function plugin({
             }
             let properties: t.Expression =
               source ?? (props.length ? t.objectExpression(props) : t.nullLiteral())
-            // @preview-start
             if (smart)
               properties = t.callExpression(helper('smartInput'), [
                 t.objectExpression(props),
@@ -760,7 +743,6 @@ function plugin({
                 smart.codec,
                 t.booleanLiteral(server),
               ])
-            // @preview-end
             const args: t.Expression[] = [
               t.stringLiteral(name.name),
               properties,
@@ -876,10 +858,7 @@ function plugin({
         const imports = new Map<string, t.ImportSpecifier[]>()
         for (const [key, id] of helpers) {
           const source =
-            // @preview-start
-            key === 'smartInput' ||
-            // @preview-end
-            key === 'formElement'
+            key === 'smartInput' || key === 'formElement'
               ? 'bingox/forms'
               : key === 'deepSignal' || key === 'reactive'
                 ? debugStore

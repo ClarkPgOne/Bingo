@@ -1,3 +1,4 @@
+import { draftContext } from './draft-context.js'
 import { effect, onCleanup, scopeContext, untrack, type Child } from './index.js'
 import { contextValue, type ContextValue, ProviderViews, proposal } from './readonly-context.js'
 export type { ContextValue } from './readonly-context.js'
@@ -150,9 +151,15 @@ export function provide<T>(token: Key, value: T): void
 export function provide<T>(token: Key | Token<T>, value: T) {
   const key = typeof token === 'object' ? token.key : token
   // A null prototype also makes string keys such as "__proto__" ordinary entries.
-  const values = Object.create(scopeContext()?.values ?? null)
+  const parent = draftContext()
+  const values = Object.create(parent?.values ?? null)
   values[key] = value
-  const frame = { values, capture, onError: scopeContext()?.onError }
+  const frame = {
+    values,
+    capture,
+    onError: parent?.onError,
+    remember: parent?.remember,
+  }
   if (scopeContext(frame) !== frame) throw new Error('BingoX: provide needs a root or component')
 }
 

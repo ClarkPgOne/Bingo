@@ -2,6 +2,8 @@
 
 Use [the npm starter](getting-started.md#create-an-app) for the JSX examples in this guide. It sets up TypeScript, Vite and the BingoX compiler. For an existing JavaScript or TypeScript project, [install the runtime](getting-started.md#install-the-runtime) and start with [explicit signals](#3-reactivity-in-plain-typescript).
 
+For numeric inputs, draft recovery, cancelable actions and incremental totals, follow the [1.2 candidate setup](release.md#create-an-app) and [order editor](interactive-state.md).
+
 ## 1. State and expressions
 
 In `.jsx` and `.tsx` files with the BingoX plugin enabled, the compiler transforms top-level variables in capitalized components and default-exported components. It respects lexical scope, so parameters and local declarations with the same name stay independent.

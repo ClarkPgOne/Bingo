@@ -1,6 +1,6 @@
 # Mobile touch checks
 
-Run `npm run test:touch` from the workspace root with Playwright's Chromium and WebKit installed. The command builds the playground, starts a loopback Vite preview and runs both engines in sequence. An installed Google Chrome on macOS can serve as the Chromium fallback. Each engine prints its version when its checks pass.
+Run `npm run test:touch` from the workspace root with Playwright's Chromium and WebKit installed. The command builds the playground, starts a loopback Vite preview and runs both engines in sequence. Both engines must match the locked Playwright build. Each engine prints its version when its checks pass.
 
 To test a running local playground without rebuilding, pass its base URL directly to the script.
 

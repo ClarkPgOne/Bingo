@@ -1,7 +1,8 @@
-import { readFileSync, existsSync, writeFileSync, mkdirSync } from 'node:fs'
+import { readFileSync, writeFileSync, mkdirSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { cpus } from 'node:os'
 import { chromium } from 'playwright'
+import { launchPinned } from './pinned-browsers.mjs'
 import { createSuite, median } from './bench-browser.mjs'
 
 const quick = process.argv.includes('--quick')
@@ -115,11 +116,7 @@ async function compare(browser, key) {
   return { raw, summary }
 }
 
-const browser = await chromium.launch(
-  existsSync('/Applications/Google Chrome.app/Contents/MacOS/Google Chrome')
-    ? { channel: 'chrome' }
-    : {},
-)
+const browser = await launchPinned(chromium)
 try {
   const version = (name) => JSON.parse(read('node_modules/' + name + '/package.json')).version
   const meta = {

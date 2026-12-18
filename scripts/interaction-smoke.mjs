@@ -1,0 +1,242 @@
+import assert from 'node:assert/strict'
+import { build } from 'esbuild'
+import { compile } from '@bingox/compiler'
+import { chromium, firefox, webkit } from 'playwright'
+import { launchPinned } from './pinned-browsers.mjs'
+
+// Hold requests open until the test chooses a completion order. The simulated
+// transport deliberately ignores abort so the action must reject stale writes.
+const jsx = `
+  import { action } from 'bingox/async'
+  import { sumBy } from 'bingox/compute'
+  import { Remember, remember } from 'bingox/memory'
+
+  function Editor() {
+    let lines = remember([{ cents: 200, units: 2 }, { cents: 125, units: 1 }])
+    let note = remember('')
+    const total = sumBy(lines, line => line.cents * line.units)
+    const save = action(async function () {
+      const snapshot = { note, total }
+      await new Promise((resolve, reject) => {
+        window.requests.push({ snapshot, signal: this.signal, resolve, reject })
+      })
+      if (this.isCurrent()) window.commits.push(snapshot)
+      return snapshot.note
+    }, { mode: 'parallel' })
+
+    return <form onSubmit={event => {
+      event.preventDefault()
+      void save()
+    }}>
+      <input aria-label="Quantity" bind:number={lines[0].units} min="1" step="1" />
+      <input aria-label="Price" bind:money={lines[0].cents} currency="USD" />
+      <input aria-label="Note" bind:value={note} debounce={60000} />
+      <strong>{total}</strong>
+      <p>{note}</p>
+      <button action={save} pending="Saving">Save</button>
+      <output>{save.error ? 'Failed' : save.data}</output>
+      {save.error && <button type="button" onClick={() => save.retry()}>Retry</button>}
+    </form>
+  }
+
+  function Orders() {
+    let account = 'A'
+    let record = 'one'
+    return <section>
+      <button onClick={() => account = account === 'A' ? 'B' : 'A'}>Account</button>
+      <button onClick={() => record = record === 'one' ? 'two' : 'one'}>Record</button>
+      <Remember id={record} account={account} version={1}><Editor /></Remember>
+    </section>
+  }
+`
+
+async function bundle(options, entry, source = jsx) {
+  const { outputFiles } = await build({
+    stdin: { contents: compile(source, options).code + '\n' + entry, resolveDir: process.cwd() },
+    bundle: true,
+    format: 'iife',
+    target: 'es2022',
+    write: false,
+  })
+  return outputFiles[0].text
+}
+
+const server = await bundle(
+  { server: true },
+  `import {renderToString} from 'bingox/server'
+   document.querySelector('main').innerHTML = renderToString(Orders)`,
+)
+const hydrate = await bundle(
+  { hydrate: true },
+  `import {hydrate} from 'bingox/hydrate'
+   window.dispose = hydrate(Orders, 'main')`,
+)
+const mount = await bundle(
+  {},
+  `import {mount} from 'bingox'
+   window.dispose = mount(Orders, 'main')`,
+)
+
+async function check(page, hydrating) {
+  await page.setContent('<!doctype html><main></main>')
+  await page.evaluate(() => {
+    window.requests = []
+    window.commits = []
+  })
+  await page.addScriptTag({ content: hydrating ? server : mount })
+  const quantity = page.getByLabel('Quantity')
+  const price = page.getByLabel('Price')
+  const note = page.getByLabel('Note')
+  const total = page.locator('strong')
+  const receipt = page.locator('output')
+  const button = (name) => page.getByRole('button', { name, exact: true })
+  const submit = () => page.locator('form').evaluate((form) => form.requestSubmit())
+  const first = await quantity.elementHandle()
+  await quantity.fill('3')
+  if (hydrating) await page.addScriptTag({ content: hydrate })
+  assert.ok(await first.evaluate((node) => node.isConnected))
+  assert.equal(await total.textContent(), '725')
+  await price.fill('3.25')
+  await note.fill('First draft')
+  assert.equal(await total.textContent(), '1100')
+  assert.equal(await page.locator('p').textContent(), '')
+  // A native submit without blur must flush the draft before the handler runs.
+  await submit()
+  const draft = { note: 'First draft', total: 1100 }
+  assert.deepEqual(await page.evaluate(() => window.requests[0].snapshot), draft)
+  assert.equal(await button('Saving').getAttribute('aria-busy'), 'true')
+
+  await button('Account').click()
+  assert.equal(await first.evaluate((node) => node.isConnected), false)
+  assert.equal(await page.evaluate(() => window.requests[0].signal.aborted), true)
+  assert.equal(await note.inputValue(), '')
+  assert.equal(await total.textContent(), '525')
+  await quantity.fill('4')
+  await note.fill('Second account')
+  await note.blur()
+  assert.equal(await page.locator('p').textContent(), 'Second account')
+  await button('Save').evaluate((button) => {
+    button.click()
+    button.click()
+  })
+  assert.equal(await page.evaluate(() => window.requests.length), 2)
+  await page.evaluate(() => window.requests[1].reject(new Error('Try again')))
+  assert.equal(await receipt.textContent(), 'Failed')
+  await button('Retry').click()
+  await page.evaluate(() => window.requests[2].resolve())
+  await page.evaluate(() => window.requests[0].resolve())
+  const saved = [{ note: 'Second account', total: 925 }]
+  assert.deepEqual(await page.evaluate(() => window.commits), saved)
+  assert.equal(await receipt.textContent(), 'Second account')
+
+  await button('Account').click()
+  assert.equal(await note.inputValue(), draft.note)
+  assert.equal(await total.textContent(), String(draft.total))
+  assert.equal(await receipt.textContent(), '')
+  // Change records without blurring the edit. Pending writes belong to the old form.
+  await note.fill('Uncommitted')
+  await button('Record').evaluate((button) => button.click())
+  assert.equal(await note.inputValue(), '')
+  assert.equal(await total.textContent(), '525')
+  await button('Record').click()
+  assert.equal(await note.inputValue(), draft.note)
+  assert.equal(await total.textContent(), String(draft.total))
+
+  await button('Save').click()
+  await page.evaluate(() => window.dispose())
+  assert.equal(await page.evaluate(() => window.requests[3].signal.aborted), true)
+  await page.evaluate(() => window.requests[3].resolve())
+  assert.deepEqual(await page.evaluate(() => window.commits), saved)
+  assert.equal(await page.locator('main').textContent(), '')
+}
+
+const search = await bundle(
+  {},
+  '',
+  `
+  import {mount} from 'bingox'
+  import {queryParam} from 'bingox/forms'
+  import {createRouter} from '@bingox/router'
+  function Search() {
+    const mode = location.hash ? 'hash' : 'history'
+    const router = createRouter({'/orders': () => null}, {
+      mode,
+      beforeEach(to) {
+        if (to.query.get('q') === 'blocked') return Promise.resolve(false)
+        return true
+      }
+    })
+    let value = queryParam('q','',{mode,push:true})
+    return <section>
+      <input aria-label="Search" bind:value={value} debounce={60000}/>
+      <output>{router.url}</output>
+    </section>
+  }
+  window.dispose = mount(Search,'main')
+`,
+)
+
+async function checkQuery(page, mode) {
+  const prefix = mode === 'hash' ? '/#' : ''
+  await page.goto('http://127.0.0.1' + prefix + '/orders?q=old')
+  await page.addScriptTag({ content: search })
+  const input = page.getByLabel('Search')
+  const wait = (value) =>
+    page.waitForFunction(
+      (text) =>
+        document.querySelector('input').value === text &&
+        document.querySelector('output').textContent === '/orders?q=' + text,
+      value,
+    )
+  await wait('old')
+  await input.fill('next')
+  await input.blur()
+  await wait('next')
+  await input.fill('discard')
+  await page.evaluate(() => history.back())
+  await wait('old')
+  await page.evaluate(() => history.forward())
+  await wait('next')
+  const length = await page.evaluate(() => history.length)
+  await input.fill('blocked')
+  await input.blur()
+  await wait('next')
+  assert.ok(page.url().endsWith('/orders?q=next'))
+  assert.equal(await page.evaluate(() => history.length), length)
+  await page.evaluate(() => history.back())
+  await wait('old')
+  await page.evaluate(() => window.dispose())
+}
+
+for (const engine of [chromium, firefox, webkit]) {
+  const browser = await launchPinned(engine)
+  try {
+    for (const hydrating of [false, true]) {
+      const page = await browser.newPage()
+      const errors = []
+      page.setDefaultTimeout(7500)
+      page.on('pageerror', (error) => errors.push(error.message))
+      await check(page, hydrating)
+      assert.deepEqual(errors, [])
+      await page.close()
+      console.log(
+        engine.name(),
+        hydrating ? 'hydrate' : 'mount',
+        'order edits, recovery, totals and save ownership OK',
+      )
+    }
+    const page = await browser.newPage()
+    const errors = []
+    page.setDefaultTimeout(6000)
+    page.on('pageerror', (error) => errors.push(error.message))
+    await page.route('**/*', (route) =>
+      route.fulfill({ contentType: 'text/html', body: '<!doctype html><main></main>' }),
+    )
+    for (const mode of ['history', 'hash']) await checkQuery(page, mode)
+    assert.deepEqual(errors, [])
+    await page.close()
+    console.log(engine.name(), 'history, hash, delayed edits and guard rejection OK')
+  } finally {
+    await browser.close()
+  }
+}

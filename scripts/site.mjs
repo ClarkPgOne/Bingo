@@ -18,9 +18,9 @@ const groups = [
       'api',
       'guide',
       'communication',
+      'interactive-state',
       'errors',
       'automatic',
-
       'deep',
       'router',
       'forms',
@@ -42,7 +42,6 @@ const groups = [
       'browser-performance',
     ],
   ],
-  ['Workspace preview', ['interactive-state']],
   ['Project', ['release', 'changelog', 'roadmap', 'contributing', 'security', 'site']],
 ]
 const labels = {

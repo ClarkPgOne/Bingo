@@ -1,10 +1,12 @@
-# BingoX 1.1.0
+# BingoX 1.2.0-rc.1
 
 **Write state with `let`. Update the DOM where the value changes.**
 
 BingoX is a TypeScript UI framework. Its JSX compiler turns components into DOM operations, and each binding tracks the values it reads. The browser runtime has no third-party dependencies.
 
 [Getting started](docs/getting-started.md) · [Components and APIs](docs/guide.md) · [Runtime on npm](https://www.npmjs.com/package/bingox) · [Starter on npm](https://www.npmjs.com/package/create-bingox) · [Release notes](docs/release.md)
+
+**This checkout is a release candidate.** The npm commands below install 1.1.0. To try the new order editor, [create an app from this checkout](#create-a-standalone-application).
 
 ## Start here
 
@@ -49,6 +51,17 @@ npm install bingox@1.1.0
 Use [explicit signals and effects](docs/getting-started.md#install-the-runtime) in plain JavaScript or TypeScript. The [starter](https://www.npmjs.com/package/create-bingox) supplies the Vite plugin for JSX and reactive `let` declarations.
 
 See the [release guide](docs/release.md) for GitHub downloads and checksum verification.
+
+## Try the 1.2 candidate
+
+[Edit an order](docs/interactive-state.md#edit-an-order) with four optional entries. They ship together in the candidate runtime, starter and offline distribution.
+
+| Task | API |
+| --- | --- |
+| Keep a stale request from overwriting the current order | Use [`action`](docs/interactive-state.md#run-an-action) with `this.signal` and `this.isCurrent()`. |
+| Edit a price and share a search URL | Use [`bind:money`, `bind:number` and `queryParam`](docs/interactive-state.md#input-bindings-and-query-parameters). |
+| Restore a draft after leaving the page | Scope [`Remember`](docs/interactive-state.md#restore-a-view) by account, record and schema version. |
+| Update totals after a line changes | Use [`sumBy`, `countBy`, `avgBy` and `groupBy`](docs/interactive-state.md#incremental-calculations) with pure selectors. |
 
 ## What changed in 1.1.0
 
@@ -114,7 +127,7 @@ npm install
 npm run dev
 ```
 
-The local starter snapshots the 1.1 package set into `vendor/`. Later edits to the framework do not automatically update that copy. See the [release guide](docs/release.md) to verify the packaged build. The [workspace experiments](docs/interactive-state.md) are excluded from both the 1.1.0 starter and the standalone runtime.
+The local starter snapshots the 1.2.0-rc.1 packages into `vendor/`. Later framework edits do not automatically update that copy. Try the [order editor](docs/interactive-state.md) in `src/main.tsx`. The [release guide](docs/release.md) explains how to install from local tarballs and the [upgrade guide](docs/migration.md) covers existing 1.0 and 1.1 apps.
 
 ## Repository layout
 
@@ -141,7 +154,7 @@ Run the following scripts from the repository root. Build the [documentation sit
 | Command | Purpose |
 | --- | --- |
 | `npm run test:candidate` | Run the full release checks, including offline installation, upgrades and the extended application workload. |
-| `npm run test:upgrade` | Upgrade the verified npm 1.0.0 app and test both prop modes in three browsers. |
+| `npm run test:upgrade` | Upgrade verified npm 1.0.0 and 1.1.0 apps, then test both prop modes in three browsers. |
 | `npm run test:application` | Check production bundles, a lazy route and lifecycle cleanup in a warehouse app. |
 | `npm run test:orders` | On Node.js 24, check concurrent orders, inventory conflicts and receipt retries with HTTP, SQLite and three browsers. |
 | `npm run verify:api` | Check the packed exports and TypeScript declarations against the reference tables. |
@@ -153,6 +166,7 @@ Run the following scripts from the repository root. Build the [documentation sit
 | `npm run test:release` | Install local runtime archives and generate an app outside the workspace. |
 | `npm run test:site` | Build the documentation and test links, mobile widths and the embedded playground. |
 | `npm run test:static` | Check [static generation](docs/static.md) and links without JavaScript. |
+| `npm run test:interactions` | Check the [interactive state APIs](docs/interactive-state.md) in three browsers. Cover saves, draft recovery, totals, hydration and query navigation. |
 | `npm run test:forms` | Exercise multiple selections and synthetic composition in three engines. |
 | `npm run bench:tree:local` | Check 270 new documents without replacing the historical tree report. |
 | `npm run dev` | Build the workspace packages and start the playground. |
@@ -213,7 +227,7 @@ Run the following scripts from the repository root. Build the [documentation sit
 | `npm run verify:english` | Check source, docs and example files for Chinese text or locale tags. |
 | `npm run check` | Run type, unit, retention, size, browser data, build and UI checks. |
 
-Install the test browsers with `pnpm exec playwright install chromium firefox webkit`. UI tests default to Chromium and can use a local Google Chrome installation on macOS. Run `BINGO_TEST_ENGINE=firefox npm run test:browser` or `BINGO_TEST_ENGINE=webkit npm run test:browser` for the other engines. Cross-browser measurements prefer Google Chrome on macOS and fall back to Chromium. Renderer RSS sampling currently requires macOS. Each report has its own baseline and data files.
+Install the test browsers with `pnpm exec playwright install chromium firefox webkit`. Run `node scripts/pinned-browsers.mjs` to check the locked versions. UI tests default to Playwright Chromium. Run `BINGO_TEST_ENGINE=firefox npm run test:browser` or `BINGO_TEST_ENGINE=webkit npm run test:browser` for the other engines. Use `--browser=chrome` with [paired performance checks](docs/performance-checks.md) to diagnose an installed Chrome separately. Renderer RSS sampling currently requires macOS. Each report has its own baseline and data files.
 
 ## Scope
 

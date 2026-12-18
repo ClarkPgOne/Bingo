@@ -4,6 +4,7 @@ import assert from 'node:assert/strict'
 import { resolve } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { chromium } from 'playwright'
+import { browserDetails } from './pinned-browsers.mjs'
 import { createServer } from 'vite'
 
 async function waitFor(read, description) {
@@ -69,11 +70,13 @@ try {
     ],
   })
   const page = context.pages()[0]
+  const client = await context.newCDPSession(page)
+  const { product } = await client.send('Browser.getVersion')
+  browserDetails('chromium-full', product.split('/')[1])
   await page.goto(app.resolvedUrls.local[0])
   await page.getByRole('button', { name: 'Cart', exact: true }).click()
   const quantity = page.getByLabel('Notebook quantity', { exact: true })
   await quantity.fill('2')
-  const client = await context.newCDPSession(page)
   const target = (filter, description) =>
     waitFor(async () => {
       const { targetInfos } = await client.send('Target.getTargets')

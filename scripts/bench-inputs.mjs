@@ -1,9 +1,10 @@
 // Run after npm run build:lib. The form and proxy workloads use separate documents.
 import { createHash } from 'node:crypto'
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { cpus } from 'node:os'
 import { resolve } from 'node:path'
 import { chromium, firefox, webkit } from 'playwright'
+import { launchPinned } from './pinned-browsers.mjs'
 import { compile } from '../benchmarks/browsers/baseline-compiler.js'
 import { FIELD_COUNT, path } from '../benchmarks/complex/model.js'
 import { createBundler, median } from './bench-browser.mjs'
@@ -168,7 +169,7 @@ function summarize(samples) {
 // consecutive trials so both builds run first in both phases equally often.
 if (process.argv.includes('--webkit-order')) {
   const orders = Array.from({ length: 24 }, (_, i) => (i % 4 < 2 ? ids : ['bingo', 'before']))
-  const browser = await webkit.launch()
+  const browser = await launchPinned(webkit)
   try {
     const samples = { before: { inputUs: [] }, bingo: { inputUs: [] } }
     await collect(browser, 'form', samples, orders)
@@ -208,12 +209,9 @@ if (process.argv.includes('--webkit-order')) {
   }
 } else {
   const browsers = {}
-  const chrome = existsSync('/Applications/Google Chrome.app/Contents/MacOS/Google Chrome')
-  const names = { chrome: chrome ? 'Chrome' : 'Chromium', firefox: 'Firefox', webkit: 'WebKit' }
+  const names = { chrome: 'Chromium', firefox: 'Firefox', webkit: 'WebKit' }
   for (const [engine, launcher] of Object.entries({ chrome: chromium, firefox, webkit })) {
-    const browser = await launcher.launch(
-      engine === 'chrome' && chrome ? { channel: 'chrome' } : {},
-    )
+    const browser = await launchPinned(launcher)
     try {
       const samples = Object.fromEntries(ids.map((id) => [id, { inputUs: [], proxyMs: [] }]))
       await collect(browser, 'form', samples)

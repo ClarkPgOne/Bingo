@@ -1,6 +1,12 @@
 import { onCleanup, signal, untrack } from './index.js'
 
 export type ActionMode = 'exclusive' | 'latest' | 'queue' | 'parallel'
+export interface ActionContext {
+  readonly signal: AbortSignal
+  /** True only while this invocation owns the displayed outcome. */
+  isCurrent(): boolean
+}
+
 export interface Action<Args extends unknown[], Result> {
   (...args: Args): Promise<Result | undefined>
   readonly pending: boolean
@@ -17,14 +23,20 @@ type State<T> =
   | { status: 'success'; data: T }
   | { status: 'error'; error: unknown }
 
-type Sink<T> = { notify?: (outcome: State<T>) => void }
+type Sink<T> = { current: boolean; notify?: (outcome: State<T>) => void }
 
 interface Job<Args, T> {
   sink: Sink<T>
   args: Args
   result: Promise<T | undefined>
   resolve(value: T | undefined): void
-  controller: AbortController
+  controller?: AbortController
+}
+
+// Retained callbacks and unfinished promises can keep this small token, but
+// never the action or its setup scope once its continuation is detached.
+function context<T>(signal: AbortSignal, sink: Sink<T>): ActionContext {
+  return { signal, isCurrent: () => sink.current }
 }
 
 // Attach a detachable continuation. An abandoned request may never settle.
@@ -39,12 +51,13 @@ function watch<T>(task: T | PromiseLike<T>, sink: Sink<T>) {
 function abort<T>(job: Job<unknown, T>) {
   job.sink.notify = undefined
   job.resolve(undefined)
-  job.controller.abort()
+  // A synchronous abort listener may read signals from an unrelated effect.
+  if (job.controller) untrack(() => job.controller!.abort())
 }
 
 /** Create during component setup. A failed invocation reports through error and resolves undefined. */
 export function action<Args extends unknown[], T>(
-  run: (this: { signal: AbortSignal }, ...args: Args) => T | PromiseLike<T>,
+  run: (this: ActionContext, ...args: Args) => T | PromiseLike<T>,
   { mode = 'exclusive' }: { mode?: ActionMode } = {},
 ): Action<Args, T> {
   if (!['exclusive', 'latest', 'queue', 'parallel'].includes(mode))
@@ -56,10 +69,14 @@ export function action<Args extends unknown[], T>(
   const waiting: Task[] = []
   let current: Task | undefined
   let previous: Args | undefined
-  let disposed = false
+  let callback: typeof run | undefined = run
 
   function start(job: Task, replaced?: Task) {
+    if (current) current.sink.current = false
     current = job
+    job.sink.current = true
+    // A queued job has no work to interrupt until its turn starts.
+    job.controller = new AbortController()
     active.add(job)
     pending.value = true
     state.value = { status: 'running' }
@@ -75,6 +92,7 @@ export function action<Args extends unknown[], T>(
       job.sink.notify = undefined
       // A late parallel completion settles its own caller only.
       if (current === job) {
+        job.sink.current = false
         state.value = outcome
         current = undefined
       }
@@ -85,7 +103,7 @@ export function action<Args extends unknown[], T>(
     }
     job.sink.notify = finish
     try {
-      const task = untrack(() => run.apply({ signal }, job.args))
+      const task = untrack(() => callback!.apply(context(signal, job.sink), job.args))
       watch(task, job.sink)
     } catch (error) {
       watch(Promise.reject(error), job.sink)
@@ -96,6 +114,7 @@ export function action<Args extends unknown[], T>(
     const jobs = [...active, ...waiting]
     active.clear()
     waiting.length = 0
+    if (current) current.sink.current = false
     current = undefined
     pending.value = false
     state.value = { status: 'idle' }
@@ -104,7 +123,7 @@ export function action<Args extends unknown[], T>(
   }
 
   function invoke(...args: Args) {
-    if (disposed) return Promise.resolve(undefined)
+    if (!callback) return Promise.resolve(undefined)
     if (mode === 'exclusive' && current) return current.result
     const replaced = mode === 'latest' ? current : undefined
     if (replaced) active.delete(replaced)
@@ -113,7 +132,7 @@ export function action<Args extends unknown[], T>(
     const result = new Promise<T | undefined>((accept) => {
       resolve = accept
     })
-    const next = { args, result, resolve, controller: new AbortController(), sink: {} }
+    const next = { args, result, resolve, sink: { current: false } }
     if (mode === 'queue' && current) waiting.push(next)
     else start(next, replaced)
     return result
@@ -124,7 +143,8 @@ export function action<Args extends unknown[], T>(
     cancel()
   }
   onCleanup(() => {
-    disposed = true
+    // A caller may retain a handle after unmount. Drop its setup captures.
+    callback = undefined
     reset()
   })
   const handle = Object.assign(invoke, {

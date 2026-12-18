@@ -101,9 +101,7 @@ export function formElement(
   const {
     'bind:values': choices,
     'bind:committed': text,
-    // @preview-start
     'bind:smart': smart,
-    // @preview-end
     ref,
     ...ordinary
   } = props
@@ -119,21 +117,14 @@ export function formElement(
     })
   } else if (text && (node instanceof HTMLInputElement || node instanceof HTMLTextAreaElement))
     committed(node, text as Binding)
-  // @preview-start
   else if (smart && (node instanceof HTMLInputElement || node instanceof HTMLTextAreaElement)) {
     const attach = (smart as () => (input: typeof node) => void)()
     attach(node)
-  }
-  // @preview-end
-  else throw new TypeError('BingoX: incompatible form control')
-  if (ref) {
-    const callback = (ref as () => (element: Element) => void)()
-    untrack(callback, node)
-  }
+  } else throw new TypeError('BingoX: incompatible form control')
+  if (ref) untrack((ref as () => (element: Element) => void)(), node)
   return node
 }
 
-// @preview-start
 export interface InputBinding<T> {
   format(value: T): string
   parse(text: string): T | undefined
@@ -143,7 +134,11 @@ export function defineBinding<T>(codec: InputBinding<T>) {
   return codec
 }
 
+// Adjacent prices usually share the same currency. Keep one stateless codec
+// instead of constructing a formatter per row or retaining every currency.
+let lastMoney: { currency: string; codec: InputBinding<number> } | undefined
 function money(currency: string): InputBinding<number> {
+  if (lastMoney?.currency === currency) return lastMoney.codec
   const formatter = new Intl.NumberFormat('en-US', { style: 'currency', currency })
   const places = formatter.resolvedOptions().maximumFractionDigits ?? 2
   // Splitting integer digits avoids rounding away the last minor unit when
@@ -155,7 +150,7 @@ function money(currency: string): InputBinding<number> {
     const digits = String(Math.abs(value)).padStart(places + 1, '0')
     return sign + (places ? digits.slice(0, -places) + '.' + digits.slice(-places) : digits)
   }
-  return {
+  const codec: InputBinding<number> = {
     format(value) {
       const [whole, fraction] = decimal(value).split('.')
       return formatter
@@ -171,6 +166,8 @@ function money(currency: string): InputBinding<number> {
       return Number.isSafeInteger(minor) ? minor : undefined
     },
   }
+  lastMoney = { currency, codec }
+  return codec
 }
 const numeric: InputBinding<number> = {
   format: String,
@@ -195,13 +192,18 @@ export function smartInput(
   server: boolean,
 ): Props {
   const { ['bind:' + name]: source, debounce, currency, ...ordinary } = props
+  const revision = queryRevision.get(source as object)
   type Target = [Record<PropertyKey, unknown>, PropertyKey]
   function current() {
     if (typeof source === 'function') {
       const [record, key] = source() as Target
       return { record, key, value: record[key] }
     }
-    return { record: undefined, key: undefined, value: read(source as Binding) }
+    return {
+      record: undefined,
+      key: revision?.(),
+      value: read(source as Binding),
+    }
   }
   const delay = Number(option(debounce) ?? 0)
   if (!Number.isFinite(delay) || delay < 0 || delay > 2147483647)
@@ -219,12 +221,20 @@ export function smartInput(
 
   function attach(node: TextInput) {
     let timer: ReturnType<typeof setTimeout> | undefined
-    let composing = false
+    let pending: { text: string; value: unknown } | undefined
+    let disposed = false
+    let form: HTMLFormElement | null = null
+    let composing: 'explicit' | 'implicit' | undefined
+    let blurred = false
+    let echo: string | undefined
     let editing = node.ownerDocument.activeElement === node
     let previous = untrack(current)
     function cancel() {
-      clearTimeout(timer)
+      if (timer !== undefined) clearTimeout(timer)
       timer = undefined
+      pending = undefined
+      form?.removeEventListener('submit', submit, true)
+      form = null
     }
     function display(value: unknown) {
       const text = editing && codec.edit ? codec.edit(value) : codec.format(value)
@@ -242,65 +252,101 @@ export function smartInput(
         return false
       cancel()
       previous = next
+      echo = undefined
       display(next.value)
       return true
     }
-    function commit() {
-      cancel()
-      // A blur or submit can run before a pending reactive effect.
-      if (sync()) return
-      let value: unknown
-      try {
-        value = codec.parse(node.value)
-      } catch {
-        node.setCustomValidity('Enter a valid value.')
-        return
+    function valid(value: unknown) {
+      let ok = value !== undefined
+      if (typeof value === 'number') {
+        const min = node.getAttribute('min')
+        const max = node.getAttribute('max')
+        const step = Number(node.getAttribute('step'))
+        const units = (value - Number(min)) / step
+        ok =
+          Number.isFinite(value) &&
+          !(min !== null && value < Number(min)) &&
+          !(max !== null && value > Number(max)) &&
+          !(step > 0 && Math.abs(units - Math.round(units)) > 1e-9)
       }
-      const min = node.getAttribute('min')
-      const max = node.getAttribute('max')
-      const step = Number(node.getAttribute('step'))
-      const mismatch =
-        typeof value === 'number' &&
-        step > 0 &&
-        Math.abs((value - Number(min)) / step - Math.round((value - Number(min)) / step)) > 1e-9
-      if (
-        value === undefined ||
-        mismatch ||
-        (typeof value === 'number' &&
-          (!Number.isFinite(value) ||
-            (min !== null && value < Number(min)) ||
-            (max !== null && value > Number(max))))
-      ) {
-        node.setCustomValidity('Enter a valid value.')
-        return
-      }
-      node.setCustomValidity('')
+      node.setCustomValidity(ok ? '' : 'Enter a valid value.')
+      return ok
+    }
+    function assign(value: unknown) {
       if (Object.is(value, previous.value)) return
       if (previous.record) previous.record[previous.key] = value
-      else write(source as Binding, value)
+      else {
+        write(source as Binding, value)
+        previous.key = revision?.()
+      }
       previous.value = value
     }
-    function input() {
+    function flush() {
+      const draft = pending
       cancel()
-      if (delay) {
-        node.setCustomValidity('')
-        timer = setTimeout(commit, delay)
-      } else commit()
+      // A blur or submit can run before the effect for a new target or range.
+      if (draft && !sync() && draft.text === node.value && valid(draft.value)) assign(draft.value)
     }
-    listen(node, 'compositionstart', () => {
-      composing = true
+    function submit(event: Event) {
+      if (event.target !== node.form) return
+      if (!composing) flush()
+      if (composing || node.validity.customError) event.preventDefault()
+    }
+    function watchSubmit() {
+      // Forms can live in a shadow root or a detached tree. Only an active
+      // draft needs to listen, and capture must precede the form's onSubmit.
+      form = node.form
+      form?.addEventListener('submit', submit, true)
+    }
+    function input(immediate = false) {
       cancel()
-    })
-    listen(node, 'compositionend', () => {
-      composing = false
-      input()
-    })
+      if (sync()) return
+      const text = node.value
+      let value: unknown
+      try {
+        value = codec.parse(text)
+      } catch {
+        value = undefined
+      }
+      // Parsing can dispose the editor. Otherwise validate now so native
+      // form submission sees invalid drafts even during the debounce delay.
+      if (disposed || !valid(value)) return
+      if (!delay || immediate) return assign(value)
+      pending = { text, value }
+      timer = setTimeout(flush, delay)
+      watchSubmit()
+    }
+    function start(mode: typeof composing) {
+      cancel()
+      composing = mode
+      echo = undefined
+      watchSubmit()
+    }
+    function finish() {
+      if (!composing) return
+      composing = undefined
+      input(blurred)
+      if (blurred && !node.validity.customError) display(current().value)
+      blurred = false
+      echo = node.value
+    }
+    listen(node, 'compositionstart', () => start('explicit'))
+    listen(node, 'compositionend', finish)
     listen(node, 'input', (event) => {
-      if (!composing && !(event as InputEvent).isComposing) input()
+      // Hydration may have missed the start of a composition session.
+      if ((event as InputEvent).isComposing) {
+        if (!composing) start('implicit')
+      } else if (composing === 'implicit') finish()
+      else if (!composing) {
+        const duplicate = echo === node.value
+        echo = undefined
+        if (!duplicate) input()
+      }
     })
     listen(node, 'focus', () => {
       editing = true
-      if (codec.edit && !node.validity.customError) {
+      blurred = false
+      if (codec.edit && !pending && !composing && !node.validity.customError) {
         // A browser can select the whole formatted string before firing focus.
         // Replacing it must not turn the next keystroke into an append.
         display(current().value)
@@ -309,23 +355,19 @@ export function smartInput(
     })
     listen(node, 'blur', () => {
       editing = false
-      if (composing) return
-      if (timer !== undefined) commit()
+      if (composing) {
+        blurred = true
+        return
+      }
+      if (pending) flush()
       if (!node.validity.customError) display(current().value)
     })
-    if (delay) {
-      const submit = (event: Event) => {
-        if (timer !== undefined && event.target === node.form) {
-          commit()
-          if (node.validity.customError) event.preventDefault()
-        }
-      }
-      node.ownerDocument.addEventListener('submit', submit, true)
-      onCleanup(() => node.ownerDocument.removeEventListener('submit', submit, true))
-    }
-    onCleanup(cancel)
+    onCleanup(() => {
+      disposed = true
+      cancel()
+    })
     // Preserve a pre-hydration draft, including an incomplete decimal.
-    if (node.value !== node.defaultValue) commit()
+    if (node.value !== node.defaultValue) input(true)
     else display(previous.value)
     effect(() => {
       sync()
@@ -333,6 +375,10 @@ export function smartInput(
   }
   return { ...ordinary, 'bind:smart': () => attach }
 }
+
+// Only debounced URL controls need to distinguish two records with the same value.
+// Do not add routing metadata to ordinary signals or their public interface.
+const queryRevision = new WeakMap<object, () => number>()
 
 type ParamValue = number | string | boolean
 type QueryOptions = { mode?: 'history' | 'hash'; push?: boolean }
@@ -354,9 +400,7 @@ queryParam.cell = <T extends ParamValue>(
   if (typeof window === 'undefined') return signal(initial)
   const hash = options.mode ? options.mode === 'hash' : location.hash.startsWith('#/')
   function params() {
-    return hash
-      ? new URLSearchParams(location.hash.split('?').slice(1).join('?'))
-      : new URLSearchParams(location.search)
+    return new URLSearchParams(hash ? location.hash.split('?').slice(1).join('?') : location.search)
   }
   function current() {
     const text = params().get(name)
@@ -368,7 +412,16 @@ queryParam.cell = <T extends ParamValue>(
     return text as T
   }
   const state = signal(current())
-  const sync = () => {
+  const route = () => (hash ? location.hash.split('?')[0] || '#/' : location.pathname)
+  let path = route()
+  let revision = 0
+  const changed = signal(0)
+  const sync = (event?: Event) => {
+    const next = route()
+    if (path !== next || event?.type === 'popstate') {
+      path = next
+      changed.value = ++revision
+    }
     state.value = current()
   }
   // pushState and replaceState do not emit native navigation events.
@@ -379,7 +432,7 @@ queryParam.cell = <T extends ParamValue>(
     active = false
     for (const event of events) window.removeEventListener(event, sync)
   })
-  return {
+  const field = {
     get value() {
       return state.value
     },
@@ -390,16 +443,28 @@ queryParam.cell = <T extends ParamValue>(
       if (Object.is(initial, next)) query.delete(name)
       else query.set(name, String(next))
       const url = new URL(location.href)
-      if (hash) url.hash = (location.hash.split('?')[0] || '#/') + (query.size ? '?' + query : '')
+      if (hash) url.hash = route() + (query.size ? '?' + query : '')
       else url.search = query.toString()
-      if (options.push) history.pushState(history.state, '', url)
-      else history.replaceState(history.state, '', url)
+      // Keep this entry provisional until a router accepts the edit. A rejected
+      // search must not consume the user's next Back or erase Forward history.
+      const original = location.href
+      history.replaceState(history.state, '', url)
       // Queue a model check for the originating field before a synchronous
       // guard can restore the URL. Listener registration order must not
       // leave a rejected draft visible when the final model equals its start.
       sync()
-      window.dispatchEvent(new Event('bingox:query'))
+      const edit = new CustomEvent('bingox:query', {
+        detail: hash ? 'hash' : 'history',
+        cancelable: options.push === true,
+      })
+      if (window.dispatchEvent(edit) && edit.cancelable && location.href === url.href) {
+        // No router claimed the push. Preserve the original entry and host state.
+        history.replaceState(history.state, '', original)
+        history.pushState(history.state, '', url)
+      }
     },
   }
+  // A fragment write can be observed by blur before hashchange is delivered.
+  queryRevision.set(field, () => (route() === path ? changed.value : revision + 1))
+  return field
 }
-// @preview-end

@@ -1,6 +1,8 @@
 import { afterEach, expect, it, vi } from 'vitest'
-import { mount, nextTick } from 'bingox'
-import { defineBinding, queryParam } from 'bingox/forms'
+import { mount, nextTick, signal } from 'bingox'
+import { defineBinding, queryParam, smartInput } from 'bingox/forms'
+import { element as claim, hydrate } from 'bingox/hydrate'
+import { element as server, renderToString } from 'bingox/server'
 import { compile } from '@bingox/compiler'
 
 function input(node: HTMLInputElement, text: string) {
@@ -263,4 +265,257 @@ it('creates a routable root hash when a hash field is edited before the first na
   host.querySelector('button')!.click()
   expect(location.hash).toBe('#/?q=a%2Bb')
   stop()
+})
+
+it('validates drafts immediately and flushes only the submitting form before handlers', async () => {
+  vi.useFakeTimers()
+  const saved = vi.fn()
+  function Editor() {
+    let units = 2
+    return (
+      <form
+        onSubmit={(event) => {
+          event.preventDefault()
+          saved(units)
+        }}
+      >
+        <input bind:number={units} min="1" max="3" step="0.25" debounce={200} />
+        <output>{units}</output>
+      </form>
+    )
+  }
+  const host = document.createElement('section')
+  const stop = mount(
+    () => (
+      <div>
+        <Editor />
+        <Editor />
+      </div>
+    ),
+    host,
+  )
+  const [first, second] = host.querySelectorAll('input')
+  const [a, b] = host.querySelectorAll('form')
+  for (const invalid of ['2.', '1.1', '0', '3.25', 'abc']) {
+    input(first, invalid)
+    expect(first.validity.customError).toBe(true)
+    expect(a.checkValidity()).toBe(false)
+  }
+  input(first, '1.25')
+  input(second, '2.75')
+  expect(a.checkValidity()).toBe(true)
+  await nextTick()
+  expect(a.querySelector('output')!.textContent).toBe('2')
+  a.requestSubmit()
+  expect(saved).toHaveBeenCalledWith(1.25)
+  await nextTick()
+  expect(a.querySelector('output')!.textContent).toBe('1.25')
+  expect(b.querySelector('output')!.textContent).toBe('2')
+  expect(vi.getTimerCount()).toBe(1)
+  stop()
+  expect(vi.getTimerCount()).toBe(0)
+})
+
+it('flushes money when composition ends after blur and ignores the trailing input echo', async () => {
+  vi.useFakeTimers()
+  function Invoice() {
+    let cents = 250
+    return (
+      <section>
+        <input bind:money={cents} debounce={100} />
+        <output>{cents}</output>
+      </section>
+    )
+  }
+  const host = document.createElement('section')
+  document.body.append(host)
+  const stop = mount(Invoice, host)
+  const field = host.querySelector('input')!
+  field.focus()
+  field.dispatchEvent(new CompositionEvent('compositionstart'))
+  input(field, '3.')
+  field.blur()
+  expect(field.value).toBe('3.')
+  field.value = '3.75'
+  field.dispatchEvent(new CompositionEvent('compositionend'))
+  field.dispatchEvent(new InputEvent('input'))
+  await nextTick()
+  expect(host.textContent).toBe('375')
+  expect(field.value).toBe('$3.75')
+  expect(field.validity.customError).toBe(false)
+  // Let the DOM dispatch queued selection events without advancing the debounce.
+  vi.advanceTimersByTime(1)
+  expect(vi.getTimerCount()).toBe(0)
+  stop()
+})
+
+it('cancels a pending write when compositionstart was missed and a different key becomes active', async () => {
+  vi.useFakeTimers()
+  function Editor() {
+    'use bingox'
+    let key = 'one'
+    let record: Record<string, string> = { one: 'same', two: 'same' }
+    return (
+      <section>
+        <input bind:value={record[key]} debounce={50} />
+        <button onClick={() => (key = 'two')}>Switch</button>
+        <output>
+          {record.one}/{record.two}
+        </output>
+      </section>
+    )
+  }
+  const host = document.createElement('div')
+  const stop = mount(Editor, host)
+  const field = host.querySelector('input')!
+  input(field, 'before IME')
+  field.value = 'unfinished'
+  field.dispatchEvent(new InputEvent('input', { isComposing: true }))
+  vi.advanceTimersByTime(100)
+  await nextTick()
+  expect(host.querySelector('output')!.textContent).toBe('same/same')
+  host.querySelector('button')!.click()
+  await nextTick()
+  expect(field.value).toBe('unfinished')
+  field.dispatchEvent(new CompositionEvent('compositionend'))
+  expect(field.value).toBe('same')
+  expect(vi.getTimerCount()).toBe(0)
+  stop()
+})
+
+it('keeps an edited draft on focus and parses a debounced custom value only once', async () => {
+  vi.useFakeTimers()
+  const parse = vi.fn((text: string) => {
+    if (!/^\d+$/.test(text)) throw new Error('Not a quantity')
+    return Number(text)
+  })
+  const length = defineBinding({
+    format: (value: number) => value + ' cm',
+    edit: String,
+    parse,
+  })
+  function App() {
+    let width = 3
+    return (
+      <section>
+        <input bind:length={width} debounce={20} />
+        <output>{width}</output>
+      </section>
+    )
+  }
+  const host = document.createElement('div')
+  document.body.append(host)
+  const stop = mount(App, host)
+  const node = host.querySelector('input')!
+  input(node, 'bad')
+  expect(node.validity.customError).toBe(true)
+  input(node, '41')
+  node.focus()
+  expect(node.value).toBe('41')
+  node.blur()
+  vi.advanceTimersByTime(100)
+  await nextTick()
+  expect(parse.mock.calls).toEqual([['bad'], ['41']])
+  expect(node.value).toBe('41 cm')
+  expect(host.textContent).toBe('41')
+  stop()
+})
+
+it.each([
+  ['JPY', 123, '123', '123.1', '124', 124],
+  ['KWD', -5, '-0.005', '0.0125', '0.012', 12],
+] as const)(
+  'honors %s minor unit precision and retains invalid drafts on blur',
+  async (currency, initial, decimal, invalid, valid, result) => {
+    const host = document.createElement('div')
+    document.body.append(host)
+    const amount = signal<number>(initial)
+    const stop = mount(() => <input bind:money={amount.value} currency={currency} />, host)
+    const field = host.querySelector('input')!
+    field.focus()
+    expect(field.value).toBe(decimal)
+    input(field, invalid)
+    field.blur()
+    expect(field.value).toBe(invalid)
+    expect(field.validity.customError).toBe(true)
+    expect(amount.value).toBe(initial)
+    field.focus()
+    expect(field.value).toBe(invalid)
+    input(field, valid)
+    field.blur()
+    await nextTick()
+    expect(field.value).toBe(
+      new Intl.NumberFormat('en-US', { style: 'currency', currency }).format(Number(valid)),
+    )
+    expect(amount.value).toBe(result)
+    stop()
+  },
+)
+
+it.each([
+  ['19.', 105, true],
+  ['19.75', 1975, false],
+] as const)(
+  'adopts the pre-hydration money draft %s on the original input',
+  async (draft, value, invalid) => {
+    const cents = signal(105)
+    const props = (ssr: boolean) =>
+      smartInput({ 'bind:money': cents, debounce: () => 150 }, 'money', null, ssr)
+    const host = document.createElement('div')
+    host.innerHTML = renderToString(() => server('input', props(true), []))
+    const original = host.querySelector('input')!
+    expect(original.value).toBe('$1.05')
+    original.value = draft
+    const stop = hydrate(() => claim('input', props(false), []), host)
+    expect(host.firstChild).toBe(original)
+    expect(cents.value).toBe(value)
+    expect(original.value).toBe(draft)
+    expect(original.validity.customError).toBe(invalid)
+    cents.value = 312
+    await nextTick()
+    expect(original.value).toBe('$3.12')
+    expect(original.validity.customError).toBe(false)
+    stop()
+  },
+)
+
+it('drops a debounced write if the range or model changed before flush', async () => {
+  vi.useFakeTimers()
+  const units = signal(3)
+  const max = signal(10)
+  const host = document.createElement('div')
+  const stop = mount(() => <input bind:number={units.value} max={max.value} debounce={50} />, host)
+  const node = host.querySelector('input')!
+  input(node, '9')
+  max.value = 5
+  await nextTick()
+  vi.advanceTimersByTime(50)
+  expect(units.value).toBe(3)
+  expect(node.validity.customError).toBe(true)
+  input(node, '4')
+  units.value = 1
+  node.dispatchEvent(new Event('blur'))
+  vi.advanceTimersByTime(50)
+  await nextTick()
+  expect(units.value).toBe(1)
+  expect(node.value).toBe('1')
+  expect(node.validity.customError).toBe(false)
+  stop()
+})
+
+it.each([0, 50])('does not write after a codec unmounts its owner with a delay of %i', (delay) => {
+  vi.useFakeTimers()
+  const value = signal(4)
+  const host = document.createElement('div')
+  const measure = defineBinding({
+    format: String,
+    parse(text: string) {
+      stop()
+      return Number(text)
+    },
+  })
+  const stop = mount(() => <input bind:measure={value.value} debounce={delay} />, host)
+  input(host.querySelector('input')!, '6')
+  expect(vi.getTimerCount()).toBe(0)
+  expect(value.value).toBe(4)
 })

@@ -1,23 +1,17 @@
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import {
-  cpSync,
-  mkdirSync,
-  readFileSync,
-  readdirSync,
-  rmSync,
-  symlinkSync,
-  writeFileSync,
-} from 'node:fs'
+import { cpSync, mkdirSync, readFileSync, readdirSync, symlinkSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 
 // The private workspace includes experiments. Only this profile can feed an archive.
 // Compile the selected TypeScript again so JS and declarations cannot disagree.
-const previews = new Set(['async', 'memory', 'compute'])
 const stable = [
   '.',
   './form.css',
   './dense.css',
+  './async',
+  './compute',
+  './memory',
   './components',
   './errors',
   './forms',
@@ -84,15 +78,8 @@ export function buildStable(root) {
     symlinkSync(base, join(modules, pkg.name), 'dir')
     if (dir.name === 'create-bingox') continue
     if (dir.name === 'core') {
-      assert.match(pkg.previewVersion, /^\d+\.\d+\.\d+-dev\.\d+$/)
-      delete pkg.previewVersion
-      for (const name of previews) {
-        assert.ok(Object.hasOwn(pkg.exports, './' + name))
-        delete pkg.exports['./' + name]
-        rmSync(join(base, 'src', name + '.ts'))
-      }
+      assert.equal(pkg.previewVersion, undefined)
       assert.deepEqual(Object.keys(pkg.exports).sort(), [...stable].sort())
-      writeFileSync(file, JSON.stringify(pkg, null, 2) + '\n')
     }
     for (const source of readdirSync(join(base, 'src'))) {
       if (!source.endsWith('.ts')) continue

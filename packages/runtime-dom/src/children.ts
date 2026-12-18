@@ -67,10 +67,13 @@ export class Binding<Row extends object = never> extends Reaction<Child> {
     // A nested ref may have disposed this region while its reader was running.
     if (this.stopped) return
     const text = this.text
-    if (typeof value !== 'string' && typeof value !== 'number' && typeof value !== 'bigint')
+    if (
+      this.head ||
+      (typeof value !== 'string' && typeof value !== 'number' && typeof value !== 'bigint')
+    )
       return this.region(value, text)
     const next = String(value)
-    if (!text) return this.head ? this.region(value) : next
+    if (!text) return next
     // Avoid two DOM reads during an equal-length run. A length mismatch
     // alone proves that a growing or shrinking string needs a write.
     if (sameWidth || text.length === next.length) {
@@ -107,7 +110,10 @@ export class Binding<Row extends object = never> extends Reaction<Child> {
       : input === undefined
         ? read()
         : read(input)
-    if (this.firstDep || this.text || this.head) return this.renderValue(value)
+    // Existing text and regions must reconcile even if this read dropped its dependencies.
+    if (this.text || this.head) return this.renderValue(value)
+    // A first string goes straight to insert(), which checks for disposal before writing.
+    if (this.firstDep) return typeof value === 'string' ? value : this.renderValue(value)
     // A nonreactive result only needs its nested cleanup tasks. Avoid keeping
     // the getter and its input tree alive after the initial insertion.
     this.input = this.reader = undefined
@@ -116,19 +122,17 @@ export class Binding<Row extends object = never> extends Reaction<Child> {
 }
 
 export function append(parent: Node, child: Child, before: Node | null = null) {
+  // Arrays and callable proxies can be consumed without probing their prototypes.
   if (Array.isArray(child)) {
     for (const item of child) {
-      if (ownerStopped()) return
+      if (ownerStopped()) break
       append(parent, item, before)
     }
   } else if (child == null || typeof child === 'boolean') return
   else if (typeof child === 'function') new Binding(child).insert(parent, before)
+  else if (child instanceof Node) parent.insertBefore(child, before)
   else if (child instanceof Block) child.insert(parent, before)
-  else
-    parent.insertBefore(
-      child instanceof Node ? child : document.createTextNode(String(child)),
-      before,
-    )
+  else parent.insertBefore(document.createTextNode(String(child)), before)
 }
 
 export function fragment(children: Child[]) {

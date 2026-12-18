@@ -13,6 +13,33 @@ This table tracks development milestones. See the [release guide](release.md) fo
 | 1.0 | [Nested state tracing](debug.md), an [experimental Chromium DevTools panel with per-connection filters](devtools.md), [HTML, React and Vue integration](embedding.md), [diagnostics and component metadata](diagnostics.md). Recursive JSX optimizations, keyed list reconciliation, nested routing, asynchronous navigation guards, improved hot updates, server interaction replay and [paired performance checks](performance-checks.md). | Expand host and browser coverage, investigate recursive tree setup costs and test WebKit form layout under continuous input. |
 | 1.1 | [Component communication](communication.md), reactive destructuring, typed model pairs and events, nested context, public handles, refs, scoped slots, [context tracing](communication-debug.md), [client error boundaries](errors.md) and [communication metadata](diagnostics.md#communication-metadata). | Extend [upgrade coverage](migration.md) to more applications and repeat the [application checks](application-checks.md) on physical devices. |
 
+## Next release plan
+
+**1.2.0-rc.1** includes [interactive state](interactive-state.md) in the packed runtime, compiler, TypeScript declarations and CLI. The published 1.1.0 packages keep their original feature set. See the [candidate guide](release.md) for installation.
+
+### P0. Protect existing applications
+
+1. **Recover recursive first mount.** The development branch now inserts tracked strings directly on first use and recognizes DOM nodes before checking other child types. The preview draft hook lives in the provider frame. Keep both the workspace and distribution core within 4,608 bytes gzip and retain disposal, receiver, context and error recovery checks.
+2. **Make regressions reproducible.** [Paired performance checks](performance-checks.md#chromium-first-mount-investigation) now use locked Playwright browsers. Compare the 1,024-leaf tree with 1.0.0 for recovery and with 1.1.0 for regressions. Target a median within 3% of 1.0.0 in two independent 48-pair runs on the same host. Review the next Linux CI samples separately. Keep all 18 performance checks and the separate 1.5× native research goal.
+3. **Protect existing consumers.** The [upgrade matrix](migration.md#what-the-upgrade-test-covers) now verifies both published runtimes and starters, linked and copied dependencies, and both prop modes. Keep preview-only internals out of the public root API when promoting individual features.
+
+### P1. Interactive state
+
+| Work | Candidate surface | Acceptance check |
+| --- | --- | --- |
+| 1. Save and cancel | `bingox/async`, button actions | Exercise exclusive, latest, queue and parallel requests. Check duplicate submission, rejection, retry and disposal. A stale response must never overwrite a newer record. |
+| 2. Edit and navigate | `bingox/forms`, numeric and money bindings, codecs, debounce and `queryParam` | Test IME composition, invalid drafts, blur and submit, hydration, hash and history navigation, and rejected guards. A delayed write must stay with its original record. |
+| 3. Restore drafts | `bingox/memory`, `Remember` and `remember` | Isolate accounts, records and schema versions. Test expiry, corrupt input, unavailable storage and scroll restoration. Keep secrets out of storage and URLs. Avoid adding draft lookups to ordinary signal creation. |
+| 4. Recompute totals | `bingox/compute`, `sumBy`, `countBy`, `avgBy` and `groupBy` | Compare 10,000 rows with a full recomputation after edits, moves, duplicate contributions and removal. Include empty and fractional inputs. Verify removed rows release subscriptions. |
+
+Run `npm run test:interactions` for the editor and navigation checks. The [packaged order editor](../examples/order-editor/Orders.tsx) adds a full order lifecycle to `npm run test:delivery`, including server rendering and hydration in the generated app.
+
+### P2. Verify the packaged release
+
+- **Exercise the whole editor.** Create a project with the packed CLI, edit an order, start a save, switch accounts, navigate back, recover a draft and retry. Check server rendering and hydration, keyboard focus, totals, pending state, cross-account isolation and cleanup. Run in Chromium, Firefox and WebKit. Repeat the [application checks](application-checks.md) for long sessions and retained memory.
+- **Verify the upgrade and distribution.** Build both public packages, install from tarballs and repeat the upgrade matrix. Measure the optional entries separately. Verify the offline distribution, generated site, examples, API table and migration notes against the shipped contents. Exercise the packaged Quote playground as well as the workspace version.
+- **Review a release candidate.** Run `npm run test:candidate` and review CI on the same revision. Record outstanding timing changes and failed attempts. Keep the published release unchanged until final approval. Multi-platform renderers remain outside this plan.
+
 ## Performance evidence
 
 The core has a 4,608-byte gzip limit. The [sustained edit benchmark](list-edits.md) complements first-update and mount measurements. Verify the default form and [automatic large-form layout](form-grid.md#automatic-layout-for-large-forms) separately.

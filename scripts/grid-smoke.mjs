@@ -1,18 +1,8 @@
 import assert from 'node:assert/strict'
-import { existsSync } from 'node:fs'
 import { mkdir } from 'node:fs/promises'
 import { chromium, webkit } from 'playwright'
+import { launchPinned } from './pinned-browsers.mjs'
 import { preview } from 'vite'
-
-const chrome = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'
-async function launch(engine) {
-  try {
-    return await engine.launch()
-  } catch (error) {
-    if (engine !== chromium || !existsSync(chrome)) throw error
-    return chromium.launch({ channel: 'chrome' })
-  }
-}
 
 async function check(browser, url, capture) {
   const page = await browser.newPage({
@@ -46,6 +36,12 @@ async function check(browser, url, capture) {
   assert.equal(await fields.count(), 1000)
   assert.equal(await form.evaluate((el) => getComputedStyle(el).display), 'grid')
   assert.equal(await first.evaluate((el) => getComputedStyle(el).flexGrow), '1')
+  // Chromium can defer layout for offscreen controls in a content-visibility grid.
+  // Request geometry for every box before checking heights. With only an
+  // every() pass, the first skipped field would short-circuit the layout reads.
+  await fields.evaluateAll((nodes) => {
+    for (const input of nodes) input.getBoundingClientRect()
+  })
   assert.ok(
     await fields.evaluateAll((nodes) => nodes.every((n) => n.isConnected && n.offsetHeight > 0)),
   )
@@ -328,7 +324,7 @@ const server = await preview({
 try {
   const url = 'http://127.0.0.1:' + server.httpServer.address().port + '/grid.html'
   for (const engine of [chromium, webkit]) {
-    const browser = await launch(engine)
+    const browser = await launchPinned(engine)
     try {
       await check(browser, url, engine === chromium)
       await checkWindowed(browser, url)

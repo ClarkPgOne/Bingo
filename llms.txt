@@ -1,8 +1,17 @@
-# BingoX 1.1.0
+# BingoX 1.2.0-rc.1
 
 > BingoX compiles TypeScript and JSX components to direct DOM updates. Each binding tracks the values it reads.
 
-## Start
+## Candidate setup
+
+This candidate is built locally. Run `npm run create:app -- ../my-app` from the candidate checkout with locked dependencies installed. For a generated offline distribution, open `site/interactive-state.html` and `site/api.html`. The published 1.1.0 packages and links below describe the earlier release.
+
+- `bingox/async` supplies `action`. Create actions during setup. Use ordinary functions for access to `this.signal` and guard manual writes with `this.isCurrent()`.
+- `bingox/forms` adds `queryParam` and `defineBinding`. Bind a money input to an integer amount in minor units. A delayed input validates immediately and commits a valid pending edit on blur or submit.
+- `bingox/memory` supplies `Remember` and `remember`. Isolate drafts by account, record and version. Exclude secrets from storage.
+- `bingox/compute` supplies `sumBy`, `avgBy`, `countBy` and `groupBy`. Use named imports with a component-level const or call `.track()` in plain TypeScript.
+
+## Published 1.1.0 setup
 
 Use Node.js 22.18 or newer. Run `npm create bingox@1.1.0 my-app` with a new lowercase folder name, then `cd my-app`, `npm install` and `npm run dev`. Edit `src/main.tsx` and run `npm run build` for production.
 

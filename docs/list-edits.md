@@ -1,6 +1,6 @@
 # Sustained list edits
 
-Run `npm run bench:edits` with Google Chrome installed. The command builds the workspace and bundles the current BingoX and native JS drivers from `benchmarks/compare`. It uses Playwright's Chrome channel and fulfills the page locally. No archived bundles or running server are needed.
+Run `npm run bench:edits` with the locked Playwright Chromium build installed. The command builds the workspace and bundles the current BingoX and native JS drivers from `benchmarks/compare`. It serves the page locally. No archived bundles or running server are needed.
 
 The default run uses 12 trials. Each trial visits four fresh documents covering both drivers and both key types. Every four trials balance which driver and which key type goes first. Use `npm run bench:edits -- --long` for 48 trials. Copy `test-results/list-edits.json` before repeating a run to keep the previous result.
 

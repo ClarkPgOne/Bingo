@@ -4,6 +4,7 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { cpus } from 'node:os'
 import { resolve } from 'node:path'
 import { firefox, webkit } from 'playwright'
+import { launchPinned } from './pinned-browsers.mjs'
 import { compile } from '../benchmarks/browsers/baseline-compiler.js'
 import { createBundler, median } from './bench-browser.mjs'
 
@@ -145,7 +146,7 @@ async function trial(browser, id) {
 }
 
 const samples = []
-const browser = await (engine === 'WebKit' ? webkit : firefox).launch()
+const browser = await launchPinned(engine === 'WebKit' ? webkit : firefox)
 try {
   meta.version = browser.version()
   for (const order of orders) {

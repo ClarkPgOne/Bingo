@@ -1,22 +1,22 @@
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
-import {
-  existsSync,
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  realpathSync,
-  rmSync,
-  writeFileSync,
-} from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { parseArgs } from 'node:util'
 import { chromium, firefox, webkit } from 'playwright'
+import { browserDetails, launchPinned } from './pinned-browsers.mjs'
 import { legacyImports } from './bench-imports.mjs'
 
 const engines = { chromium, firefox, webkit }
-const scenes = ['tree', 'equal-numeric', 'equal-string', 'append-numeric', 'append-string', 'swap']
+const allScenes = [
+  'tree',
+  'equal-numeric',
+  'equal-string',
+  'append-numeric',
+  'append-string',
+  'swap',
+]
 const hash = (text) => createHash('sha256').update(text).digest('hex')
 const read = (file) => readFileSync(file, 'utf8')
 const print = (path, data) => {
@@ -146,11 +146,12 @@ async function snapshot(source) {
   }
 }
 
-async function measure(engine, builds, trials) {
-  const chrome =
-    engine === 'chromium' &&
-    existsSync('/Applications/Google Chrome.app/Contents/MacOS/Google Chrome')
-  const browser = await engines[engine].launch(chrome ? { channel: 'chrome' } : {})
+async function measure(name, builds, trials, scenes) {
+  const system = name === 'chrome'
+  const engine = system ? 'chromium' : name
+  const browser = system
+    ? await chromium.launch({ channel: 'chrome' })
+    : await launchPinned(engines[engine])
   try {
     const page = await browser.newPage({ viewport: { width: 1280, height: 800 } })
     const errors = []
@@ -212,10 +213,9 @@ async function measure(engine, builds, trials) {
         return [scene, compare(samples[scene], engine === 'webkit' ? 1 / batch : 0)]
       }),
     )
-    const name = chrome ? 'chrome' : engine
     console.log(name, browser.version(), 'median milliseconds per operation')
     console.table(summary)
-    return { name, version: browser.version(), samples, summary }
+    return { ...browserDetails(name, browser.version()), samples, summary }
   } finally {
     await browser.close()
   }
@@ -228,6 +228,7 @@ if (import.meta.main) {
       baseline: { type: 'string' },
       source: { type: 'string' },
       browser: { type: 'string', default: 'chromium,firefox,webkit' },
+      'tree-only': { type: 'boolean', default: false },
       trials: { type: 'string', default: '16' },
     },
   })
@@ -244,9 +245,11 @@ if (import.meta.main) {
       Number.isInteger(trials) && trials >= 12 && trials <= 200 && trials % 2 === 0,
       'Expected an even trial count from 12 to 200',
     )
+    const system = options.browser === 'chrome'
     const names = options.browser.split(',')
     assert(
-      names.every((k) => Object.hasOwn(engines, k)) && new Set(names).size === names.length,
+      system ||
+        (names.every((k) => Object.hasOwn(engines, k)) && new Set(names).size === names.length),
       'Invalid browser list',
     )
     const baseline = JSON.parse(read(options.baseline))
@@ -258,13 +261,14 @@ if (import.meta.main) {
     )
     for (const key of Object.keys(current.scripts))
       assert.equal(hash(baseline.scripts[key]), baseline.hashes[key], 'Invalid baseline bundle')
+    const scenes = options['tree-only'] ? ['tree'] : allScenes
     const browsers = {}
     for (const name of names) {
-      const result = await measure(name, { baseline, current }, trials)
+      const result = await measure(name, { baseline, current }, trials, scenes)
       browsers[name] = result
       if (Object.values(result.summary).some((x) => x.regression)) process.exitCode = 1
     }
-    const output = 'test-results/performance.json'
+    const output = `test-results/performance${system ? '-chrome' : ''}${options['tree-only'] ? '-tree' : ''}.json`
     print(output, {
       trials,
       relative,

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { legacyImports } from './bench-imports.mjs'
+import { browserDetails, launchPinned } from './pinned-browsers.mjs'
 import { compare } from './performance.mjs'
 
 const pairs = (baseline, current, n = 16) =>
@@ -60,4 +61,47 @@ import { compile } from '@bingo/compiler'
 const label = 'from "bingox"'`
   assert.equal(legacyImports(view), legacy)
   assert.equal(legacyImports(legacy), legacy)
+})
+
+// A Playwright update must include deliberate review of the browser matrix.
+test('records the pinned headless executables and their build revisions', () => {
+  for (const [name, version, executable, revision] of [
+    ['chromium', '140.0.7339.186', 'chromium-headless-shell', '1193'],
+    ['chromium-full', '140.0.7339.186', 'chromium', '1193'],
+    ['firefox', '141.0', 'firefox', '1490'],
+    ['webkit', '26.0', 'webkit', '2203'],
+  ]) {
+    const details = browserDetails(name, version)
+    assert.equal(details.playwright, '1.55.1')
+    assert.equal(details.executable, executable)
+    assert.equal(details.mode, 'pinned')
+    assert.equal(details.revision, revision)
+    assert.equal(details.platform, process.platform)
+    assert.equal(details.arch, process.arch)
+    assert.ok(details.osRelease)
+    assert.throws(() => browserDetails(name, version + '.1'), /Unexpected/)
+  }
+  const diagnostic = browserDetails('chrome', '159.0.0.0')
+  assert.equal(diagnostic.mode, 'system')
+  assert.equal(diagnostic.revision, null)
+})
+
+test('closes a mismatched binary and never retries with a system channel', async () => {
+  let closed = false
+  const launches = []
+  const engine = {
+    name: () => 'chromium',
+    launch: async (options) => {
+      launches.push(options)
+      return {
+        version: () => '159.0.0.0',
+        close: async () => {
+          closed = true
+        },
+      }
+    },
+  }
+  await assert.rejects(launchPinned(engine), /Unexpected chromium-headless-shell version/)
+  assert.equal(closed, true)
+  assert.deepEqual(launches, [{ headless: true }])
 })

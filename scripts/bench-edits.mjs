@@ -3,6 +3,7 @@ import { mkdirSync, writeFileSync } from 'node:fs'
 import { cpus } from 'node:os'
 import { resolve } from 'node:path'
 import { chromium } from 'playwright'
+import { launchPinned } from './pinned-browsers.mjs'
 import { createBundler, median } from './bench-browser.mjs'
 
 const trials = process.argv.includes('--long') ? 48 : 12
@@ -21,7 +22,7 @@ for (const id of ids) {
 }
 
 const samples = []
-const browser = await chromium.launch({ channel: 'chrome' })
+const browser = await launchPinned(chromium)
 const chrome = browser.version()
 try {
   const page = await browser.newPage({ viewport: { width: 1280, height: 800 } })

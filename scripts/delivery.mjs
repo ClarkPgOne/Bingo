@@ -34,6 +34,7 @@ try {
   for (const file of ['LICENSE', 'SECURITY.md', 'llms.txt']) copyFileSync(file, join(folder, file))
   for (const [from, to] of [
     ['dist/site', 'site'],
+    ['examples/order-editor', 'examples/order-editor'],
     ['examples/server/dist/static', 'static'],
     ['tools/devtools/dist', 'devtools'],
     [
@@ -56,7 +57,7 @@ try {
     join(folder, 'README.md'),
     '# BingoX ' +
       version +
-      '\n\nSee site/migration.html for upgrades and site/api.html for the packaged API. Workspace experiments are excluded.\n\n' +
+      '\n\nSee site/migration.html for upgrades and site/api.html for the packaged API. The order editor example is in examples/order-editor/Orders.tsx.\n\n' +
       notes.slice(notes.indexOf('### Local archives'), notes.indexOf('### Building from source')) +
       '## Explore BingoX\n\nOpen site/index.html for the guides. Serve the site directory with a static HTTP server to run its playground. The static directory holds the pre-rendered example. The devtools directory contains the unpacked Chromium panel. The editor directory provides code snippets.\n',
   )

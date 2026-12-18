@@ -2,8 +2,8 @@ import { checkAsyncIsland } from './check-async-island.mjs'
 import { checkHydratedRows } from './check-hydrated-rows.mjs'
 import assert from 'node:assert/strict'
 import { mkdir } from 'node:fs/promises'
-import { existsSync } from 'node:fs'
 import { chromium, firefox, webkit } from 'playwright'
+import { launchPinned } from './pinned-browsers.mjs'
 const production = process.argv.includes('--production')
 const { start } = production
   ? await import('../examples/server/preview.mjs')
@@ -40,9 +40,8 @@ try {
     assert.ok(html.includes('<output aria-live="polite">$18</output>'))
     assert.doesNotMatch(html, /onclick|bingox\/server|\skey=/i)
   }
-  const chrome = existsSync('/Applications/Google Chrome.app/Contents/MacOS/Google Chrome')
   for (const engine of [chromium, firefox, webkit]) {
-    const browser = await engine.launch(engine === chromium && chrome ? { channel: 'chrome' } : {})
+    const browser = await launchPinned(engine)
     try {
       await checkHydratedRows(browser)
       await checkAsyncIsland(browser)

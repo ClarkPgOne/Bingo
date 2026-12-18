@@ -1,9 +1,16 @@
-import { effect, memoryScope, onCleanup, untrack, type Child, type Signal } from './index.js'
-import { inject, provide } from './components.js'
+import { draftContext } from './draft-context.js'
+import { effect, onCleanup, scopeContext, untrack, type Child, type Signal } from './index.js'
+import { provide } from './components.js'
 
 type Lifetime = number | `${number}${'ms' | 's' | 'm' | 'h' | 'd'}`
 type StorageMode = 'memory' | 'session' | 'local'
-export interface RememberOptions {
+interface DraftIdentity {
+  /** Separate users who edit the same record on this device. */
+  account?: string
+  /** Change when a draft's schema becomes incompatible. */
+  version?: string | number
+}
+export interface RememberOptions extends DraftIdentity {
   key?: string
   validate?: (value: unknown) => boolean
   ttl?: Lifetime
@@ -15,7 +22,7 @@ interface Settings {
   storage: StorageMode
   ttl?: Lifetime
 }
-interface RememberProps extends Partial<Omit<Settings, 'id'>> {
+export interface RememberProps extends Partial<Omit<Settings, 'id'>>, DraftIdentity {
   id: string
   children: Child
   include?: readonly string[]
@@ -23,6 +30,12 @@ interface RememberProps extends Partial<Omit<Settings, 'id'>> {
 }
 
 const scopeKey = Symbol()
+
+// This module owns the private key and always stores plain settings.
+// Reading it directly lets draft-only builds omit token value wrappers.
+function parentSettings() {
+  return (scopeContext()?.values as { [scopeKey]?: Settings } | undefined)?.[scopeKey]
+}
 const memory = new Map<string, Snapshot>()
 const inUse = new Map<string, Set<number>>()
 
@@ -37,10 +50,18 @@ function duration(value?: Lifetime) {
   return ms
 }
 
-function slots(settings: Settings, name: string) {
+function identity(id: string, { account, version }: DraftIdentity) {
+  if (account === undefined && version === undefined) return id
+  if (typeof version === 'number' && !Number.isFinite(version))
+    throw new RangeError('BingoX: invalid draft version')
+  // An unscoped draft keeps its original key. Tuple encoding prevents separator collisions.
+  return JSON.stringify(['scope', id, account, version])
+}
+
+function slots(settings: Settings, name: string, kind?: 'scroll' | 'auto') {
   const { storage, id } = settings
   const ttl = duration(settings.ttl)
-  const base = 'bingox:' + JSON.stringify([storage, id, name])
+  const base = 'bingox:' + JSON.stringify(kind ? [storage, id, name, kind] : [storage, id, name])
   // Concurrent instances get distinct slots. A stable explicit key is preferable
   // when rows can be reordered or independently mounted.
   const instances = inUse.get(base) ?? new Set<number>()
@@ -66,17 +87,18 @@ function slots(settings: Settings, name: string) {
 
   function load() {
     try {
-      const item: Snapshot | null = target
-        ? JSON.parse(target.getItem(key) ?? 'null')
-        : (memory.get(key) ?? null)
+      // A failed persistent write may have left an older value on disk.
+      const fallback = memory.get(key)
+      const item: Snapshot | null =
+        fallback ?? (target && JSON.parse(target.getItem(key) ?? 'null')) ?? null
       if (!item || !Number.isFinite(item.expires) || typeof item.data !== 'string') return
       const now = Date.now()
       if (
         (item.expires && item.expires <= now) ||
         (ttl && (!item.expires || item.expires > now + ttl))
       ) {
-        if (target) target.removeItem(key)
-        else memory.delete(key)
+        memory.delete(key)
+        target?.removeItem(key)
         return
       }
       return item.data
@@ -89,14 +111,16 @@ function slots(settings: Settings, name: string) {
     if (target) {
       try {
         target.setItem(key, JSON.stringify(snapshot))
+        memory.delete(key)
+        return
       } catch {
-        /* Preserve live state if storage is full. */
+        // A blocked write must not resurrect an older draft on the next mount.
+        // Keep the last successfully persisted value intact for other tabs.
       }
-    } else {
-      memory.delete(key)
-      memory.set(key, snapshot)
-      if (memory.size > 1024) memory.delete(memory.keys().next().value!)
     }
+    memory.delete(key)
+    memory.set(key, snapshot)
+    if (memory.size > 1024) memory.delete(memory.keys().next().value!)
   }
   return { load, save }
 }
@@ -144,8 +168,9 @@ function restore<T>(
   settings: Settings,
   name: string,
   validate?: RememberOptions['validate'],
+  automatic = false,
 ) {
-  const slot = slots(settings, name)
+  const slot = slots(settings, name, automatic ? 'auto' : undefined)
   const initial = untrack(() => cell.value)
   const saved = slot.load()
   if (saved !== undefined) {
@@ -179,11 +204,11 @@ export function remember<T>(_initial: T, _options?: RememberOptions): T {
 }
 remember.cell = <T>(cell: Signal<T>, key: string, options: RememberOptions = {}): Signal<T> => {
   if (typeof window === 'undefined') return cell
-  const parent = inject<Settings>(scopeKey)
+  const parent = parentSettings()
   return restore(
     cell,
     {
-      id: parent?.id ?? '',
+      id: identity(parent?.id ?? '', options),
       storage: options.storage ?? parent?.storage ?? 'memory',
       ttl: options.ttl ?? parent?.ttl,
     },
@@ -193,44 +218,56 @@ remember.cell = <T>(cell: Signal<T>, key: string, options: RememberOptions = {})
 }
 
 function scrollPosition(settings: Settings, selector: boolean | string) {
-  const slot = slots(settings, 'scroll')
+  const slot = slots(settings, 'scroll', 'scroll')
   const target = () => (typeof selector === 'string' ? document.querySelector(selector) : window)
   const saved = slot.load()
   let frame: number | undefined
+  let last: string | undefined
   if (saved && window.requestAnimationFrame) {
     try {
-      const coords = JSON.parse(saved)
+      const coords: unknown = JSON.parse(saved)
       if (Array.isArray(coords) && coords.length === 2 && coords.every(Number.isFinite))
-        frame = window.requestAnimationFrame(() => target()?.scrollTo(coords[0], coords[1]))
+        frame = window.requestAnimationFrame(() => {
+          frame = undefined
+          target()?.scrollTo(coords[0], coords[1])
+        })
     } catch {
       /* Ignore malformed snapshots. */
     }
   }
-  let last = saved
-  function capture() {
+  function capture(event: Event) {
     const node = target()
-    if (node)
-      last = JSON.stringify(
-        'scrollX' in node ? [node.scrollX, node.scrollY] : [node.scrollLeft, node.scrollTop],
-      )
+    if (!node) return
+    if (
+      typeof selector === 'string'
+        ? event.target !== node
+        : event.target !== document && event.target !== event.currentTarget
+    )
+      return
+    // A user scroll before the next paint takes precedence over a saved position.
+    if (frame !== undefined) window.cancelAnimationFrame(frame)
+    frame = undefined
+    last = JSON.stringify(
+      'scrollX' in node ? [node.scrollX, node.scrollY] : [node.scrollLeft, node.scrollTop],
+    )
   }
   window.addEventListener('scroll', capture, true)
   onCleanup(() => {
     if (frame !== undefined) window.cancelAnimationFrame(frame)
     window.removeEventListener('scroll', capture, true)
-    if (last !== undefined) slot.save(last)
+    if (last !== undefined && last !== saved) slot.save(last)
   })
 }
 
 /** Capture primitive local state in the subtree. No mounted view is cached. */
 export function Remember(props: RememberProps): Child {
   if (typeof window === 'undefined') return props.children
-  const parent = inject<Settings>(scopeKey)
+  const parent = parentSettings()
   // A scope change must dispose the old subtree and its pending writes
   // before any fields are read under the new identity.
   return () => {
     const settings = {
-      id: JSON.stringify([parent?.id, props.id]),
+      id: identity(JSON.stringify([parent?.id, props.id]), props),
       storage: props.storage ?? parent?.storage ?? 'memory',
       ttl: props.ttl ?? parent?.ttl,
     }
@@ -240,13 +277,17 @@ export function Remember(props: RememberProps): Child {
     // evaluated with tracking enabled, even when they return another reader.
     return untrack((view: RememberProps) => {
       provide(scopeKey, settings)
-      provide(memoryScope, (name: string, cell: Signal<unknown>) => {
-        if (
-          include
-            ? include.includes(name.slice(name.lastIndexOf(':') + 1))
-            : settings.storage === 'memory'
-        )
-          restore(cell, settings, 'field:' + name)
+      // Keep the hook on this reader's frame, separate from user-provided keys.
+      draftContext({
+        ...scopeContext()!,
+        remember(name, cell) {
+          if (
+            include
+              ? include.includes(name.slice(name.lastIndexOf(':') + 1))
+              : settings.storage === 'memory'
+          )
+            restore(cell, settings, name, undefined, true)
+        },
       })
       if (scroll) scrollPosition(settings, scroll)
       return () => view.children

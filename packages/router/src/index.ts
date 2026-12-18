@@ -244,19 +244,33 @@ export function createRouter(routes: RouteTree, options: RouterOptions = {}): Ro
       }
       return true
     }
+    // A field edit owns the query only. Keep the host's fragment and history state.
+    const queryLink = (url: string) => link(url) + (mode === 'history' ? location.hash : '')
+    function rollback() {
+      if (previous === null || !external) return
+      if (source === 'query') {
+        history.replaceState(history.state, '', queryLink(previous))
+        window.dispatchEvent(new Event('bingox:location'))
+      } else write(previous, true)
+    }
     function failed(reason: unknown): boolean {
       if (!currentRequest()) return false
       finish()
       error.value = reason
-      if (external && previous !== null) write(previous, true)
+      rollback()
       throw reason
     }
     function accept(destination: Target) {
       if (!currentRequest()) return false
       if (destination === null) {
-        if (external && previous !== null) write(previous, true)
+        rollback()
       } else {
-        if (external ? destination !== request : destination !== previous || replace)
+        if (source === 'query' && !replace && previous !== null) {
+          // Roll back the provisional URL before committing exactly one new entry.
+          history.replaceState(history.state, '', queryLink(previous))
+          if (destination !== previous) history.pushState(history.state, '', queryLink(destination))
+          if (destination !== request) window.dispatchEvent(new Event('bingox:location'))
+        } else if (external ? destination !== request : destination !== previous || replace)
           write(destination, replace)
         if (destination !== previous) {
           const match = resolve(destination)
@@ -316,13 +330,22 @@ export function createRouter(routes: RouteTree, options: RouterOptions = {}): Ro
     if (mode === 'hash' && 'newURL' in change && change.newURL && change.newURL !== location.href)
       return
     const request = read()
-    if (change.type === 'bingox:query' && request === null) return
+    const query = change.type === 'bingox:query'
+    if (
+      query &&
+      (request === null ||
+        (change instanceof CustomEvent && change.detail && change.detail !== mode))
+    )
+      return
+    // A cancelable query event delegates the pending push to this router.
+    const push = query && change.cancelable && !change.defaultPrevented
+    if (push) change.preventDefault()
     if (request !== null) {
       if (externalPending === request) return
       if (externalPending === null && request === untrack(() => current.value)) return
     }
     try {
-      start(request, true, change.type === 'bingox:query' ? 'query' : 'browser')
+      start(request, !push, query ? 'query' : 'browser')
     } catch {
       // Errors from synchronous browser guards are available on ready and error.
     }

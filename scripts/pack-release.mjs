@@ -164,15 +164,10 @@ function pack(dest, pkg) {
   )
   const files = new Set(archive.files.map((f) => f.path))
   for (const path of files) {
-    assert.doesNotMatch(path, /(?:^|\/)(?:memory|compute|async)\.(?:js|d\.ts)$/)
     if (path.endsWith('.js') || path.endsWith('.d.ts')) {
       const source = readFileSync(join(dest, path), 'utf8')
       assert.doesNotMatch(source, /bingox-pack-[\w-]+[\\/]|\/Users\/|\/home\/runner\//, path)
-      assert.doesNotMatch(
-        source,
-        /\b(?:memoryScope|smartInput|queryParam|defineBinding|stateMacro|actionButton|fieldKey)\b|bind:(?:number|money|smart)|bingox\/(?:memory|compute|async)\b|@preview-/,
-        pkg.name + ' contains preview features in ' + path,
-      )
+      assert.doesNotMatch(source, /@preview-/, pkg.name + ' contains preview markers in ' + path)
     }
   }
   assert.ok(files.has('LICENSE') && files.has('package.json'))

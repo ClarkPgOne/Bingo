@@ -1,8 +1,9 @@
 // Exercise the built panel against live Vite state using a stand-in for the
 // two DevTools APIs. No profile changes or browser extension installation.
 import assert from 'node:assert/strict'
-import { readFileSync, existsSync, mkdirSync } from 'node:fs'
+import { readFileSync, mkdirSync } from 'node:fs'
 import { chromium } from 'playwright'
+import { launchPinned } from './pinned-browsers.mjs'
 import { createServer, preview } from 'vite'
 
 const dist = 'tools/devtools/dist/'
@@ -23,11 +24,7 @@ try {
     preview: { host: '127.0.0.1', port: 0, open: false },
   })
   const origin = 'http://127.0.0.1:' + panel.httpServer.address().port + '/'
-  browser = await chromium.launch(
-    existsSync('/Applications/Google Chrome.app/Contents/MacOS/Google Chrome')
-      ? { channel: 'chrome' }
-      : {},
-  )
+  browser = await launchPinned(chromium)
   const page = await browser.newPage()
   const tool = await browser.newPage({ viewport: { width: 910, height: 490 } })
   const errors = []

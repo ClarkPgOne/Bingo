@@ -6,6 +6,7 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { cpus } from 'node:os'
 import { firefox, webkit } from 'playwright'
+import { launchPinned } from './pinned-browsers.mjs'
 import { createBundler, median } from './bench-browser.mjs'
 
 const output = resolve('test-results/browsers')
@@ -89,7 +90,7 @@ async function measure() {
     browsers: {},
   }
   for (const [name, launcher] of Object.entries(browsers)) {
-    const browser = await launcher.launch()
+    const browser = await launchPinned(launcher)
     try {
       const runs = []
       result.browsers[name] = { version: browser.version(), runs }

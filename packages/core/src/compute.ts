@@ -1,8 +1,9 @@
-import { Dependency, Reaction, untrack, type ReadonlySignal } from './index.js'
+import { Dependency, Reaction, untrack, type ReadonlySignal } from '@bingox/reactivity'
 
 // Invalidation is synchronous. Only a read of the result executes dirty selectors.
 class Item<T, V> extends Reaction {
   count = 0
+  queued = true
   value!: V
   constructor(
     readonly item: T,
@@ -16,6 +17,8 @@ class Item<T, V> extends Reaction {
     this.value = select(this.item)
   }
   override invalidate() {
+    // The pending read will subscribe to the next selector path.
+    this.unlink()
     this.mark(this)
   }
 }
@@ -26,9 +29,10 @@ const negativeZero = Symbol()
 class Aggregate<T, V, R> extends Reaction implements ReadonlySignal<R> {
   private dependency = new Dependency()
   private rows = new Map<T | typeof negativeZero, Item<T, V>>()
-  private dirty = new Set<Item<T, V>>()
+  private dirty: Item<T, V>[] = []
   private structural = true
   private reading = false
+  private pending = false
   private sequence: Item<T, V>[] = []
   private total = 0
   private magnitude = 0
@@ -44,14 +48,26 @@ class Aggregate<T, V, R> extends Reaction implements ReadonlySignal<R> {
     super(attached)
   }
 
-  private mark = (entry: Item<T, V>) => {
-    this.dirty.add(entry)
+  // A shared input can invalidate every row at once. Wake consumers only
+  // once per pending read, including when an earlier selector threw.
+  private notify() {
+    if (this.pending) return
+    this.pending = true
     this.dependency.notify()
+  }
+
+  private mark = (entry: Item<T, V>) => {
+    // A failed selector may still have live dependencies while waiting for retry.
+    if (!entry.queued) {
+      entry.queued = true
+      this.dirty.push(entry)
+    }
+    this.notify()
   }
 
   override invalidate() {
     this.structural = true
-    this.dependency.notify()
+    this.notify()
   }
 
   // Observe the array separately from its members. Reorders and replacements can
@@ -70,19 +86,33 @@ class Aggregate<T, V, R> extends Reaction implements ReadonlySignal<R> {
       if (!entry) {
         entry = new Item(item, this.select, this.mark)
         this.rows.set(key, entry)
-        this.dirty.add(entry)
+        this.dirty.push(entry)
       }
       entry.count++
       sequence.push(entry)
     }
-    for (const [key, entry] of this.rows) {
-      if (entry.count) continue
-      this.dirty.delete(entry)
-      entry.stop()
-      this.rows.delete(key)
-    }
+    this.prune(false)
     this.sequence = sequence
     this.structural = false
+  }
+
+  private prune(all: boolean) {
+    let errors: unknown[] | undefined
+    let removed = false
+    for (const [key, entry] of this.rows) {
+      if (!all && entry.count) continue
+      if (entry.queued) removed = true
+      this.rows.delete(key)
+      try {
+        entry.stop()
+      } catch (error) {
+        // One broken cleanup must not leave other rows subscribed.
+        ;(errors ??= []).push(error)
+      }
+    }
+    if (removed && !all) this.dirty = this.dirty.filter((entry) => entry.count)
+    if (errors?.length === 1) throw errors[0]
+    if (errors) throw new AggregateError(errors, 'BingoX: aggregate cleanup failed')
   }
 
   private amount(value: V) {
@@ -93,23 +123,38 @@ class Aggregate<T, V, R> extends Reaction implements ReadonlySignal<R> {
   // order for fractional numbers, non-finite values and large cancelling sums.
   private accumulate(value: number, count: number) {
     this.total += value * count
+    if (this.ordered) return
     this.magnitude += Math.abs(value) * count
     if (!Number.isSafeInteger(value) || !Number.isSafeInteger(this.magnitude)) this.ordered = true
   }
 
   private refresh(): R {
-    const rebuild = this.structural || this.ordered
+    let rebuild = this.structural || this.ordered
     if (this.structural) this.run(true)
-    for (const entry of this.dirty) {
+    // An array avoids one Set insertion and deletion for every affected row.
+    const queue = this.dirty
+    for (let i = 0; i < queue.length; i++) {
+      const entry = queue[i]
       const previous = entry.value
-      entry.run(true)
-      this.dirty.delete(entry)
-      if (!rebuild && this.kind !== 'group') {
+      try {
+        entry.run(true)
+      } catch (error) {
+        queue.splice(0, i)
+        throw error
+      }
+      entry.queued = false
+      if (rebuild || Object.is(previous, entry.value)) continue
+      if (this.kind === 'group') rebuild = true
+      else {
         this.accumulate(this.amount(previous), -entry.count)
         this.accumulate(this.amount(entry.value), entry.count)
       }
     }
+    queue.length = 0
     if (this.kind === 'group') {
+      // If a field changed but every selected key is unchanged, retain the
+      // map and its ordered buckets without scanning unrelated rows.
+      if (!rebuild) return this.result
       const groups = new Map<V, T[]>()
       this.sequence.forEach(({ item, value: key }) => {
         const group = groups.get(key)
@@ -118,13 +163,12 @@ class Aggregate<T, V, R> extends Reaction implements ReadonlySignal<R> {
       })
       return groups as R
     }
-    if (rebuild) {
+    if (rebuild || this.ordered) {
+      // One ordered pass preserves native rounding and detects when it is
+      // safe to use integer deltas again after the last fraction disappears.
       this.total = this.magnitude = 0
       this.ordered = false
-      for (const entry of this.rows.values()) this.accumulate(this.amount(entry.value), entry.count)
-    }
-    if (this.ordered) {
-      this.total = this.sequence.reduce((sum, entry) => sum + this.amount(entry.value), 0)
+      for (const entry of this.sequence) this.accumulate(this.amount(entry.value), 1)
     }
     return (this.kind === 'average' ? this.total / this.sequence.length : this.total) as R
   }
@@ -134,33 +178,46 @@ class Aggregate<T, V, R> extends Reaction implements ReadonlySignal<R> {
     if (this.stopped) {
       // Match computed() after disposal without reattaching to a live owner.
       const once = new Aggregate<T, V, R>(this.source, this.select, this.kind, false)
+      this.reading = true
       try {
         return untrack(() => once.value)
       } finally {
+        this.reading = false
         once.stop()
       }
     }
     this.dependency.track()
-    if (this.structural || this.dirty.size) {
+    if (this.structural || this.dirty.length) {
       this.reading = true
       try {
-        this.result = untrack(() => this.refresh())
+        return (this.result = untrack(() => this.refresh()))
       } catch (error) {
         this.structural = true
         throw error
       } finally {
-        this.reading = false
+        this.reading = this.pending = false
+        if (this.stopped) this.release()
       }
     }
     return this.result
   }
-  override stop() {
-    for (const entry of this.rows.values()) entry.stop()
+
+  private release() {
     this.result = undefined as R
     this.sequence = []
-    this.rows.clear()
-    this.dirty.clear()
-    super.stop()
+    this.dirty = []
+    this.prune(true)
+  }
+
+  override stop() {
+    if (this.stopped) return
+    try {
+      super.stop()
+    } finally {
+      // A source or selector can dispose its own root. Complete that read
+      // before releasing the snapshot and any subscriptions acquired later.
+      if (!this.reading) this.release()
+    }
   }
 }
 

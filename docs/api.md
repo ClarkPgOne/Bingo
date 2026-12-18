@@ -1,6 +1,22 @@
 # API reference
 
-Use the runtime and JSX compiler from the same build. This inventory covers [BingoX 1.1.0](release.md). The [starter](getting-started.md) includes the router, store and Vite plugin under `vendor/`. Import those packages by their `@bingox/` names inside the starter. The standalone `bingox` package supplies the runtime entries and styles below. The compiler ships inside the plugin, with no separate compiler install.
+Use the runtime and JSX compiler from the same build. This inventory covers the [1.2.0-rc.1 packages](release.md). For the published 1.1.0 packages, combine the 1.1 additions and the 1.0.0 compatibility surface below. The [starter](getting-started.md) includes the router, store and Vite plugin under `vendor/`. Import those packages by their `@bingox/` names inside the starter. The standalone `bingox` package supplies the runtime entries and styles below. The compiler ships inside the plugin, with no separate compiler install.
+
+## New in the 1.2 candidate
+
+These optional entries support [editing an order](interactive-state.md#edit-an-order) in the candidate starter. Keep all four vendor packages on the same version.
+
+| Module | Runtime names | Type-only names |
+| --- | --- | --- |
+| `bingox/async` | `action` | `Action`, `ActionContext`, `ActionMode` |
+| `bingox/forms` | `defineBinding`, `queryParam`, `smartInput` | `InputBinding` |
+| `bingox/memory` | `Remember`, `remember` | `RememberOptions`, `RememberProps` |
+| `bingox/compute` | `avgBy`, `countBy`, `groupBy`, `sumBy` | None |
+
+- Create an [action](interactive-state.md#run-an-action) during setup. Use `this.signal` to cancel a request and `this.isCurrent()` to guard manual writes after an await.
+- Bind [numbers, currency and query parameters](interactive-state.md#input-bindings-and-query-parameters) in JSX. Register a custom codec with `defineBinding`. The compiler emits `smartInput`.
+- Use [`Remember`](interactive-state.md#restore-a-view) to scope drafts by account, record and schema version. Explicit `remember` fields accept independent storage settings.
+- Declare a component-level `const` for [incremental calculations](interactive-state.md#incremental-calculations). In plain TypeScript, call the helper's `.track()` method and read the returned signal's `.value`.
 
 ## What changes in 1.1
 

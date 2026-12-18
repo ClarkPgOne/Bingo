@@ -18,10 +18,13 @@ type Frame = {
   capture<T>(result: T): T
   onError?(error: unknown): void
 }
-let context: Frame | undefined
+type InternalFrame = Frame & {
+  remember?(name: string, cell: Signal<unknown>): void
+}
+let context: InternalFrame | undefined
 
 /** @internal Shared by the optional component and server entries. */
-export function scopeContext(frame?: Frame | null) {
+export function scopeContext(frame?: Frame | null): Frame | undefined {
   if (frame !== undefined && owner) context = frame ?? undefined
   return context
 }
@@ -212,22 +215,11 @@ export class Cell<T> extends Dependency implements Signal<T> {
   }
 }
 
-// @preview-start
-export const memoryScope = Symbol()
-// @preview-end
-export function signal<T>(
-  initial: T,
-  // @preview-start
-  field?: unknown,
-  // @preview-end
-): Signal<T> {
+export function signal<T>(initial: T): Signal<T>
+export function signal<T>(initial: T, field?: unknown): Signal<T> {
   const cell = new Cell(initial)
-  // @preview-start
-  if (context && typeof field === 'string') {
-    const slots = context.values as { [memoryScope]?: (field: string, cell: Signal<T>) => void }
-    slots[memoryScope]?.(field, cell)
-  }
-  // @preview-end
+  // Ordinary signals and array callbacks have no compiler-generated field name.
+  if (typeof field === 'string') context?.remember?.(field, cell)
   return cell
 }
 

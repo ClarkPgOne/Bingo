@@ -1,35 +1,36 @@
-# BingoX 1.1.0
+# BingoX 1.2.0-rc.1
 
-BingoX 1.1.0 adds typed component communication and client error boundaries. **Eligible destructured props now stay live by default.** If your app relies on setup snapshots, see the [upgrade guide](migration.md) before updating your compiler.
+This **local release candidate** adds [interactive state](interactive-state.md) to the runtime, starter and offline distribution. The published [1.1.0 release](https://github.com/ClarkPgOne/bingox/releases/tag/v1.1.0) remains available on npm and GitHub. Use a matching candidate compiler and runtime to try the new features.
 
 ## Highlights
 
-- Pass custom models, typed events and scoped slots between components. Expose only the child methods a parent needs. [Try the complete example](communication.md).
-- Share state through nested providers with read-only views, explicit updates and [context tracing](communication-debug.md). Context values and dynamic tags stay live through aliases of props with defaults.
-- Use [ErrorBoundary](errors.md) to recover a client subtree. Failed replacements restore component refs, and setup errors remain visible even if cleanup fails.
-- Keep the active editor and its selection when reordering keyed rows. Nested mounts stop when a parent closes during setup.
-- Read the committed model in a control's own JSX event handler. An explicitly selected empty option stays distinct from a missing field.
+- Save a record with [`action`](interactive-state.md#run-an-action). Track pending state, retry failures and prevent an older request from replacing a newer result.
+- Validate [money, numbers and custom inputs](interactive-state.md#input-bindings-and-query-parameters), defer model writes and keep search filters in the URL.
+- [Recover drafts](interactive-state.md#restore-a-view) when returning to a view. Use separate account, record and schema identifiers.
+- [Recompute totals](interactive-state.md#incremental-calculations) after row edits and group records by a selected key.
 
-The [API reference](api.md) lists the new `bingox/components` and `bingox/errors` entries alongside the existing 1.0.0 exports. See the [changelog](../CHANGELOG.md) for the full list of changes.
+The [API reference](api.md) separates the candidate additions from the published 1.0 and 1.1 APIs. Read the [upgrade guide](migration.md) before replacing dependencies in an existing application.
 
 ## Create an app
 
-Use Node.js 22.18 or newer with npm. Choose a new lowercase folder name. The first command runs [create-bingox 1.1.0](https://www.npmjs.com/package/create-bingox/v/1.1.0).
+Use Node.js 22.18 or newer and a new lowercase directory name. From a checkout of this candidate, install the locked workspace dependencies and create an app alongside the repository.
 
 ```sh
-npm create bingox@1.1.0 my-app
-cd my-app
+npx pnpm@11.25.0 install --frozen-lockfile
+npm run create:app -- ../my-app
+cd ../my-app
 npm install
 npm run dev
 ```
 
-To follow the latest starter release, use `npm create bingox@latest my-app` for the first command. Run `npm run build` in the generated app to check types and create `dist/`. For a walkthrough, see [Getting started](getting-started.md).
+Replace `src/main.tsx` with the [order example](interactive-state.md#edit-an-order) to try all four features. Run `npm run build` in the app to type-check and bundle it. To test the exact packaged CLI and runtime, run `npm run test:npm` in the checkout and switch to `dist/development/npm/1.2.0-rc.1/`. On macOS, verify `shasum -a 256 -c SHA256SUMS` there.
 
-For an existing JavaScript or TypeScript project that needs only the [bingox runtime](https://www.npmjs.com/package/bingox/v/1.1.0), run the following command. The starter already includes its own runtime.
+- **New app.** From the parent directory of your new project, run `npm exec --offline --yes --package=/absolute/path/to/create-bingox-1.2.0-rc.1.tgz -- create-bingox sample-app` with the full archive path. Then install dependencies and start Vite inside `sample-app`.
+- **Runtime only.** From an existing project, install the archive with `npm install /absolute/path/to/bingox-1.2.0-rc.1.tgz`. A generated app already contains its own runtime.
 
-```sh
-npm install bingox@1.1.0
-```
+### Published 1.1.0 packages
+
+Use `npm create bingox@1.1.0 my-app` for the [published starter](https://www.npmjs.com/package/create-bingox/v/1.1.0) or `npm install bingox@1.1.0` for the [published runtime](https://www.npmjs.com/package/bingox/v/1.1.0). The [getting started guide](getting-started.md) walks through the starter. These commands install the current stable release.
 
 ### GitHub release assets
 
@@ -41,10 +42,10 @@ To create an app from the starter archive, run `npm exec --offline --yes --packa
 
 ### Local archives
 
-From the extracted `BingoX-1.1.0` directory, use the included starter to create an app. The starter can run offline with an empty npm cache. Installing the build tools requires registry access or a populated cache.
+From the extracted `BingoX-1.2.0-rc.1` directory, use the included starter to create an app. The starter can run offline with an empty npm cache. Installing the build tools requires registry access or a populated cache.
 
 ```sh
-npm exec --offline --yes --package="$PWD/packages/create-bingox-1.1.0.tgz" -- create-bingox my-app
+npm exec --offline --yes --package="$PWD/packages/create-bingox-1.2.0-rc.1.tgz" -- create-bingox my-app
 cd my-app
 npm install
 npm run dev
@@ -56,15 +57,19 @@ The starter includes a versioned snapshot in `vendor/`. Generate a fresh app alo
 
 ### Building from source
 
-From the Git checkout, install the pinned dependencies with `npx pnpm@11.25.0 install --frozen-lockfile` and use `npm run create:app -- ../my-app`. Run `npm run build:delivery` to create `dist/development/BingoX-1.1.0.tar.gz` and its SHA-256 file. This command uses npm, tar and Python 3. It never publishes a package. To verify the archive on macOS, use `shasum -a 256 -c BingoX-1.1.0.tar.gz.sha256` from the archive's directory.
+From the Git checkout, install the pinned dependencies with `npx pnpm@11.25.0 install --frozen-lockfile` and use `npm run create:app -- ../my-app`. Run `npm run build:delivery` to create `dist/development/BingoX-1.2.0-rc.1.tar.gz` and its SHA-256 file. This command uses npm, tar and Python 3. It never publishes a package. To verify the archive on macOS, use `shasum -a 256 -c BingoX-1.2.0-rc.1.tar.gz.sha256` from the archive's directory.
 
 ### npm packages
 
 The registry build produces two self-contained packages. The `bingox` runtime includes its scheduler, reactivity and DOM bindings. The `create-bingox` starter carries the same runtime, compiler, plugin, router and store in a local template.
 
-Run `npm run test:npm` to build both archives in `dist/development/npm/1.1.0/`, verify their hashes and install them offline. Run `npm run test:candidate` for the full [release checks](release-process.md). These commands never publish packages.
+Run `npm run test:npm` to build both archives in `dist/development/npm/1.2.0-rc.1/`, verify their hashes and install them offline. Run `npm run test:candidate` for the full [release checks](release-process.md). These commands never publish packages.
 
 ## Earlier releases
+
+### Features in BingoX 1.1.0
+
+The [1.1.0 release](https://github.com/ClarkPgOne/bingox/releases/tag/v1.1.0) added typed [component communication](communication.md), [context tracing](communication-debug.md) and [client error boundaries](errors.md). Eligible destructured props follow parent updates by default from 1.1 onward.
 
 ### Moving to the BingoX checkout
 
@@ -84,7 +89,7 @@ The [1.0.0 release](https://github.com/ClarkPgOne/bingox/releases/tag/v1.0.0) co
 
 ## Measurements
 
-At gzip level 9, the 1.1.0 distribution core measures 4,566 bytes. The 1.0.0 core measured 4,596 bytes. The private workspace build measures 4,608 bytes. Use `npm run size` for the workspace core and `npm run pack:npm` for the distribution core. Both builds enforce a 4,608-byte gzip limit. The compiler and optional entry points are separate.
+Use `npm run size` for the workspace core and `npm run pack:npm` for the isolated distribution core. Both check the full root entry against a 4,608-byte budget at gzip level 9. The compiler and optional entries are separate. The published 1.1.0 and 1.0.0 distribution cores measured 4,566 and 4,596 bytes respectively. See [performance checks](performance-checks.md) for the method and historical comparisons.
 
 The archived results below cover an earlier Bingo build at [5331c59](https://github.com/ClarkPgOne/bingox/commit/5331c5941a7a6108bd65c54ee38a187017cebb8c). Its core measured 4,594 bytes, down from 5,086 bytes in [5bedd36](https://github.com/ClarkPgOne/bingox/commit/5bedd367a51e590fbac77981693be0eb95800608).
 

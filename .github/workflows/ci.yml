@@ -32,13 +32,15 @@ jobs:
         run: npx --yes pnpm@11.25.0 install --frozen-lockfile
       - name: Install browser engines
         run: ./node_modules/.bin/playwright install --with-deps chromium firefox webkit
+      - name: Verify locked browser versions
+        run: node scripts/pinned-browsers.mjs
       - name: Check types, tests, memory, size, benchmark data and playground
         run: npm run check
       - name: Verify update recovery and component communication in three engines
         run: npm run test:regressions
       - name: Test the standalone npm packages offline
         run: npm run test:npm
-      - name: Upgrade the verified 1.0.0 runtime and starter in three browsers
+      - name: Upgrade the verified 1.0.0 and 1.1.0 runtimes and starters in three browsers
         run: node scripts/test-upgrade.mjs
       - name: Check production chunks, navigation and retained application state
         run: node scripts/test-application.mjs --long

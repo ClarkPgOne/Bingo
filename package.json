@@ -1,6 +1,6 @@
 {
   "name": "bingox-workspace",
-  "version": "1.1.0",
+  "version": "1.2.0-rc.1",
   "private": true,
   "license": "MIT",
   "type": "module",
@@ -79,6 +79,7 @@
     "preview:static": "node examples/server/preview-static.mjs",
     "test:static": "npm run build:static && node scripts/static-smoke.mjs",
     "test:forms": "npm run build:lib && node scripts/forms-smoke.mjs",
+    "test:interactions": "npm run build:lib && node scripts/interaction-smoke.mjs",
     "bench:tree:local": "npm run bench:tree -- --local && npm run verify:tree -- --local",
     "pack:npm": "node scripts/pack-release.mjs --npm",
     "test:npm": "npm run pack:npm && node scripts/test-npm.mjs && node scripts/verify-api.mjs",
@@ -96,7 +97,7 @@
     "build:editor": "node scripts/editor.mjs",
     "test:editor": "npm run build:lib && npm run build:editor && node scripts/editor-test.mjs",
     "build:delivery": "npm run build:lib && npm run pack:release && node scripts/site.mjs --delivery && npm run build:editor && node scripts/delivery.mjs",
-    "test:delivery": "npm run build:delivery && node scripts/test-release.mjs --build-app && node scripts/site-smoke.mjs && node scripts/editor-test.mjs && node scripts/static-smoke.mjs --all && node scripts/forms-smoke.mjs && npm run test:router && npm run test:hot && npm run test:server",
+    "test:delivery": "npm run build:delivery && node scripts/test-release.mjs --build-app && node scripts/site-smoke.mjs && node scripts/editor-test.mjs && node scripts/static-smoke.mjs --all && node scripts/forms-smoke.mjs && node scripts/interaction-smoke.mjs && npm run test:router && npm run test:hot && npm run test:server",
     "verify:v1.1": "node scripts/verify-browsers.mjs --v1.1",
     "verify:v1": "node scripts/verify-browsers.mjs --v1 && node scripts/verify-tree.mjs --v1 && node scripts/verify-list-v1.mjs"
   },

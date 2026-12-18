@@ -38,6 +38,8 @@ The original compiler error retains its Babel code, message, stack and source fr
 | `BINGO_CONTEXT_READ` | Declare a read as `const value = Token.use()` and request updates with `Token.useSetter()` when the provider grants them. |
 | `BINGO_COMMUNICATION` | Call `emit` or `expose` in a component with zero or one props parameter. |
 | `BINGO_EXPOSE` | Expose one handle directly in the component setup body. |
+| `BINGO_ACTION` | Supply an [action handle](interactive-state.md#run-an-action) in braces on a button. Remove competing `onClick` and `aria-busy` attributes. |
+| `BINGO_STATE_MACRO` | Use a component-level `let` for `remember` or `queryParam` and a `const` for [aggregates](interactive-state.md#incremental-calculations) with a collection and selector. |
 | `BINGO_PASSWORD_STATE` | Keep a password in a separate local `let` outside remembered or URL state. |
 | `BINGO_BINDING` | Use `bind:value` or `bind:checked` with a component-local `let` or a writable property. |
 | `BINGO_DERIVED_BINDING` | Bind the input to writable source state or display the derived value with `value={total}`. |
@@ -56,7 +58,7 @@ These codes cover compilation. A runtime exception from a component, a failed re
 
 ## Check two-way bindings before an edit
 
-The v1.1 compiler checks native controls and component models for read-only targets. For example, `<input bind:value={total.value} />` fails when `total` is a `computed` handle. Use `value={total.value}` to display the result or bind a writable input to the calculation.
+The compiler checks native controls and component models for read-only targets. For example, `<input bind:value={total.value} />` fails when `total` is a `computed` handle. Use `value={total.value}` to display the result or bind a writable input to the calculation.
 
 A locally defined context also protects nested fields. With `const profile = Profile.use()`, bind a writable draft or call the authorized setter from an event handler. A target such as `<Field bind:value={profile.name} />` reports `BINGO_CONTEXT_READ` when the compiler can resolve the context in that module. The check follows constant aliases, nested object and array destructuring, and optional property reads. Rest copies can replace their own fields, but their nested records still belong to the context. Defaults and other expressions that can supply a separate writable draft may require a runtime check. Unknown imports can expose unrelated methods called `use()`. Runtime checks still protect read-only context views across modules.
 

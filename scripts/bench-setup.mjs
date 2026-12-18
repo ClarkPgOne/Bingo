@@ -1,8 +1,9 @@
 // Measure setup separately from creating DOM nodes or wrapping nested records.
 import { createHash } from 'node:crypto'
-import { existsSync, readFileSync, writeFileSync } from 'node:fs'
+import { readFileSync, writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { chromium, firefox, webkit } from 'playwright'
+import { launchPinned } from './pinned-browsers.mjs'
 import { compile } from '../benchmarks/browsers/baseline-compiler.js'
 import { createBundler, median } from './bench-browser.mjs'
 
@@ -25,9 +26,8 @@ const meta = {
   ),
 }
 const browsers = {}
-const chrome = existsSync('/Applications/Google Chrome.app/Contents/MacOS/Google Chrome')
 for (const [key, driver] of Object.entries({ chrome: chromium, firefox, webkit })) {
-  const browser = await driver.launch(key === 'chrome' && chrome ? { channel: 'chrome' } : {})
+  const browser = await launchPinned(driver)
   try {
     const errors = []
     const data = (browsers[key] = { version: browser.version() })

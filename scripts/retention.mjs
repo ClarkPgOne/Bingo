@@ -421,6 +421,34 @@ console.log(
   'objects still reachable',
 )
 assert.equal(retainedActions, 0)
+
+// Consumers may save both the action handle and a freshness check across a
+// route change. Neither should keep the callback's captured record alive.
+const savedActions = []
+function retainedAction() {
+  return current.createRoot((dispose) => {
+    const record = { edits: 0 }
+    const save = action(function () {
+      record.edits++
+      savedActions.push({ save, isCurrent: this.isCurrent })
+      return pendingLoad
+    })
+    save()
+    assert.equal(record.edits, 1)
+    dispose()
+    return new WeakRef(record)
+  })
+}
+const discardedRecords = Array.from({ length: count }, retainedAction)
+const liveRecords = await retained(discardedRecords)
+console.log('disposed action handles', liveRecords + '/' + count, 'records still reachable')
+assert.equal(liveRecords, 0)
+assert.equal(savedActions.length, count)
+for (const { save, isCurrent } of savedActions) {
+  assert.equal(isCurrent(), false)
+  assert.equal(save.pending, false)
+}
+
 // A shared pending decision can outlive an entire application. A cancelled
 // navigation must release its route table even if the promise stays reachable.
 let finishGuard

@@ -1,9 +1,10 @@
 // Separate structural edits from the original, single-leaf update workload.
 import { createHash } from 'node:crypto'
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { cpus } from 'node:os'
 import { resolve } from 'node:path'
 import { chromium, firefox, webkit } from 'playwright'
+import { launchPinned } from './pinned-browsers.mjs'
 import { compile } from '../benchmarks/browsers/baseline-compiler.js'
 import { createBundler, median } from './bench-browser.mjs'
 
@@ -72,9 +73,8 @@ async function measure(page, id, trial) {
   }, meta)
 }
 const browsers = {}
-const chrome = existsSync('/Applications/Google Chrome.app/Contents/MacOS/Google Chrome')
 for (const [engine, driver] of Object.entries({ chrome: chromium, firefox, webkit })) {
-  const browser = await driver.launch(engine === 'chrome' && chrome ? { channel: 'chrome' } : {})
+  const browser = await launchPinned(driver)
   try {
     const errors = []
     const page = await browser.newPage({ viewport: meta.viewport })

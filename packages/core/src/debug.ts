@@ -94,19 +94,10 @@ function same(previous: unknown, next: unknown) {
     : Object.is(previous, next)
 }
 
-export function signal<T>(
-  initial: T,
-  name?: string,
-  // @preview-start
-  field?: string,
-  // @preview-end
-): Signal<T> {
-  const source = coreSignal(
-    initial,
-    // @preview-start
-    field,
-    // @preview-end
-  )
+export function signal<T>(initial: T, name?: string): Signal<T>
+export function signal<T>(initial: T, name?: string, field?: string): Signal<T> {
+  // The JSX compiler supplies the optional draft key only for named fields.
+  const source = (coreSignal as (initial: T, key?: string) => Signal<T>)(initial, field)
   if (name === undefined) return source
   const cell = capture()
   if (!cell) return source

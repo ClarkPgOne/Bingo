@@ -1,6 +1,7 @@
 // Re-run the regression with a longer timing window and an older, pre-regression control.
 import { chromium, firefox, webkit } from 'playwright'
-import { mkdirSync, existsSync, writeFileSync } from 'node:fs'
+import { launchPinned } from './pinned-browsers.mjs'
+import { mkdirSync, writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { createBundler, median } from './bench-browser.mjs'
 import { compile } from '../benchmarks/browsers/baseline-compiler.js'
@@ -40,9 +41,8 @@ const meta = {
   ),
 }
 const browsers = {}
-const chrome = existsSync('/Applications/Google Chrome.app/Contents/MacOS/Google Chrome')
 for (const [engine, driver] of Object.entries({ chrome: chromium, firefox, webkit })) {
-  const browser = await driver.launch(engine === 'chrome' && chrome ? { channel: 'chrome' } : {})
+  const browser = await launchPinned(driver)
   try {
     const page = await browser.newPage({ viewport: { width: 1280, height: 800 } })
     const errors = []

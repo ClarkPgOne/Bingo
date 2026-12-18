@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
-import { existsSync } from 'node:fs'
 import { readdir } from 'node:fs/promises'
 import { chromium, firefox, webkit } from 'playwright'
+import { launchPinned } from './pinned-browsers.mjs'
 import { start } from '../examples/server/preview-static.mjs'
 import { validatePages } from '../examples/server/static.mjs'
 
@@ -31,8 +31,7 @@ const assets = await readdir(new URL('assets/', output))
 for (const file of assets) assert.match(file, /^[\w-]+\.(js|css)$/)
 
 async function checkBrowser(engine, origin) {
-  const chrome = existsSync('/Applications/Google Chrome.app/Contents/MacOS/Google Chrome')
-  const browser = await engine.launch(engine === chromium && chrome ? { channel: 'chrome' } : {})
+  const browser = await launchPinned(engine)
   try {
     const plain = await browser.newPage({ javaScriptEnabled: false })
     plain.setDefaultTimeout(6000)

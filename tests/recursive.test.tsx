@@ -1901,3 +1901,65 @@ it('cancels the first queued branch read when a parent removes it in the same fl
     stop()
   }
 })
+
+it('reconciles a direct leaf after the reader drops its last subscription', async () => {
+  const host = document.createElement('main')
+  const value = signal<Child>('')
+  let live = true
+  let reads = 0
+  const stop = mount(
+    () =>
+      element(
+        'span',
+        {
+          get value() {
+            reads++
+            return live ? value.value : 'done'
+          },
+        },
+        null,
+      ),
+    host,
+  )
+  const span = host.firstChild!
+  const text = span.firstChild!
+  expect(text.nodeType).toBe(3)
+  value.value = 'first'
+  await nextTick()
+  expect(span.firstChild).toBe(text)
+  const strong = document.createElement('strong')
+  value.value = strong
+  await nextTick()
+  expect(strong.parentNode).toBe(span)
+  value.value = 0
+  await nextTick()
+  expect(span.textContent).toBe('0')
+  expect(strong.parentNode).toBeNull()
+  live = false
+  value.value = 'ignored'
+  await nextTick()
+  expect(span.textContent).toBe('done')
+  value.value = 'unobserved'
+  await nextTick()
+  expect(reads).toBe(5)
+  expect(span.textContent).toBe('done')
+  stop()
+})
+
+it('mounts proxied arrays and readers without inspecting their prototype', async () => {
+  const prototype = {
+    getPrototypeOf(): never {
+      throw new Error('Unexpected prototype read')
+    },
+  }
+  const label = signal('ready')
+  const reader = new Proxy(() => label.value, prototype)
+  const children = new Proxy(['prefix ', reader], prototype)
+  const host = document.createElement('main')
+  const stop = mount(() => element('div', null, children), host)
+  expect(host.textContent).toBe('prefix ready')
+  label.value = 'done'
+  await nextTick()
+  expect(host.textContent).toBe('prefix done')
+  stop()
+})

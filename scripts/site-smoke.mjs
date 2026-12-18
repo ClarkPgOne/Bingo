@@ -3,6 +3,7 @@ import { existsSync } from 'node:fs'
 import { mkdir, readFile, readdir } from 'node:fs/promises'
 import { JSDOM } from 'jsdom'
 import { chromium } from 'playwright'
+import { launchPinned } from './pinned-browsers.mjs'
 import { render } from '../tools/site/render.mjs'
 import { start } from './site-preview.mjs'
 
@@ -50,8 +51,7 @@ const server = await start(0, '/bingox/')
 try {
   const origin = server.resolvedUrls.local[0]
   assert.ok(origin.endsWith('/bingox/'))
-  const chrome = existsSync('/Applications/Google Chrome.app/Contents/MacOS/Google Chrome')
-  const browser = await chromium.launch(chrome ? { channel: 'chrome' } : {})
+  const browser = await launchPinned(chromium)
   try {
     const page = await browser.newPage({
       javaScriptEnabled: false,
@@ -87,9 +87,14 @@ try {
     await app.goto(origin)
     await app.locator('.play').click()
     await app.getByRole('button', { name: '+', exact: true }).click()
-    assert.equal(await app.getByRole('button', { name: 'Quote', exact: true }).count(), 0)
+    assert.equal(await app.getByRole('button', { name: 'Quote', exact: true }).count(), 1)
     assert.equal(await app.getByRole('button', { name: 'Props', exact: true }).count(), 1)
     assert.equal(await app.locator('.counter strong').textContent(), '1')
+    await app.getByRole('button', { name: 'Quote', exact: true }).click()
+    const quote = app.getByRole('form', { name: 'Print quote' })
+    await quote.getByLabel('Posters price').fill('14.50')
+    await quote.getByLabel('Posters quantity').fill('3')
+    assert.equal(await quote.locator('.cart-summary strong').textContent(), '$58.50')
     await app.getByRole('button', { name: 'Two-way binding', exact: true }).click()
     await app.getByRole('link', { name: 'Try 1,000 fields' }).click()
     await app.waitForURL(origin + 'playground/grid.html')

@@ -1,8 +1,9 @@
 import { checkAdmin } from './check-admin.mjs'
 import { checkCart } from './check-cart.mjs'
 import { chromium, firefox, webkit } from 'playwright'
+import { launchPinned } from './pinned-browsers.mjs'
 import { preview } from 'vite'
-import { existsSync, readFileSync } from 'node:fs'
+import { readFileSync } from 'node:fs'
 import { mkdir } from 'node:fs/promises'
 import assert from 'node:assert/strict'
 
@@ -17,22 +18,9 @@ const server = url
       preview: { host: '127.0.0.1', port: 0, open: false },
     })
 const origin = url || 'http://127.0.0.1:' + server.httpServer.address().port
-const options = existsSync(chromium.executablePath())
-  ? {}
-  : existsSync('/Applications/Google Chrome.app/Contents/MacOS/Google Chrome')
-    ? { channel: 'chrome' }
-    : { channel: 'chromium' }
 let browser
 try {
-  if (launcher !== chromium) browser = await launcher.launch({ headless: true })
-  else {
-    try {
-      browser = await chromium.launch({ ...options, headless: true })
-    } catch (err) {
-      if (!existsSync('/Applications/Google Chrome.app/Contents/MacOS/Google Chrome')) throw err
-      browser = await chromium.launch({ channel: 'chrome', headless: true })
-    }
-  }
+  browser = await launchPinned(launcher)
   const errors = []
   const page = await browser.newPage({ viewport: { width: 1440, height: 940 }, locale: 'en-US' })
   page.setDefaultTimeout(4500)

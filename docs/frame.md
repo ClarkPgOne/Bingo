@@ -70,9 +70,8 @@ try {
 ## Browser smoke test
 
 Run `npm run build:lib` and then `node scripts/frame-smoke.mjs` from the repository
-root with Playwright’s browser engines installed. On macOS the test uses the
-installed Chrome when available, falling back to Chromium otherwise. It also
-runs in Firefox and WebKit. The test checks an intermediate value in a visible
+root with the locked Playwright builds of Chromium, Firefox and WebKit installed.
+The test checks an intermediate value in a visible
 mounted element, compares the final DOM with a synchronous reference, and checks
 abort and unmount cleanup. It uses real animation frames with a deliberately tiny
 budget to force yielding. No assertion depends on elapsed time or display refresh rate.

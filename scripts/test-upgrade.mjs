@@ -4,30 +4,37 @@ import { createHash } from 'node:crypto'
 import {
   copyFileSync,
   cpSync,
-  existsSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
+  readdirSync,
   rmSync,
   writeFileSync,
 } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { chromium, firefox, webkit } from 'playwright'
+import { launchPinned } from './pinned-browsers.mjs'
 
-// npm dist.integrity for both published 1.0.0 artifacts. Verify before executing either one.
+// Match npm dist.integrity before executing any published code, including offline inputs.
 const integrity = {
-  bingox:
-    'DbJQfsBYsbwAiLUX3lM8Pkq96v6YX5RJ3tPjbHsR5A8kDRGLuuuXG+NuMqpCIoY/c8AZGFsLfXC8ouf9JtoOfA==',
-  'create-bingox':
-    'NnPGUPLONoHnT1olqdcjeXfa9VYY9c+GZhIikQcnAQdRVXM97UMYayT2AGE7FWrdZQ99P2+P7GKMn0KXrpUpFw==',
+  '1.0.0': {
+    bingox:
+      'DbJQfsBYsbwAiLUX3lM8Pkq96v6YX5RJ3tPjbHsR5A8kDRGLuuuXG+NuMqpCIoY/c8AZGFsLfXC8ouf9JtoOfA==',
+    'create-bingox':
+      'NnPGUPLONoHnT1olqdcjeXfa9VYY9c+GZhIikQcnAQdRVXM97UMYayT2AGE7FWrdZQ99P2+P7GKMn0KXrpUpFw==',
+  },
+  '1.1.0': {
+    bingox:
+      'mtw1Z30Jdn1Nu57/raok16KbzZ7xxM4673HvCJpZ9NZpmDdVuB8krz9/uN1jSTPtZLA9igIYc9XKERcsmybsAg==',
+    'create-bingox':
+      '12gEFGtUPbYM72YSwjYsSewBo8VYH+3vssDM8FKeSgn2kUL5Yadifvpy5mEBxS784D9evmfAUzv4d3ACO9xQmw==',
+  },
 }
+const sha512 = (bytes) => createHash('sha512').update(bytes).digest('base64')
 const json = (path) => JSON.parse(readFileSync(path, 'utf8'))
 const { version } = json('package.json')
 const scratch = mkdtempSync(join(tmpdir(), 'bingox-upgrade-'))
-const runtime = join(scratch, 'runtime')
-const app = join(scratch, 'app')
-const copied = join(scratch, 'copied')
 const candidate = resolve('dist/development/npm', version)
 const install = (cwd, ...files) =>
   execFileSync('npm', ['install', '--no-audit', '--no-fund', '--ignore-scripts', ...files], {
@@ -35,8 +42,18 @@ const install = (cwd, ...files) =>
     stdio: 'inherit',
   })
 
-async function baseline(name) {
-  const file = name + '-1.0.0.tgz'
+const reinstall = (cwd, ...flags) =>
+  execFileSync(
+    'npm',
+    ['ci', ...flags, '--offline', '--no-audit', '--no-fund', '--ignore-scripts'],
+    {
+      cwd,
+      stdio: 'inherit',
+    },
+  )
+
+async function baseline(previous, name) {
+  const file = name + '-' + previous + '.tgz'
   let bytes
   if (process.env.BINGOX_BASELINE_DIR) {
     bytes = readFileSync(join(process.env.BINGOX_BASELINE_DIR, file))
@@ -47,27 +64,35 @@ async function baseline(name) {
     assert.ok(response.ok, file + ' HTTP ' + response.status)
     bytes = Buffer.from(await response.arrayBuffer())
   }
-  assert.equal(createHash('sha512').update(bytes).digest('base64'), integrity[name], file)
+  assert.equal(sha512(bytes), integrity[previous][name], file)
   writeFileSync(join(scratch, file), bytes)
 }
 
-function testRuntime(dir, expected, starter) {
-  const files = Object.keys(integrity).map((name) => join(dir, name + '-' + expected + '.tgz'))
-  install(runtime, '--offline', ...files)
-  for (const name of Object.keys(integrity)) {
-    assert.equal(json(join(runtime, 'node_modules', name, 'package.json')).version, expected)
+function testRuntime(root, previous, upgrading) {
+  const runtime = join(root, 'runtime')
+  const dir = upgrading ? candidate : scratch
+  const expected = upgrading ? version : previous
+  const names = Object.keys(integrity[previous])
+  const file = (name) => join(dir, name + '-' + expected + '.tgz')
+  install(runtime, '--offline', ...names.map(file))
+  if (upgrading) reinstall(runtime)
+  const lock = json(join(runtime, 'package-lock.json')).packages
+  for (const name of names) {
+    const path = 'node_modules/' + name
+    assert.equal(json(join(runtime, path, 'package.json')).version, expected)
+    // A checkout can still have the published version number. Check the actual tarball.
+    assert.equal(lock[path].integrity, 'sha512-' + sha512(readFileSync(file(name))), name)
   }
-  execFileSync(process.execPath, ['consumer.mjs'], { cwd: runtime, stdio: 'inherit' })
+  const run = (fixture) =>
+    execFileSync(process.execPath, [fixture], { cwd: runtime, stdio: 'inherit' })
+  run('consumer.mjs')
+  if (previous === '1.1.0') run('consumer-1.1.mjs')
   const cli = join(runtime, 'node_modules/create-bingox/index.mjs')
-  execFileSync(process.execPath, [cli, starter], { cwd: scratch })
+  execFileSync(process.execPath, [cli, upgrading ? 'fresh' : 'app'], { cwd: root })
 }
 
-async function checkBrowser(engine, live, dir) {
-  const fallback =
-    engine === chromium &&
-    !existsSync(engine.executablePath()) &&
-    existsSync('/Applications/Google Chrome.app/Contents/MacOS/Google Chrome')
-  const browser = await engine.launch(fallback ? { channel: 'chrome' } : {})
+async function checkBrowser(engine, live, dir, invoice) {
+  const browser = await launchPinned(engine)
   try {
     const page = await browser.newPage()
     const errors = []
@@ -106,6 +131,21 @@ async function checkBrowser(engine, live, dir) {
     await expectText('Order 42 for Ada')
     await click('Back')
     await expectText('All orders')
+    if (invoice) {
+      await expectText('Standard rate: 9')
+      await expectText('Invoice total: 5')
+      await click('Increase quantity')
+      await expectText('Invoice total: 10')
+      await click('Discount')
+      await expectText('Invoice total: 8')
+      await click('Increase quantity')
+      await expectText('Retry Error: Limit exceeded')
+      await click('Reset quantity')
+      await expectText('Quantity: 1')
+      await click('Retry Error: Limit exceeded')
+      await expectText('Invoice total: 4')
+      await expectText('Standard rate: 9')
+    }
     assert.deepEqual(errors, [])
   } finally {
     await browser.close()
@@ -130,17 +170,29 @@ function verifyInstall(dir, expected, copiedPackages) {
       expected,
       name + ' installed version',
     )
+    if (copiedPackages) {
+      // A file: dependency may be cached with the right version but stale implementation.
+      const source = join(dir, vendor)
+      for (const file of readdirSync(source, { recursive: true })) {
+        if (!/\.(js|d\.ts|css)$/.test(file)) continue
+        assert.ok(
+          readFileSync(join(dir, path, file)).equals(readFileSync(join(source, file))),
+          name + ' stale copy of ' + file,
+        )
+      }
+    }
   }
 }
 
-async function buildApp(expected) {
-  const upgrading = expected === version
-  for (const dir of [app, copied]) {
-    const copies = dir === copied
+async function buildApp(root, previous, upgrading) {
+  const expected = upgrading ? version : previous
+  const invoice = previous === '1.1.0'
+  for (const copies of [false, true]) {
+    const dir = join(root, copies ? 'copied' : 'app')
     const mode = copies ? '--install-links' : '--no-install-links'
     if (upgrading) {
       rmSync(join(dir, 'vendor'), { recursive: true })
-      cpSync(join(scratch, 'fresh/vendor'), join(dir, 'vendor'), { recursive: true })
+      cpSync(join(root, 'fresh/vendor'), join(dir, 'vendor'), { recursive: true })
       if (copies) {
         // npm can reuse stale copies when only the contents of a file: directory change.
         // Transition through links to refresh those entries without deleting the lockfile.
@@ -151,55 +203,69 @@ async function buildApp(expected) {
     install(dir, '--prefer-offline', mode)
     verifyInstall(dir, expected, copies)
     if (upgrading) {
-      execFileSync(
-        'npm',
-        ['ci', mode, '--offline', '--no-audit', '--no-fund', '--ignore-scripts'],
-        {
-          cwd: dir,
-          stdio: 'inherit',
-        },
-      )
+      reinstall(dir, mode)
       verifyInstall(dir, expected, copies)
     }
-    await verifyBuild(dir, expected, upgrading)
+    const verify = async (live) => {
+      execFileSync('npm', ['run', 'build'], { cwd: dir, stdio: 'inherit' })
+      for (const engine of [chromium, firefox, webkit])
+        await checkBrowser(engine, live, dir, invoice)
+      console.log(
+        `Verified ${previous} starter ${upgrading ? 'after upgrade to ' + version : 'as published'} in Chromium, Firefox and WebKit, reactiveProps=${live}, install-links=${copies}`,
+      )
+    }
+    await verify(upgrading || invoice)
+    if (upgrading || invoice) {
+      // Run the same consumer in snapshot mode, then restore its original configuration.
+      const config = join(dir, 'vite.config.ts')
+      const original = readFileSync(config, 'utf8')
+      assert.ok(original.includes('hot: true'))
+      writeFileSync(config, original.replace('hot: true', 'hot: true, reactiveProps: false'))
+      await verify(false)
+      writeFileSync(config, original)
+    }
   }
 }
 
-async function verifyBuild(dir, expected, live) {
-  execFileSync('npm', ['run', 'build'], { cwd: dir, stdio: 'inherit' })
-  for (const engine of [chromium, firefox, webkit]) await checkBrowser(engine, live, dir)
-  console.log(
-    `Verified ${expected} starter in Chromium, Firefox and WebKit, reactiveProps=${live}, install-links=${dir === copied}`,
+async function upgrade(previous) {
+  await Promise.all(Object.keys(integrity[previous]).map((name) => baseline(previous, name)))
+  execFileSync(
+    process.execPath,
+    ['scripts/verify-api.mjs', '--baseline=' + scratch, '--version=' + previous],
+    {
+      stdio: 'inherit',
+    },
   )
+  const root = join(scratch, previous)
+  const runtime = join(root, 'runtime')
+  mkdirSync(runtime, { recursive: true })
+  writeFileSync(join(runtime, 'package.json'), '{"private":true,"type":"module"}')
+  const fixture = (file) => join('tests/fixtures/upgrade', file)
+  copyFileSync(fixture('consumer.mjs'), join(runtime, 'consumer.mjs'))
+  if (previous === '1.1.0')
+    copyFileSync(fixture('consumer-1.1.mjs'), join(runtime, 'consumer-1.1.mjs'))
+  testRuntime(root, previous, false)
+
+  // Extend the actual published starter once, then keep its sources during the upgrade.
+  const app = join(root, 'app')
+  const main = join(app, 'src/main.tsx')
+  const components = previous === '1.1.0' ? ['Orders', 'Invoice'] : ['Orders']
+  let source = readFileSync(main, 'utf8')
+  for (const name of components) {
+    copyFileSync(fixture(name + '.tsx'), join(app, 'src', name + '.tsx'))
+    source =
+      `import { ${name} } from './${name}'\n` + source.replace('</main>', `<${name} /></main>`)
+  }
+  writeFileSync(main, source)
+  cpSync(app, join(root, 'copied'), { recursive: true })
+  await buildApp(root, previous, false)
+
+  testRuntime(root, previous, true)
+  await buildApp(root, previous, true)
 }
 
 try {
-  await Promise.all(Object.keys(integrity).map(baseline))
-  execFileSync(process.execPath, ['scripts/verify-api.mjs', '--baseline=' + scratch], {
-    stdio: 'inherit',
-  })
-  mkdirSync(runtime)
-  writeFileSync(join(runtime, 'package.json'), '{"private":true,"type":"module"}')
-  copyFileSync('tests/fixtures/upgrade/consumer.mjs', join(runtime, 'consumer.mjs'))
-  testRuntime(scratch, '1.0.0', 'app')
-  // Extend the actual published starter before the first build, then upgrade in place.
-  const main = join(app, 'src/main.tsx')
-  const source = readFileSync(main, 'utf8').replace('</main>', '<Orders /></main>')
-  writeFileSync(main, "import { Orders } from './Orders'\n" + source)
-  copyFileSync('tests/fixtures/upgrade/Orders.tsx', join(app, 'src/Orders.tsx'))
-  cpSync(app, copied, { recursive: true })
-  await buildApp('1.0.0')
-
-  testRuntime(candidate, version, 'fresh')
-  await buildApp(version)
-  // Change only the Vite option to recover the old setup snapshots.
-  for (const dir of [app, copied]) {
-    const config = join(dir, 'vite.config.ts')
-    const original = readFileSync(config, 'utf8')
-    assert.ok(original.includes('hot: true'))
-    writeFileSync(config, original.replace('hot: true', 'hot: true, reactiveProps: false'))
-    await verifyBuild(dir, version, false)
-  }
+  for (const previous of Object.keys(integrity)) await upgrade(previous)
 } finally {
   rmSync(scratch, { recursive: true, force: true })
 }

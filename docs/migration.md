@@ -1,23 +1,30 @@
-# Upgrade from BingoX 1.0.0
+# Upgrade from BingoX 1.0 or 1.1
 
-Upgrade to [BingoX 1.1.0](release.md) on an application branch. Keep the old lockfile and any `vendor/` directory together in source control so you can roll back. The main behavior change is that eligible destructured props now stay live by default.
+Try [1.2.0-rc.1](release.md) on an application branch. Save the existing lockfile and any `vendor/` directory together so you can roll back. The candidate adds optional modules and compiler syntax. Existing 1.1 code keeps its prop defaults. For 1.0 applications, also [check prop reads](#check-prop-reads).
 
 ## Upgrade a runtime-only project
 
-If your project installs `bingox` from npm, run `npm install bingox@1.1.0` in the project directory. Explicit `signal` and `computed` code needs no JSX plugin. The standalone package does not include the router or store. If your project uses `file:vendor/core`, follow the starter instructions below.
+Run `npm run test:npm` in the installed candidate checkout. From your application, run `npm install /absolute/path/to/bingox/dist/development/npm/1.2.0-rc.1/bingox-1.2.0-rc.1.tgz` with the path to that checkout. Keep the tarball available for subsequent installs. For the published release, use `npm install bingox@1.1.0` instead. Explicit `signal` and `computed` code needs no JSX plugin. The standalone package does not include the router or store. If your project uses `file:vendor/core`, follow the starter instructions below.
 
 ## Upgrade a starter project
 
-1. From the parent directory of your app, run `npm create bingox@1.1.0 upgrade-sample`. Choose a fresh destination alongside your app. You can also use the [starter archive](release.md#github-release-assets).
+1. From an installed candidate checkout, run `npm run create:app -- ../upgrade-sample` in a fresh location alongside your project. You can also use the [packaged CLI](release.md#create-an-app). For the published release, run `npm create bingox@1.1.0 upgrade-sample` from your app's parent directory.
 2. Compare the generated `package.json`, `tsconfig.json` and `vite.config.ts` with your app. Preserve application-specific options, dependencies and source files. If you edited `vendor/` locally, review the diff before replacing it.
 3. Replace `vendor/core`, `vendor/router`, `vendor/store` and `vendor/vite-plugin` together from the new project. Keep the four `file:vendor/…` dependency paths. A registry runtime installed on top of the vendored one can split the reactive graph.
 4. Run `npm config get install-links` in the app. For the default `false`, run `npm install`. For `true`, npm can keep old copies of local packages when their paths stay the same. Run `npm install --no-install-links` followed by `npm install --install-links` to refresh the existing lockfile and restore copied packages. These flags apply only to each command. If you normally supply `--install-links` on the command line, follow the same two steps and pass it to `npm ci` too.
-5. Run `npm ls bingox @bingox/router @bingox/store @bingox/vite-plugin`. Verify that all four packages show `1.1.0` in both the output and `package-lock.json`. Run `npm ci` and `npm run build`, then run your application tests. Restart the dev server after changing compiler options.
+5. Run `npm ls bingox @bingox/router @bingox/store @bingox/vite-plugin`. Verify that all four packages show the selected version (`1.2.0-rc.1` for the candidate) in both the output and `package-lock.json`. Run `npm ci` and `npm run build`, then run your application tests. Restart the dev server after changing compiler options.
 6. Review the behavior checks below. Commit the four directories, lockfile and any migration changes together. To revert, restore that set from the prior app revision and rerun `npm ci`.
+
+## Check the candidate bindings
+
+- Rebuild server and client entries together. The new [interactive state transforms](interactive-state.md) require the matching compiler. Check for existing `debounce` attributes on bound inputs and `action` attributes on buttons when reviewing generated code.
+- For delayed inputs, validation runs before the model write. Blur or submit flushes a valid draft. Check invalid input and composition with the devices your app supports.
+- Give stored drafts a record and account identifier. Change the schema version when stored data becomes incompatible. Check cancellation and recovery when switching accounts during a save.
+- The [1.1 API surface](api.md#what-changes-in-11) remains available. Start with the versioned 1.1 packages when testing a rollback.
 
 ## Check prop reads
 
-An eligible destructured parameter or top-level `const` destructuring now reads the current value. This includes aliases and literal defaults. A setup assignment keeps the original value. Use an explicit read when that difference affects pricing, validation or event handlers.
+Since 1.1, an eligible destructured parameter or top-level `const` destructuring reads the current value. This includes aliases and literal defaults. A setup assignment keeps the original value. Use an explicit read when that difference affects pricing, validation or event handlers.
 
 ```tsx
 function Summary(props: { title: string }) {
@@ -51,14 +58,17 @@ The switch restores snapshot semantics for destructuring. Other fixes and featur
 
 | Symptom | Check |
 | --- | --- |
+| Cannot resolve `bingox/async`, `bingox/memory` or `bingox/compute` | Verify the candidate runtime and plugin versions. The published 1.1.0 packages predate these entries. |
 | Cannot resolve `bingox/components` or `bingox/errors` | Check the installed version and all four vendor snapshots. The 1.0.0 runtime predates both entries. |
 | A label changed after upgrade | Compare the setup and live reads above. If many components rely on snapshots, enable the compatibility option during migration. |
 | A context is read-only | Give the provider an update callback. Call `useSetter()` during descendant setup. Use [context tracing](communication-debug.md) to identify a closer provider. |
 | A list loses focus or state | Give every row a stable unique key. Keep a single runtime across the router, store and app. |
-| The lockfile still shows 1.0.0 | Check `npm config get install-links` and refresh copied packages as described in step 4. |
+| The lockfile still shows an older version | Check `npm config get install-links` and refresh copied packages as described in step 4. |
 
 ## What the upgrade test covers
 
-`npm run test:upgrade` checks the SHA-512 digests of both published 1.0.0 tarballs before installing them. It tests the [old consumer](../tests/fixtures/upgrade/consumer.mjs) and a [starter with an order screen](../tests/fixtures/upgrade/Orders.tsx) before and after replacement. It covers linked and copied vendor packages, checks a clean install from each updated lockfile and exercises both 1.1 prop modes in Chromium, Firefox and WebKit. Use `BINGOX_BASELINE_DIR` for locally saved archives. The starter's build dependencies must also be cached to run with `npm_config_offline=true`.
+`npm run test:upgrade` verifies the published SHA-512 digests of `bingox` and `create-bingox` at both 1.0.0 and 1.1.0. It checks each runtime and starter before and after replacing the packages, compiles the existing TypeScript consumers and runs the [order screen](../tests/fixtures/upgrade/Orders.tsx). The 1.1.0 starter also runs an [invoice editor](../tests/fixtures/upgrade/Invoice.tsx) covering nested providers, model updates, public handles and error recovery.
+
+The upgrade matrix covers linked and copied dependencies, clean installs from the updated lockfiles and both `reactiveProps` settings on the candidate in Chromium, Firefox and WebKit. The test checks the installed bytes in addition to the version strings. For offline checks, set `BINGOX_BASELINE_DIR` to a directory containing all four published tarballs named `<package>-<version>.tgz`. Cache the starter's build dependencies before setting `npm_config_offline=true`.
 
 Check the [API inventory](api.md) and [larger application workload](application-checks.md) for additional coverage. These fixtures cannot cover every downstream integration.

@@ -2,7 +2,6 @@ import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import {
   cpSync,
-  existsSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -13,18 +12,8 @@ import {
 import { createRequire } from 'node:module'
 import { join, resolve } from 'node:path'
 import { chromium } from 'playwright'
+import { launchPinned } from './pinned-browsers.mjs'
 import { build, createServer } from 'vite'
-
-async function launch() {
-  const chrome = existsSync('/Applications/Google Chrome.app/Contents/MacOS/Google Chrome')
-  const channel = existsSync(chromium.executablePath()) ? undefined : chrome ? 'chrome' : 'chromium'
-  try {
-    return await chromium.launch({ headless: true, channel })
-  } catch (error) {
-    if (!chrome || channel === 'chrome') throw error
-    return chromium.launch({ headless: true, channel: 'chrome' })
-  }
-}
 
 async function exercise(page, url, file, source, panelFile, leafFile) {
   const errors = []
@@ -378,7 +367,7 @@ function App()`,
   let browser
   try {
     await server.listen()
-    browser = await launch()
+    browser = await launchPinned(chromium)
     await exercise(
       await browser.newPage(),
       server.resolvedUrls.local[0],

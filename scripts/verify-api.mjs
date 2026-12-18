@@ -18,21 +18,26 @@ import { marked } from 'marked'
 import ts from 'typescript'
 
 const {
-  values: { baseline },
-} = parseArgs({ options: { baseline: { type: 'string' } } })
+  values: { baseline, version: published },
+} = parseArgs({ options: { baseline: { type: 'string' }, version: { type: 'string' } } })
+if (published !== undefined) {
+  assert(baseline, '--version requires a baseline directory')
+  assert(['1.0.0', '1.1.0'].includes(published), 'Unknown API baseline: ' + published)
+}
 const json = (path) => JSON.parse(readFileSync(path, 'utf8'))
-const version = baseline ? '1.0.0' : json('package.json').version
+const version = baseline ? (published ?? '1.0.0') : json('package.json').version
 const archives = baseline || resolve('dist/development/npm', version)
 
-// One inventory serves readers and CI. Verify the second table against the pinned
-// 1.0.0 artifacts during the upgrade test, then require all its names in 1.1 too.
+// Tables list additions newest first. A published baseline must still have
+// exactly its original entries, values and types, even after promotion.
+const legacy = baseline && version === '1.0.0'
 const tables = marked
   .lexer(readFileSync('docs/api.md', 'utf8'))
   .filter((t) => t.type === 'table' && t.header[0].text === 'Module')
-assert.equal(tables.length, 2)
+assert.equal(tables.length, 3)
 const expected = new Map()
 const names = (cell) => cell.tokens.filter((t) => t.type === 'codespan').map((t) => t.text)
-for (const table of baseline ? [tables[1]] : tables) {
+for (const table of tables.slice(legacy ? 2 : baseline ? 1 : 0)) {
   for (const [entry, runtime, types] of table.rows) {
     const [name] = names(entry)
     const spec = expected.get(name) ?? { values: [], types: [] }
@@ -45,7 +50,8 @@ for (const table of baseline ? [tables[1]] : tables) {
 const dir = mkdtempSync(join(tmpdir(), 'bingox-api-'))
 const modules = join(dir, 'node_modules')
 const file = join(dir, 'inventory.mts')
-const consumer = join(dir, 'legacy-api.tsx')
+const fixtures = ['legacy-api.tsx']
+if (!legacy) fixtures.push('legacy-components.tsx')
 const link = (source, name) => symlinkSync(resolve(source), join(modules, name), 'dir')
 try {
   // Resolve only the packed packages, plus their locked build dependencies.
@@ -114,7 +120,11 @@ try {
     .map((name, i) => 'import * as entry' + i + ' from ' + JSON.stringify(name))
     .join('\n')
   writeFileSync(file, source)
-  copyFileSync('scripts/fixtures/legacy-api.tsx', consumer)
+  const consumers = fixtures.map((name) => {
+    const path = join(dir, name)
+    copyFileSync(join('scripts/fixtures', name), path)
+    return path
+  })
   const probe = join(dir, 'probe.mjs')
   writeFileSync(probe, 'export const load = name => import(name)')
   const { load } = await import(pathToFileURL(probe))
@@ -133,21 +143,23 @@ try {
         {},
       ).code
     for (const name of ['money', 'number']) {
-      assert.throws(
-        () => transform('function Probe(){let n=0;return <input bind:' + name + '={n}/> }'),
-        /BINGO_BINDING/,
-      )
+      const output = transform('function Probe(){let n=0;return <input bind:' + name + '={n}/> }')
+      assert.match(output, /smartInput/)
+      assert.match(output, /Probe:n/)
     }
-    const output = transform(
+    const delayed = transform(
       'function Probe(){let n="";return <input debounce={50} bind:value={n}/> }',
     )
-    assert.doesNotMatch(output, /smartInput|Probe:n/)
-    assert.doesNotMatch(
-      transform('function Probe(){return <button action={save} pending="Busy"/>}'),
-      /aria-busy|onClick/,
+    assert.match(delayed, /smartInput/)
+    const button = transform('function Probe(){return <button action={save} pending="Busy"/>}')
+    assert.match(button, /aria-busy/)
+    assert.match(button, /onClick/)
+    assert.throws(
+      () => transform('function Probe(){let n=0;return <input bind:number={n} bind:money={n}/> }'),
+      /BINGO_FORM_BINDING/,
     )
   }
-  const program = ts.createProgram([file, consumer], {
+  const program = ts.createProgram([file, ...consumers], {
     module: ts.ModuleKind.NodeNext,
     target: ts.ScriptTarget.ES2022,
     jsx: ts.JsxEmit.Preserve,
@@ -187,7 +199,9 @@ try {
   console.log(
     'Verified ' +
       imports.length +
-      ' packed modules, declarations and 1.0.0 consumer types for ' +
+      ' packed modules, declarations and ' +
+      (legacy ? '1.0.0' : '1.0.0 + 1.1.0') +
+      ' consumer types for ' +
       version,
   )
 } finally {
