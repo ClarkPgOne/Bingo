@@ -25,7 +25,17 @@ export function fieldKey(path: NodePath<t.VariableDeclarator>, field: string, fi
   // Keep the key stable across checkouts without exposing absolute build paths.
   const component = t.isIdentifier(id) ? id.name : 'default'
   if (!file) return component + ':' + field
-  const moduleName = file.replaceAll('\\', '/').split('/').slice(-3).join('/')
+  const normalized = file.replaceAll('\\', '/')
+  const absolute = /^(?:[a-z]:)?\//i.test(normalized)
+  const start = absolute ? normalized.indexOf('/src/') : -1
+  // Keep parent feature names for same-named fields in deep module trees.
+  // A relative filename already identifies the module within the project.
+  const moduleName =
+    start >= 0
+      ? normalized.slice(start + 1)
+      : absolute
+        ? normalized.split('/').slice(-3).join('/')
+        : normalized
   return [moduleName, component, field].join(':')
 }
 

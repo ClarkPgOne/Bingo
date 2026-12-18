@@ -1,6 +1,16 @@
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import {
+  chmodSync,
+  utimesSync,
+  symlinkSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { test } from 'node:test'
@@ -38,6 +48,76 @@ function scratch(t) {
   t.after(() => rmSync(root, { recursive: true, force: true }))
   return root
 }
+
+test('offline delivery ignores file order, paths, mtimes and umask but preserves payloads', (t) => {
+  const scratchDir = scratch(t)
+  const pack = (dir, reverse, content) => {
+    const archive = join(scratchDir, dir + '.tar.gz')
+    const root = join(scratchDir, dir, 'BingoX-test')
+    const files = ['a.txt', 'site/index.html', 'packages/nested.tgz']
+    for (const file of reverse ? [...files].reverse() : files) {
+      const target = join(root, file)
+      mkdirSync(dirname(target), { recursive: true })
+      writeFileSync(target, file === 'packages/nested.tgz' ? Buffer.from([0, 255, 1]) : content)
+      chmodSync(target, reverse ? 0o600 : 0o644)
+      utimesSync(target, 0, reverse ? 123456789 : 1750000000)
+    }
+    execFileSync('python3', ['-I', 'scripts/archive.py', root, archive])
+    return readFileSync(archive)
+  }
+  const a = pack('a', false, 'same')
+  assert.deepEqual(a, pack('b', true, 'same'))
+  assert.notDeepEqual(a, pack('c', true, 'changed'))
+  const file = join(scratchDir, 'a.tar.gz')
+  assert.deepEqual(
+    execFileSync('tar', ['-xzOf', file, 'BingoX-test/packages/nested.tgz']),
+    Buffer.from([0, 255, 1]),
+  )
+})
+
+test('offline delivery rejects symlinks instead of embedding a file outside the stage', (t) => {
+  const dir = scratch(t)
+  const root = join(dir, 'BingoX-test')
+  mkdirSync(root)
+  writeFileSync(join(dir, 'outside'), 'private')
+  symlinkSync('../outside', join(root, 'link'))
+  assert.throws(
+    () =>
+      execFileSync('python3', ['-I', 'scripts/archive.py', root, join(dir, 'delivery.tar.gz')], {
+        stdio: 'pipe',
+      }),
+    /Unexpected symlink/,
+  )
+})
+
+test('offline delivery fails when a staged directory cannot be read', (t) => {
+  const dir = scratch(t)
+  const root = join(dir, 'BingoX-test')
+  mkdirSync(join(root, 'site'), { recursive: true })
+  writeFileSync(join(root, 'site/index.html'), 'required')
+  // Simulate a failed scan even when the test runner can bypass file permissions.
+  const script = `
+import runpy
+import sys
+from pathlib import Path
+
+blocked = str(Path(sys.argv[1]) / "site")
+
+def block_scan(event, args):
+    if event in ("os.listdir", "os.scandir") and str(args[0]) == blocked:
+        raise PermissionError("Cannot scan staged site")
+
+sys.addaudithook(block_scan)
+runpy.run_path("scripts/archive.py", run_name="__main__")
+`
+  assert.throws(
+    () =>
+      execFileSync('python3', ['-I', '-c', script, root, join(dir, 'delivery.tar.gz')], {
+        stdio: 'pipe',
+      }),
+    (error) => error.stderr.toString().includes('PermissionError: Cannot scan staged site'),
+  )
+})
 
 test('starter parity checks all CLI and template paths and bytes', (t) => {
   const root = scratch(t)

@@ -1,10 +1,16 @@
 # Upgrade from BingoX 1.0 or 1.1
 
-Try [1.2.0-rc.1](release.md) on an application branch. Save the existing lockfile and any `vendor/` directory together so you can roll back. The candidate adds optional modules and compiler syntax. Existing 1.1 code keeps its prop defaults. For 1.0 applications, also [check prop reads](#check-prop-reads).
+Try [1.2.0-rc.2](release.md) on an application branch. Save the existing lockfile and any `vendor/` directory together so you can roll back. The candidate adds optional modules and compiler syntax. Existing 1.1 code keeps its prop defaults. For 1.0 applications, also [check prop reads](#check-prop-reads).
+
+## Moving from rc.1
+
+Save important draft contents outside the application before switching candidates. Generated field identifiers now include the module path, and nested `Remember` scopes use a more compact encoding. Drafts written with the earlier identifiers may no longer be found. Copy the contents into the new editor and save again. There is no automatic cross-account or cross-scope migration.
+
+Use a stable, unique `key` on each explicit `remember()` field when moving or renaming its module. Keep the same wrapper hierarchy, account, record ID and schema version to address the same draft. Applications upgrading from 1.1.0 have no preview draft data to migrate.
 
 ## Upgrade a runtime-only project
 
-Run `npm run test:npm` in the installed candidate checkout. From your application, run `npm install /absolute/path/to/bingox/dist/development/npm/1.2.0-rc.1/bingox-1.2.0-rc.1.tgz` with the path to that checkout. Keep the tarball available for subsequent installs. For the published release, use `npm install bingox@1.1.0` instead. Explicit `signal` and `computed` code needs no JSX plugin. The standalone package does not include the router or store. If your project uses `file:vendor/core`, follow the starter instructions below.
+Run `npm run test:npm` in the installed candidate checkout. From your application, run `npm install /absolute/path/to/bingox/dist/development/npm/1.2.0-rc.2/bingox-1.2.0-rc.2.tgz` with the path to that checkout. Keep the tarball available for subsequent installs. For the published release, use `npm install bingox@1.1.0` instead. Explicit `signal` and `computed` code needs no JSX plugin. The standalone package does not include the router or store. If your project uses `file:vendor/core`, follow the starter instructions below.
 
 ## Upgrade a starter project
 
@@ -12,7 +18,7 @@ Run `npm run test:npm` in the installed candidate checkout. From your applicatio
 2. Compare the generated `package.json`, `tsconfig.json` and `vite.config.ts` with your app. Preserve application-specific options, dependencies and source files. If you edited `vendor/` locally, review the diff before replacing it.
 3. Replace `vendor/core`, `vendor/router`, `vendor/store` and `vendor/vite-plugin` together from the new project. Keep the four `file:vendor/…` dependency paths. A registry runtime installed on top of the vendored one can split the reactive graph.
 4. Run `npm config get install-links` in the app. For the default `false`, run `npm install`. For `true`, npm can keep old copies of local packages when their paths stay the same. Run `npm install --no-install-links` followed by `npm install --install-links` to refresh the existing lockfile and restore copied packages. These flags apply only to each command. If you normally supply `--install-links` on the command line, follow the same two steps and pass it to `npm ci` too.
-5. Run `npm ls bingox @bingox/router @bingox/store @bingox/vite-plugin`. Verify that all four packages show the selected version (`1.2.0-rc.1` for the candidate) in both the output and `package-lock.json`. Run `npm ci` and `npm run build`, then run your application tests. Restart the dev server after changing compiler options.
+5. Run `npm ls bingox @bingox/router @bingox/store @bingox/vite-plugin`. Verify that all four packages show the selected version (`1.2.0-rc.2` for the candidate) in both the output and `package-lock.json`. Run `npm ci` and `npm run build`, then run your application tests. Restart the dev server after changing compiler options.
 6. Review the behavior checks below. Commit the four directories, lockfile and any migration changes together. To revert, restore that set from the prior app revision and rerun `npm ci`.
 
 ## Check the candidate bindings

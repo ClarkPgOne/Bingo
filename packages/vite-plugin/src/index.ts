@@ -16,8 +16,10 @@ export default function bingo(
 ): Plugin {
   let hot = false
   let dev = false
+  let projectRoot = ''
   return {
     configResolved(config) {
+      projectRoot = config.root ? config.root.replaceAll('\\', '/').replace(/\/$/, '') + '/' : ''
       dev = config.command === 'serve' && !config.isProduction && config.mode !== 'test'
       hot = dev && options.hot === true && config.server.hmr !== false
     },
@@ -40,8 +42,13 @@ export default function bingo(
       const compiled = new URLSearchParams(query).has('compiled')
       let output
       try {
+        // Draft identifiers must survive relocation and distinguish sibling packages.
+        const moduleName =
+          projectRoot && filename.startsWith(projectRoot)
+            ? filename.slice(projectRoot.length)
+            : filename
         output = compile(source, {
-          filename,
+          filename: moduleName,
           automatic: options.automatic,
           reactiveProps: options.reactiveProps,
           debug:
@@ -61,6 +68,10 @@ export default function bingo(
           hot: hot && !context?.ssr && !compiled,
           hotRuntime: hotId,
         })
+        if (output.map && moduleName !== filename)
+          output.map.sources = output.map.sources.map((source) =>
+            source === moduleName ? filename : source,
+          )
       } catch (error) {
         const d = toDiagnostic(error, filename)
         this.error(

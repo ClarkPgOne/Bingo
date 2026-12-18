@@ -113,6 +113,17 @@ it('shares core across starter packages and resolves their declarations', () => 
     })
     const scope: RememberProps = { id: 'line', account: 'demo', version: 2, children: null }
     const candidate = createRoot(dispose => {
+      // URL values can differ from their literal defaults.
+      const page = queryParam.cell('page', 1)
+      const term = queryParam.cell('q', '')
+      const enabled = queryParam.cell('enabled', false)
+      function setFields() {
+        page.value = 2
+        term.value = 'filter'
+        enabled.value = true
+        // @ts-expect-error A numeric parameter must reject arbitrary strings.
+        page.value = 'two'
+      }
       const rows = reactive([{units: 2}, {units: 4}])
       const units = sumBy.track(() => rows, row => row.units)
       const groups = groupBy.track(() => rows, row => row.units)

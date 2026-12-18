@@ -1,6 +1,6 @@
 import { Reaction } from '@bingox/reactivity'
 import { expect, it } from 'vitest'
-import { createDependency, createRoot, onCleanup, signal } from 'bingox'
+import { createDependency, createRoot, effect, flushSync, onCleanup, signal } from 'bingox'
 import { avgBy, countBy, groupBy, sumBy } from 'bingox/compute'
 
 it('matches a complete 10,000-row calculation while reading only affected selectors', () => {
@@ -283,6 +283,85 @@ it('retries only unfinished selectors and drops removed rows from a failed batch
     source[2].value = 12
     expect(total.value).toBe(13)
     expect(reads).toEqual([2, 3, 1])
+    dispose()
+  })
+})
+
+it.each(['source', 'element'])(
+  'discards previous row subscriptions when reading the %s fails',
+  (phase) => {
+    createRoot((dispose) => {
+      const previous = createDependency()
+      const next = createDependency()
+      const status = signal<'old' | 'broken' | 'ready'>('old')
+      const failure = new Error('data unavailable')
+      const total = sumBy.track(
+        () => {
+          if (status.value === 'old') return [previous]
+          if (status.value === 'ready') return [next]
+          if (phase === 'source') throw failure
+          return Object.defineProperty([next, previous], 1, {
+            get() {
+              throw failure
+            },
+          })
+        },
+        (row) => {
+          row.track()
+          return row === previous ? 3 : 5
+        },
+      )
+      const readings: number[] = []
+      effect(() => {
+        try {
+          readings.push(total.value)
+        } catch (error) {
+          if (error !== failure) throw error
+          readings.push(-1)
+        }
+      })
+      status.value = 'broken'
+      flushSync()
+      expect(previous.empty).toBe(true)
+      expect(next.empty).toBe(true)
+      previous.notify()
+      flushSync()
+      status.value = 'ready'
+      flushSync()
+      expect(readings).toEqual([3, -1, 5])
+      expect(next.empty).toBe(false)
+      dispose()
+      expect(next.empty).toBe(true)
+    })
+  },
+)
+
+it('reports both a failed source and failed cleanup while releasing every stale selector', () => {
+  createRoot((dispose) => {
+    const previous = [createDependency(), createDependency()]
+    const phase = signal(0)
+    const failure = new Error('bad source')
+    const cleanup = new Error('bad cleanup')
+    const total = sumBy.track(
+      () => {
+        if (phase.value === 1) throw failure
+        return phase.value === 0 ? previous : []
+      },
+      (row) => {
+        row.track()
+        if (row === previous[0])
+          onCleanup(() => {
+            throw cleanup
+          })
+        return 2
+      },
+    )
+    expect(total.value).toBe(4)
+    phase.value = 1
+    expect(() => total.value).toThrow(expect.objectContaining({ errors: [failure, cleanup] }))
+    expect(previous.every((row) => row.empty)).toBe(true)
+    phase.value = 2
+    expect(total.value).toBe(0)
     dispose()
   })
 })

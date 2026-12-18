@@ -1,4 +1,4 @@
-# BingoX 1.2.0-rc.1
+# BingoX 1.2.0-rc.2
 
 BingoX is a TypeScript UI framework. Its runtime tracks the values each binding reads and updates the corresponding DOM nodes. This ES module includes signals, a scheduler and DOM bindings with no external runtime dependencies.
 
@@ -9,7 +9,7 @@ This release candidate adds optional entries for async actions, draft recovery, 
 In an existing JavaScript or TypeScript project, point npm at your local candidate tarball.
 
 ```sh
-npm install /path/to/bingox-1.2.0-rc.1.tgz
+npm install /path/to/bingox-1.2.0-rc.2.tgz
 ```
 
 For the published runtime, use `npm install bingox@1.1.0`. The following signal example works with either version.
@@ -54,7 +54,7 @@ Each click updates the button text. Call `stop()` when you remove the button.
 JSX and reactive `let` declarations require the matching BingoX compiler. Use Node.js 22.18 or newer. From the directory containing both candidate tarballs, create an app in a new lowercase folder.
 
 ```sh
-npm exec --offline --yes --package="$PWD/create-bingox-1.2.0-rc.1.tgz" -- create-bingox my-app
+npm exec --offline --yes --package="$PWD/create-bingox-1.2.0-rc.2.tgz" -- create-bingox my-app
 cd my-app
 npm install
 npm run dev

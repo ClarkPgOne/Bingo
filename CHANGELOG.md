@@ -1,5 +1,14 @@
 # Changelog
 
+## BingoX 1.2.0-rc.2
+
+This candidate fixes state restoration and cleanup in the [interactive modules](docs/interactive-state.md). The published npm packages remain at 1.1.0.
+
+- Reading a returned thenable no longer subscribes an action to unrelated reactive state. Failed aggregate replacements release obsolete rows and recover when the input becomes readable again.
+- Draft recovery respects later storage changes and avoids duplicate identifiers for same-named fields in sibling modules. Nested identities grow linearly. [Save important preview drafts before upgrading](docs/migration.md#moving-from-rc1).
+- Disposing a router cancels pending query guards and rolls back provisional edits without replacing a newer location. `queryParam.cell` now accepts values of the initial primitive type.
+- The offline bundle uses deterministic archive metadata and fails the build when a staged directory cannot be read.
+
 ## BingoX 1.2.0-rc.1
 
 This local candidate includes the runtime, matching compiler, starter, TypeScript declarations and offline packages. The published npm packages remain at 1.1.0. See the [candidate setup](docs/release.md#create-an-app) and [upgrade guide](docs/migration.md).

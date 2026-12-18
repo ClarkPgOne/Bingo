@@ -148,6 +148,7 @@ export function createRouter(routes: RouteTree, options: RouterOptions = {}): Ro
   let latest: Promise<boolean>
   let running: AbortController | undefined
   let externalPending: Target = null
+  let provisional = false
   let sequence = 0
   let evaluating = false
   let disposed = false
@@ -176,6 +177,15 @@ export function createRouter(routes: RouteTree, options: RouterOptions = {}): Ro
     else history.pushState(null, '', link(url))
     // Notify query models after programmatic writes, redirects and rollbacks.
     // This is distinct from a field edit, which must run the router guards.
+    window.dispatchEvent(new Event('bingox:location'))
+  }
+
+  // A query control owns only its provisional URL. Preserve host state
+  // and the current fragment, and never replace a newer browser location.
+  const queryLink = (url: string) => link(url) + (mode === 'history' ? location.hash : '')
+  function restoreQuery(previous: Target) {
+    if (previous === null || read() !== externalPending) return
+    history.replaceState(history.state, '', queryLink(previous))
     window.dispatchEvent(new Event('bingox:location'))
   }
 
@@ -216,12 +226,16 @@ export function createRouter(routes: RouteTree, options: RouterOptions = {}): Ro
     const external = source !== 'navigate'
     if (disposed) return false
     const previous = untrack(() => current.value)
-    if (!external && externalPending !== null && previous !== null) write(previous, true)
+    if (!external && externalPending !== null && previous !== null) {
+      if (provisional) restoreQuery(previous)
+      else write(previous, true)
+    }
     const old = running
     const controller = new AbortController()
     const { signal: abort } = controller
     running = controller
     externalPending = external ? request : null
+    provisional = source === 'query'
     old?.abort()
     if (abort.aborted) return false
     pending.value = false
@@ -230,6 +244,7 @@ export function createRouter(routes: RouteTree, options: RouterOptions = {}): Ro
     function finish() {
       running = undefined
       externalPending = null
+      provisional = false
       pending.value = false
     }
     // A hash write changes location before the browser sends hashchange.
@@ -244,8 +259,6 @@ export function createRouter(routes: RouteTree, options: RouterOptions = {}): Ro
       }
       return true
     }
-    // A field edit owns the query only. Keep the host's fragment and history state.
-    const queryLink = (url: string) => link(url) + (mode === 'history' ? location.hash : '')
     function rollback() {
       if (previous === null || !external) return
       if (source === 'query') {
@@ -354,9 +367,14 @@ export function createRouter(routes: RouteTree, options: RouterOptions = {}): Ro
     disposed = true
     window.removeEventListener(event, sync)
     window.removeEventListener('bingox:query', sync)
-    running?.abort()
-    running = undefined
-    pending.value = false
+    try {
+      if (provisional) restoreQuery(untrack(() => current.value))
+    } finally {
+      // History can reject a write even after accepting the initial edit.
+      running?.abort()
+      running = undefined
+      pending.value = false
+    }
   })
   start(read(), true, 'browser')
   if (!disposed) {

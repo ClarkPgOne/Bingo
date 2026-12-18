@@ -187,7 +187,11 @@ function transformState(
           kind === 'let' &&
           (t.isStringLiteral(init) || t.isNumericLiteral(init) || t.isBooleanLiteral(init))
         if (primitive && !server)
-          path.node.init.arguments.push(t.stringLiteral(fieldKey(path, id.name)))
+          path.node.init.arguments.push(
+            t.stringLiteral(
+              fieldKey(path, id.name, filename === 'Component.tsx' ? undefined : filename),
+            ),
+          )
       }
       if (providers && init && deep && t.isCallExpression(path.node.init)) {
         const shallow = t.callExpression(helper('signal'), [t.cloneNode(init, true)])

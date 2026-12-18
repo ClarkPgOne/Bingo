@@ -103,8 +103,9 @@ export function action<Args extends unknown[], T>(
     }
     job.sink.notify = finish
     try {
-      const task = untrack(() => callback!.apply(context(signal, job.sink), job.args))
-      watch(task, job.sink)
+      // Promise resolution can read a user-defined then getter synchronously.
+      // Keep that read out of the effect that dispatched the action.
+      untrack(() => watch(callback!.apply(context(signal, job.sink), job.args), job.sink))
     } catch (error) {
       watch(Promise.reject(error), job.sink)
     }

@@ -261,3 +261,27 @@ it('instruments scalar and deep state only in opted-in development modules', () 
   expect(custom).toContain('custom-store')
   expect(custom).toContain('_bg_deepSignal([])')
 })
+
+it('separates drafts in sibling packages without changing Vite source maps', () => {
+  const plugin = bingo()
+  const configure = plugin.configResolved as (cfg: object) => void
+  const transform = plugin.transform as (
+    source: string,
+    id: string,
+  ) => {
+    code: string
+    map: { sources: string[] }
+  }
+  const source = "function Edit(){ let note=''; return <input bind:value={note}/> }"
+  function build(root: string, area: string) {
+    configure({ command: 'build', root, server: {} })
+    const id = root + '/packages/' + area + '/src/shared/Edit.tsx'
+    const { code, map } = transform(source, id)
+    expect(map.sources).toContain(id)
+    expect(code).not.toContain(root)
+    return code
+  }
+  const inventory = build('/tmp/work', 'inventory')
+  expect(inventory).not.toBe(build('/tmp/work', 'orders'))
+  expect(inventory).toBe(build('/opt/app', 'inventory'))
+})

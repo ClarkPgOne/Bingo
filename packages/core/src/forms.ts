@@ -392,11 +392,17 @@ export function queryParam<T extends ParamValue>(
   throw new Error('BingoX: use let field = queryParam(name, initial) in JSX')
 }
 
-queryParam.cell = <T extends ParamValue>(
+// Match the macro's primitive type even when the initial value is a literal.
+function queryCell<T extends ParamValue>(
   name: string,
   initial: T,
+  options?: QueryOptions,
+): Signal<QueryValue<T>>
+function queryCell(
+  name: string,
+  initial: ParamValue,
   options: QueryOptions = {},
-): Signal<T> => {
+): Signal<ParamValue> {
   if (typeof window === 'undefined') return signal(initial)
   const hash = options.mode ? options.mode === 'hash' : location.hash.startsWith('#/')
   function params() {
@@ -406,10 +412,10 @@ queryParam.cell = <T extends ParamValue>(
     const text = params().get(name)
     if (text === null) return initial
     if (typeof initial === 'number')
-      return (text.trim() && Number.isFinite(Number(text)) ? Number(text) : initial) as T
+      return text.trim() && Number.isFinite(Number(text)) ? Number(text) : initial
     if (typeof initial === 'boolean')
-      return (text === 'true' ? true : text === 'false' ? false : initial) as T
-    return text as T
+      return text === 'true' ? true : text === 'false' ? false : initial
+    return text
   }
   const state = signal(current())
   const route = () => (hash ? location.hash.split('?')[0] || '#/' : location.pathname)
@@ -436,7 +442,7 @@ queryParam.cell = <T extends ParamValue>(
     get value() {
       return state.value
     },
-    set value(next: T) {
+    set value(next: ParamValue) {
       if (!active || (typeof next === 'number' && !Number.isFinite(next))) return
       const query = params()
       if (Object.is(state.value, next) && !(Object.is(initial, next) && query.has(name))) return
@@ -468,3 +474,5 @@ queryParam.cell = <T extends ParamValue>(
   queryRevision.set(field, () => (route() === path ? changed.value : revision + 1))
   return field
 }
+
+queryParam.cell = queryCell

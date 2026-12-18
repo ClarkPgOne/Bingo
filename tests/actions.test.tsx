@@ -337,3 +337,58 @@ it('does not subscribe a cancelling effect to the reads of an abort listener', a
   expect(requests).toEqual(['unrelated'])
   stop()
 })
+
+it('keeps thenable inspection from subscribing the caller to request state', async () => {
+  const incidental = signal(0)
+  const response = Promise.resolve(7)
+  const run = vi.fn(() => ({
+    get then() {
+      void incidental.value
+      return response.then.bind(response)
+    },
+  }))
+  const { stop, first } = createRoot((stop) => {
+    const load = action(run)
+    let first!: Promise<number | undefined>
+    effect(() => {
+      first = load()
+    })
+    return { stop, first }
+  })
+  try {
+    expect(await first).toBe(7)
+    incidental.value++
+    await nextTick()
+    expect(run).toHaveBeenCalledTimes(1)
+  } finally {
+    stop()
+  }
+})
+
+it('disables a pending replacement when an abort listener disposes the action owner', async () => {
+  const request = deferred<string>()
+  const calls: string[] = []
+  const load = createRoot((stop) =>
+    action(
+      function (name: string) {
+        calls.push(name)
+        this.signal.addEventListener('abort', stop)
+        return request.promise
+      },
+      { mode: 'latest' },
+    ),
+  )
+  const first = load('one')
+  const next = load('two')
+  request.reject(new Error('discarded'))
+  expect(await Promise.all([first, next, load.retry(), load('three')])).toEqual([
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+  ])
+  expect(calls).toEqual(['one'])
+  expect(load.pending).toBe(false)
+  expect(load.error).toBeUndefined()
+  expect(load.success).toBe(false)
+})

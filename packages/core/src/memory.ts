@@ -36,7 +36,7 @@ const scopeKey = Symbol()
 function parentSettings() {
   return (scopeContext()?.values as { [scopeKey]?: Settings } | undefined)?.[scopeKey]
 }
-const memory = new Map<string, Snapshot>()
+const memory = new Map<string, Snapshot & { previous?: string | null; unverified?: boolean }>()
 const inUse = new Map<string, Set<number>>()
 
 function duration(value?: Lifetime) {
@@ -65,18 +65,18 @@ function slots(settings: Settings, name: string, kind?: 'scroll' | 'auto') {
   // Concurrent instances get distinct slots. A stable explicit key is preferable
   // when rows can be reordered or independently mounted.
   const instances = inUse.get(base) ?? new Set<number>()
-  inUse.set(base, instances)
   let index = instances.size
   if (instances.has(index)) {
     index = 0
     while (instances.has(index)) index++
   }
   const key = index ? base + ':' + index : base
-  instances.add(index)
   onCleanup(() => {
     instances.delete(index)
     if (!instances.size) inUse.delete(base)
   })
+  instances.add(index)
+  inUse.set(base, instances)
   let target: Storage | undefined
   try {
     if (storage === 'local') target = window.localStorage
@@ -85,20 +85,40 @@ function slots(settings: Settings, name: string, kind?: 'scroll' | 'auto') {
     /* Storage can be disabled. Use this tab's memory. */
   }
 
+  function read() {
+    try {
+      return target?.getItem(key)
+    } catch {
+      return undefined
+    }
+  }
   function load() {
     try {
-      // A failed persistent write may have left an older value on disk.
-      const fallback = memory.get(key)
-      const item: Snapshot | null =
-        fallback ?? (target && JSON.parse(target.getItem(key) ?? 'null')) ?? null
-      if (!item || !Number.isFinite(item.expires) || typeof item.data !== 'string') return
+      let fallback = memory.get(key)
+      const stored = read()
       const now = Date.now()
-      if (
+      const expired = (item: Snapshot) =>
         (item.expires && item.expires <= now) ||
         (ttl && (!item.expires || item.expires > now + ttl))
-      ) {
+      // Only shadow the stale item left by a failed write. Another tab may
+      // have replaced or cleared it, even while this fallback was expiring.
+      if (fallback && stored !== undefined) {
+        if (fallback.previous === undefined) {
+          // We could not read the old value when saving. A later first read
+          // can detect further changes, but never proves the disk item is stale.
+          fallback.previous = stored
+          fallback.unverified = true
+        }
+        if (fallback.previous !== stored || (fallback.unverified && expired(fallback))) {
+          memory.delete(key)
+          fallback = undefined
+        }
+      }
+      const item: Snapshot | null = fallback ?? JSON.parse(stored ?? 'null')
+      if (!item || !Number.isFinite(item.expires) || typeof item.data !== 'string') return
+      if (expired(item)) {
         memory.delete(key)
-        target?.removeItem(key)
+        if (stored != null) target?.removeItem(key)
         return
       }
       return item.data
@@ -119,7 +139,7 @@ function slots(settings: Settings, name: string, kind?: 'scroll' | 'auto') {
       }
     }
     memory.delete(key)
-    memory.set(key, snapshot)
+    memory.set(key, target ? { ...snapshot, previous: read() } : snapshot)
     if (memory.size > 1024) memory.delete(memory.keys().next().value!)
   }
   return { load, save }
@@ -267,7 +287,9 @@ export function Remember(props: RememberProps): Child {
   // before any fields are read under the new identity.
   return () => {
     const settings = {
-      id: identity(JSON.stringify([parent?.id, props.id]), props),
+      // Append one complete JSON token per wrapper. Escaping the entire
+      // parent path again at each level makes nested keys grow exponentially.
+      id: (parent?.id ?? '') + identity(JSON.stringify([null, props.id]), props),
       storage: props.storage ?? parent?.storage ?? 'memory',
       ttl: props.ttl ?? parent?.ttl,
     }

@@ -192,7 +192,21 @@ class Aggregate<T, V, R> extends Reaction implements ReadonlySignal<R> {
       try {
         return (this.result = untrack(() => this.refresh()))
       } catch (error) {
-        this.structural = true
+        // A failed source or array getter leaves no valid membership. Release
+        // both the old selectors and partially discovered rows. Keep the source
+        // reaction itself subscribed so corrected data can wake consumers.
+        if (this.structural) {
+          try {
+            this.release()
+          } catch (cleanup) {
+            throw new AggregateError([error, cleanup], 'BingoX: aggregate rollback failed')
+          }
+        } else {
+          // A selector failed after reconciliation. Drop any stale group map,
+          // but retain the queue and subscriptions needed to retry that row.
+          this.result = undefined as R
+          this.structural = true
+        }
         throw error
       } finally {
         this.reading = this.pending = false

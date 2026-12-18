@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest'
-import { flushSync, mount } from 'bingox'
+import { createRoot, flushSync, mount, signal } from 'bingox'
 import { Remember, remember } from 'bingox/memory'
 import { compile } from '@bingox/compiler'
 
@@ -175,4 +175,153 @@ it('excludes constant password aliases from automatic drafts and rejects explici
       ),
     ).toThrow(/password/i)
   }
+})
+
+it.each(['replace', 'clear', 'expire'] as const)(
+  'respects a later storage change after a failed write (%s)',
+  (operation) => {
+    vi.useFakeTimers()
+    function Editor() {
+      let value = remember(0, { key: 'after-quota-' + operation, storage: 'local', ttl: '2s' })
+      return <button onClick={() => value++}>{value}</button>
+    }
+    function open(edit = false) {
+      const host = document.createElement('div')
+      const stop = mount(Editor, host)
+      const restored = host.textContent
+      if (edit) host.querySelector('button')!.click()
+      stop()
+      return restored
+    }
+    expect(open(true)).toBe('0')
+    const key = localStorage.key(0)!
+    const fail = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new DOMException('full', 'QuotaExceededError')
+    })
+    expect(open(true)).toBe('1')
+    fail.mockRestore()
+    expect(open()).toBe('2')
+    if (operation === 'expire') vi.advanceTimersByTime(2000)
+    // Another same-origin document can now replace or clear the persisted value.
+    const replacement = JSON.stringify({ data: '3', expires: Date.now() + 2000 })
+    if (operation === 'clear') localStorage.clear()
+    else localStorage.setItem(key, replacement)
+    expect(open()).toBe(operation === 'clear' ? '0' : '3')
+    expect(localStorage.getItem(key)).toBe(operation === 'clear' ? null : replacement)
+  },
+)
+
+it('keeps nested account scope keys compact and separates each level', () => {
+  function Field() {
+    let value = remember(0, { key: 'depth' })
+    return <button onClick={() => value++}>{value}</button>
+  }
+  function Level(props: { depth: number; name: string }) {
+    return (
+      <Remember id={'part-' + props.depth} account={props.name} version="v1" storage="session">
+        {props.depth ? <Level depth={props.depth - 1} name="nested" /> : <Field />}
+      </Remember>
+    )
+  }
+  const host = document.createElement('div')
+  const stop = mount(() => <Level depth={5} name="outer" />, host)
+  host.querySelector('button')!.click()
+  stop()
+  expect(sessionStorage.key(0)!.length).toBeLessThan(1024)
+  const other = mount(() => <Level depth={5} name="other" />, host)
+  expect(host.textContent).toBe('0')
+  other()
+  const again = mount(() => <Level depth={5} name="outer" />, host)
+  expect(host.textContent).toBe('1')
+  again()
+})
+
+it('does not reserve a draft slot when setup is missing a cleanup owner', () => {
+  const cell = () => remember.cell(signal(0), 'ownerless-draft', { storage: 'session' })
+  createRoot((stop) => {
+    cell().value = 2
+    stop()
+  })
+  expect(cell).toThrow(/onCleanup/)
+  createRoot((stop) => {
+    expect(cell().value).toBe(2)
+    stop()
+  })
+})
+
+it('retains a failed save if the backing store cannot be read', () => {
+  const edit = () => remember.cell(signal(0), 'unreadable', { storage: 'session' })
+  const read = vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
+    throw new DOMException('blocked', 'SecurityError')
+  })
+  const write = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+    throw new DOMException('blocked', 'SecurityError')
+  })
+  createRoot((stop) => {
+    edit().value = 3
+    stop()
+  })
+  createRoot((stop) => {
+    expect(edit().value).toBe(3)
+    stop()
+  })
+  read.mockRestore()
+  write.mockRestore()
+  createRoot((stop) => {
+    const value = edit()
+    expect(value.value).toBe(3)
+    value.value = 4
+    stop()
+  })
+  const key = sessionStorage.key(0)!
+  expect(JSON.parse(sessionStorage.getItem(key)!).data).toBe('4')
+})
+
+it('isolates generated draft names across modules without embedding absolute checkout paths', () => {
+  const source = `import {remember} from 'bingox/memory'
+  function Edit(){
+    let text = ''
+    let rate = remember(1)
+    return <input bind:value={text} data-rate={rate} />
+  }`
+  const readKeys = (root: string, feature: string) => {
+    const filename = root + '/src/' + feature + '/panels/common/Edit.tsx'
+    const { code } = compile(source, { filename })
+    expect(code).not.toContain(root)
+    const keys = [...code.matchAll(/"([^"]*Edit:(?:rate|text))"/g)].map((hit) => hit[1])
+    expect(keys).toHaveLength(2)
+    return keys
+  }
+  const a = readKeys('/build/first', 'sales')
+  const b = readKeys('/build/first', 'purchasing')
+  expect(a[0]).not.toBe(b[0])
+  expect(a[1]).not.toBe(b[1])
+  expect(readKeys('/some/other/checkout', 'sales')).toEqual(a)
+})
+
+it('never removes a later persistent draft when an unreadable fallback expires', () => {
+  vi.useFakeTimers()
+  const edit = () => remember.cell(signal(0), 'unknown-baseline', { storage: 'local', ttl: '2s' })
+  const read = vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
+    throw new DOMException('blocked', 'SecurityError')
+  })
+  const write = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+    throw new DOMException('blocked', 'SecurityError')
+  })
+  createRoot((stop) => {
+    edit().value = 2
+    stop()
+  })
+  const key = write.mock.calls[0][0]
+  read.mockRestore()
+  write.mockRestore()
+  vi.advanceTimersByTime(2000)
+  const newer = JSON.stringify({ data: '3', expires: Date.now() + 2000 })
+  localStorage.setItem(key, newer)
+  createRoot((stop) => {
+    const restored = edit().value
+    stop()
+    expect(restored).toBe(3)
+  })
+  expect(localStorage.getItem(key)).toBe(newer)
 })

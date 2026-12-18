@@ -161,3 +161,134 @@ it.each(['history', 'hash'] as const)(
     expect(host.textContent).toBe('fresh')
   },
 )
+
+for (const mode of ['history', 'hash'] as const) {
+  for (const push of [true, false]) {
+    it('rolls back an unapproved ' + mode + ' query on disposal, push=' + push, async () => {
+      const path = mode === 'history' ? '/draft?tab=order#details' : '/view?host=1#/draft?tab=order'
+      history.replaceState({ page: 3 }, '', path)
+      const length = history.length
+      let guard!: AbortSignal
+      let router!: Router
+      let edit!: () => void
+      const stop = mount(() => {
+        router = createRouter(
+          { '/draft': () => null },
+          {
+            mode,
+            beforeEach: ({ query }, _, signal) => {
+              if (!query.has('search')) return true
+              guard = signal
+              return new Promise<boolean>(() => {})
+            },
+          },
+        )
+        const term = queryParam.cell<string>('search', '', { mode, push })
+        edit = () => {
+          term.value = 'pending'
+        }
+        return null
+      }, document.createElement('main'))
+      edit()
+      expect(router.pending).toBe(true)
+      const pending = router.ready
+      stop()
+      expect(guard.aborted).toBe(true)
+      await expect(pending).resolves.toBe(false)
+      expect(location.href.endsWith(path)).toBe(true)
+      expect(history.state).toEqual({ page: 3 })
+      expect(history.length).toBe(length)
+    })
+  }
+  it('keeps newer host navigation when disposing a pending ' + mode + ' edit', () => {
+    history.replaceState(null, '', mode === 'history' ? '/draft' : '/#/draft')
+    let edit!: () => void
+    const stop = mount(() => {
+      createRouter(
+        { '/draft': () => null },
+        {
+          mode,
+          beforeEach: ({ query }) => (query.has('q') ? new Promise<boolean>(() => {}) : true),
+        },
+      )
+      const q = queryParam.cell<string>('q', '', { mode, push: true })
+      edit = () => {
+        q.value = 'late'
+      }
+      return null
+    }, document.createElement('main'))
+    edit()
+    const newer = mode === 'history' ? '/host?keep=yes#section' : '/host#/new'
+    history.replaceState({ host: true }, '', newer)
+    stop()
+    expect(location.href.endsWith(newer)).toBe(true)
+    expect(history.state).toEqual({ host: true })
+  })
+}
+
+it('keeps a host fragment when navigation interrupts a guarded history edit', async () => {
+  const path = '/settings?tab=open#top'
+  history.replaceState({ section: 2 }, '', path)
+  let router!: Router, edit!: () => void
+  stops.push(
+    mount(() => {
+      router = createRouter(
+        { '/settings': () => null },
+        {
+          mode: 'history',
+          beforeEach: (to) => {
+            if (to.query.has('q')) return new Promise<boolean>(() => {})
+            return to.path !== '/locked'
+          },
+        },
+      )
+      const q = queryParam.cell<string>('q', '', { push: true })
+      edit = () => {
+        q.value = 'later'
+      }
+      return null
+    }, document.createElement('main')),
+  )
+  edit()
+  expect(await router.navigate('/locked')).toBe(false)
+  expect(location.href.endsWith(path)).toBe(true)
+  expect(history.state).toEqual({ section: 2 })
+})
+
+it('settles a pending guard even when history refuses rollback on disposal', async () => {
+  history.replaceState(null, '', '/draft')
+  let guard!: AbortSignal
+  let router!: Router
+  let edit!: () => void
+  const stop = mount(() => {
+    router = createRouter(
+      { '/draft': () => null },
+      {
+        mode: 'history',
+        beforeEach: ({ query }, _, signal) => {
+          if (!query.has('q')) return true
+          guard = signal
+          return new Promise<boolean>(() => {})
+        },
+      },
+    )
+    const term = queryParam.cell('q', '', { mode: 'history' })
+    edit = () => {
+      term.value = 'pending'
+    }
+    return null
+  }, document.createElement('main'))
+  edit()
+  const pending = router.ready
+  const blocked = vi.spyOn(history, 'replaceState').mockImplementation(() => {
+    throw new DOMException('blocked', 'SecurityError')
+  })
+  try {
+    expect(stop).toThrow()
+  } finally {
+    blocked.mockRestore()
+  }
+  expect(guard.aborted).toBe(true)
+  expect(router.pending).toBe(false)
+  await expect(pending).resolves.toBe(false)
+})

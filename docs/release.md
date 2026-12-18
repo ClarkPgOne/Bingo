@@ -1,6 +1,8 @@
-# BingoX 1.2.0-rc.1
+# BingoX 1.2.0-rc.2
 
 This **local release candidate** adds [interactive state](interactive-state.md) to the runtime, starter and offline distribution. The published [1.1.0 release](https://github.com/ClarkPgOne/bingox/releases/tag/v1.1.0) remains available on npm and GitHub. Use a matching candidate compiler and runtime to try the new features.
+
+This revision fixes query cancellation, storage conflicts and cleanup after failed calculations. If you used rc.1, [back up your drafts before upgrading](migration.md#moving-from-rc1). See the [changelog](../CHANGELOG.md) for details.
 
 ## Highlights
 
@@ -23,10 +25,10 @@ npm install
 npm run dev
 ```
 
-Replace `src/main.tsx` with the [order example](interactive-state.md#edit-an-order) to try all four features. Run `npm run build` in the app to type-check and bundle it. To test the exact packaged CLI and runtime, run `npm run test:npm` in the checkout and switch to `dist/development/npm/1.2.0-rc.1/`. On macOS, verify `shasum -a 256 -c SHA256SUMS` there.
+Replace `src/main.tsx` with the [order example](interactive-state.md#edit-an-order) to try all four features. Run `npm run build` in the app to type-check and bundle it. To test the exact packaged CLI and runtime, run `npm run test:npm` in the checkout and switch to `dist/development/npm/1.2.0-rc.2/`. On macOS, verify `shasum -a 256 -c SHA256SUMS` there.
 
-- **New app.** From the parent directory of your new project, run `npm exec --offline --yes --package=/absolute/path/to/create-bingox-1.2.0-rc.1.tgz -- create-bingox sample-app` with the full archive path. Then install dependencies and start Vite inside `sample-app`.
-- **Runtime only.** From an existing project, install the archive with `npm install /absolute/path/to/bingox-1.2.0-rc.1.tgz`. A generated app already contains its own runtime.
+- **New app.** From the parent directory of your new project, run `npm exec --offline --yes --package=/absolute/path/to/create-bingox-1.2.0-rc.2.tgz -- create-bingox sample-app` with the full archive path. Then install dependencies and start Vite inside `sample-app`.
+- **Runtime only.** From an existing project, install the archive with `npm install /absolute/path/to/bingox-1.2.0-rc.2.tgz`. A generated app already contains its own runtime.
 
 ### Published 1.1.0 packages
 
@@ -42,10 +44,10 @@ To create an app from the starter archive, run `npm exec --offline --yes --packa
 
 ### Local archives
 
-From the extracted `BingoX-1.2.0-rc.1` directory, use the included starter to create an app. The starter can run offline with an empty npm cache. Installing the build tools requires registry access or a populated cache.
+From the extracted `BingoX-1.2.0-rc.2` directory, use the included starter to create an app. The starter can run offline with an empty npm cache. Installing the build tools requires registry access or a populated cache.
 
 ```sh
-npm exec --offline --yes --package="$PWD/packages/create-bingox-1.2.0-rc.1.tgz" -- create-bingox my-app
+npm exec --offline --yes --package="$PWD/packages/create-bingox-1.2.0-rc.2.tgz" -- create-bingox my-app
 cd my-app
 npm install
 npm run dev
@@ -57,13 +59,13 @@ The starter includes a versioned snapshot in `vendor/`. Generate a fresh app alo
 
 ### Building from source
 
-From the Git checkout, install the pinned dependencies with `npx pnpm@11.25.0 install --frozen-lockfile` and use `npm run create:app -- ../my-app`. Run `npm run build:delivery` to create `dist/development/BingoX-1.2.0-rc.1.tar.gz` and its SHA-256 file. This command uses npm, tar and Python 3. It never publishes a package. To verify the archive on macOS, use `shasum -a 256 -c BingoX-1.2.0-rc.1.tar.gz.sha256` from the archive's directory.
+From the Git checkout, install the pinned dependencies with `npx pnpm@11.25.0 install --frozen-lockfile` and use `npm run create:app -- ../my-app`. Run `npm run build:delivery` to create `dist/development/BingoX-1.2.0-rc.2.tar.gz` and its SHA-256 file. This command uses npm, tar and Python 3. It never publishes a package. To verify the archive on macOS, use `shasum -a 256 -c BingoX-1.2.0-rc.2.tar.gz.sha256` from the archive's directory.
 
 ### npm packages
 
 The registry build produces two self-contained packages. The `bingox` runtime includes its scheduler, reactivity and DOM bindings. The `create-bingox` starter carries the same runtime, compiler, plugin, router and store in a local template.
 
-Run `npm run test:npm` to build both archives in `dist/development/npm/1.2.0-rc.1/`, verify their hashes and install them offline. Run `npm run test:candidate` for the full [release checks](release-process.md). These commands never publish packages.
+Run `npm run test:npm` to build both archives in `dist/development/npm/1.2.0-rc.2/`, verify their hashes and install them offline. Run `npm run test:candidate` for the full [release checks](release-process.md). These commands never publish packages.
 
 ## Earlier releases
 

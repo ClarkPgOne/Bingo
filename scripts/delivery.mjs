@@ -61,9 +61,10 @@ try {
       notes.slice(notes.indexOf('### Local archives'), notes.indexOf('### Building from source')) +
       '## Explore BingoX\n\nOpen site/index.html for the guides. Serve the site directory with a static HTTP server to run its playground. The static directory holds the pre-rendered example. The devtools directory contains the unpacked Chromium panel. The editor directory provides code snippets.\n',
   )
-  execFileSync('tar', ['-czf', output, '-C', staging, name], {
-    env: { ...process.env, COPYFILE_DISABLE: '1' },
-  })
+  // Stage the complete archive before replacing a previous verified delivery.
+  const archive = join(staging, name + '.tar.gz')
+  execFileSync('python3', ['-I', 'scripts/archive.py', folder, archive])
+  copyFileSync(archive, output)
   const sum = createHash('sha256').update(readFileSync(output)).digest('hex')
   writeFileSync(output + '.sha256', sum + '  ' + name + '.tar.gz\n')
   console.log('Built ' + output + ' (' + sum + ')')

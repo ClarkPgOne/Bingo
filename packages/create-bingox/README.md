@@ -1,4 +1,4 @@
-# Create a BingoX 1.2.0-rc.1 app
+# Create a BingoX 1.2.0-rc.2 app
 
 `create-bingox` generates a TypeScript app with JSX, Vite and the BingoX compiler. To add signals to an existing JavaScript or TypeScript project, see the [BingoX runtime](https://www.npmjs.com/package/bingox).
 
@@ -7,7 +7,7 @@
 The local candidate CLI includes a matching runtime, compiler, router and store. Use Node.js 22.18 or newer and a new lowercase folder name. From the directory containing the candidate tarball, run the following commands.
 
 ```sh
-npm exec --offline --yes --package="$PWD/create-bingox-1.2.0-rc.1.tgz" -- create-bingox my-app
+npm exec --offline --yes --package="$PWD/create-bingox-1.2.0-rc.2.tgz" -- create-bingox my-app
 cd my-app
 npm install
 npm run dev

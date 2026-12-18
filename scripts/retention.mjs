@@ -4,7 +4,7 @@ import * as current from 'bingox'
 import { createContext } from 'bingox/components'
 import { action } from 'bingox/async'
 import { createRouter } from '@bingox/router'
-import { sumBy } from 'bingox/compute'
+import { groupBy, sumBy } from 'bingox/compute'
 import * as before from '../benchmarks/complex/before-core.js'
 import { reactive } from '@bingox/store'
 
@@ -413,6 +413,35 @@ function abandonedAction() {
     return refs
   })
 }
+// A failed selector must not leave the previous result map pinning deleted
+// records. Keep each aggregate live until after collection and retry.
+function failedGroup() {
+  return current.createRoot((dispose) => {
+    const rows = current.signal([{ category: 'initial' }])
+    const groups = groupBy.track(
+      () => rows.value,
+      (row) => {
+        if (row.category === 'invalid') throw new Error('invalid group')
+        return row.category
+      },
+    )
+    const ref = new WeakRef(groups.value.get('initial')[0])
+    rows.value = [{ category: 'invalid' }]
+    assert.throws(() => groups.value, /invalid group/)
+    return { rows, groups, dispose, ref }
+  })
+}
+const failedGroups = Array.from({ length: count }, failedGroup)
+const staleGroups = await retained(failedGroups.map((item) => item.ref))
+console.log('failed group replacements', staleGroups + '/' + count, 'old records still reachable')
+assert.equal(staleGroups, 0, 'failed aggregate retained old group rows')
+for (const { rows, groups, dispose } of failedGroups) {
+  rows.value = [{ category: 'recovered' }]
+  assert.equal(groups.value.get('recovered').length, 1)
+  dispose()
+}
+failedGroups.length = 0
+
 const abandoned = Array.from({ length: count }, abandonedAction).flat()
 const retainedActions = await retained(abandoned)
 console.log(
