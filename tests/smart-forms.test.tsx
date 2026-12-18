@@ -316,6 +316,75 @@ it('validates drafts immediately and flushes only the submitting form before han
   expect(vi.getTimerCount()).toBe(0)
 })
 
+it.each(['explicit', 'implicit'])(
+  'blocks submit handlers during %s composition and flushes the next valid submit',
+  (mode) => {
+    vi.useFakeTimers()
+    const saved = vi.fn()
+    const note = signal('original')
+    const host = document.createElement('div')
+    const stop = mount(
+      () => (
+        <form
+          onSubmit={(event) => {
+            event.preventDefault()
+            saved(note.value)
+          }}
+        >
+          <input bind:value={note.value} debounce={100} />
+        </form>
+      ),
+      host,
+    )
+    const field = host.querySelector('input')!
+    const form = field.form!
+    if (mode === 'explicit') field.dispatchEvent(new CompositionEvent('compositionstart'))
+    field.value = 'caf'
+    field.dispatchEvent(new InputEvent('input', { isComposing: true }))
+    const attempt = new SubmitEvent('submit', { bubbles: true, cancelable: true })
+    expect(form.dispatchEvent(attempt)).toBe(false)
+    expect(saved).not.toHaveBeenCalled()
+    expect(note.value).toBe('original')
+    expect(field.value).toBe('caf')
+
+    field.value = 'café'
+    if (mode === 'explicit') field.dispatchEvent(new CompositionEvent('compositionend'))
+    field.dispatchEvent(new InputEvent('input'))
+    form.requestSubmit()
+    expect(saved.mock.calls).toEqual([['café']])
+    expect(vi.getTimerCount()).toBe(0)
+    stop()
+  },
+)
+
+it('keeps formatted money valid when compositionend triggers blur before the input echo', () => {
+  vi.useFakeTimers()
+  const cents = signal(250)
+  const host = document.createElement('div')
+  document.body.append(host)
+  const stop = mount(() => <input bind:money={cents.value} debounce={100} />, host)
+  const field = host.querySelector('input')!
+  field.addEventListener('compositionend', () => field.blur(), { once: true })
+  field.focus()
+  field.dispatchEvent(new CompositionEvent('compositionstart'))
+  field.value = '3.75'
+  field.dispatchEvent(new InputEvent('input', { isComposing: true }))
+  field.dispatchEvent(new CompositionEvent('compositionend'))
+  expect(cents.value).toBe(375)
+  expect(field.value).toBe('$3.75')
+  field.dispatchEvent(new InputEvent('input'))
+  expect(field.validity.customError).toBe(false)
+  expect(field.value).toBe('$3.75')
+  vi.advanceTimersByTime(1)
+  expect(vi.getTimerCount()).toBe(0)
+  field.focus()
+  input(field, '4.25')
+  field.blur()
+  expect(cents.value).toBe(425)
+  expect(field.value).toBe('$4.25')
+  stop()
+})
+
 it('flushes money when composition ends after blur and ignores the trailing input echo', async () => {
   vi.useFakeTimers()
   function Invoice() {
@@ -518,4 +587,39 @@ it.each([0, 50])('does not write after a codec unmounts its owner with a delay o
   input(host.querySelector('input')!, '6')
   expect(vi.getTimerCount()).toBe(0)
   expect(value.value).toBe(4)
+})
+
+it('recovers on refocus after an interrupted composition with no end event', () => {
+  vi.useFakeTimers()
+  const draft = signal('saved')
+  const saved = vi.fn()
+  const host = document.createElement('div')
+  document.body.append(host)
+  const stop = mount(
+    () => (
+      <form
+        onSubmit={(event) => {
+          event.preventDefault()
+          saved(draft.value)
+        }}
+      >
+        <input bind:value={draft.value} debounce={100} />
+      </form>
+    ),
+    host,
+  )
+  const field = host.querySelector('input')!
+  field.focus()
+  field.dispatchEvent(new CompositionEvent('compositionstart'))
+  input(field, 'unfinished')
+  field.blur()
+  field.form!.requestSubmit()
+  expect(saved).not.toHaveBeenCalled()
+  expect(draft.value).toBe('saved')
+  field.focus()
+  expect(field.value).toBe('saved')
+  input(field, 'fresh')
+  field.form!.requestSubmit()
+  expect(saved.mock.calls).toEqual([['fresh']])
+  stop()
 })

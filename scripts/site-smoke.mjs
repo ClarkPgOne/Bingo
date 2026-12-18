@@ -30,6 +30,21 @@ for (const file of await readdir(root)) {
   assert.equal(document.querySelector('script'), null, file)
   docs.set(file, document)
 }
+const { version } = JSON.parse(await readFile('package.json', 'utf8'))
+const sourceRef = version.includes('-') ? 'codex/dev' : 'v' + version
+const github = 'https://github.com/ClarkPgOne/bingox/blob/' + sourceRef + '/'
+for (const [page, file] of [
+  ['migration', 'tests/fixtures/upgrade/Invoice.tsx'],
+  ['interactive-state', 'examples/order-editor/Orders.tsx'],
+]) {
+  const document = docs.get(page + '.html')
+  assert.ok(existsSync(file))
+  assert.ok(document.querySelector('a[href="' + github + file + '"]'), file)
+  assert.equal(
+    document.querySelector('footer a')?.getAttribute('href'),
+    github + 'docs/' + page + '.md',
+  )
+}
 for (const file of await readdir('docs')) {
   if (file.endsWith('.md')) assert.ok(docs.has(file.slice(0, -3) + '.html'), file)
 }

@@ -290,7 +290,12 @@ export function smartInput(
     function submit(event: Event) {
       if (event.target !== node.form) return
       if (!composing) flush()
-      if (composing || node.validity.customError) event.preventDefault()
+      if (composing || node.validity.customError) {
+        // Cancel both native submission and the application's submit handler.
+        // Preventing the default alone still lets JSX handlers save stale data.
+        event.preventDefault()
+        event.stopImmediatePropagation()
+      }
     }
     function watchSubmit() {
       // Forms can live in a shadow root or a detached tree. Only an active
@@ -345,6 +350,14 @@ export function smartInput(
     })
     listen(node, 'focus', () => {
       editing = true
+      if (blurred && composing) {
+        // A keyboard can close without an end event. Wait through blur for a
+        // late commit, then abandon only the interrupted preedit on refocus.
+        composing = undefined
+        cancel()
+        previous = untrack(current)
+        display(previous.value)
+      }
       blurred = false
       if (codec.edit && !pending && !composing && !node.validity.customError) {
         // A browser can select the whole formatted string before firing focus.
@@ -360,7 +373,12 @@ export function smartInput(
         return
       }
       if (pending) flush()
-      if (!node.validity.customError) display(current().value)
+      if (!node.validity.customError) {
+        display(current().value)
+        // A trailing input can follow compositionend and a synchronous blur.
+        // The displayed currency is now formatted, no longer the raw edit.
+        if (echo !== undefined) echo = node.value
+      }
     })
     onCleanup(() => {
       disposed = true

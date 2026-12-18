@@ -285,3 +285,45 @@ it('separates drafts in sibling packages without changing Vite source maps', () 
   expect(inventory).not.toBe(build('/tmp/work', 'orders'))
   expect(inventory).toBe(build('/opt/app', 'inventory'))
 })
+
+it('keeps external draft fields separate from siblings and local files across checkouts', () => {
+  const debug = vi.fn((file: string) => file.endsWith('Edit.tsx'))
+  const plugin = bingo({ debug })
+  const configure = plugin.configResolved as (cfg: object) => void
+  const transform = plugin.transform as (
+    source: string,
+    id: string,
+  ) => { code: string; map: { sources: string[] } }
+  const source = `import { remember } from 'bingox/memory'
+    function Edit(){
+      let note = ''
+      let qty = remember(1)
+      return <input bind:value={note} data-qty={qty} />
+    }`
+  function fields(root: string, id: string) {
+    configure({ command: 'serve', root, server: {} })
+    const { code, map } = transform(source, id + '?v=1')
+    expect(debug).toHaveBeenLastCalledWith(id)
+    expect(map.sources).toContain(id)
+    expect(code).not.toContain('private-user')
+    const keys = [...code.matchAll(/"([^"]*Edit:(?:note|qty))"/g)].map((hit) => hit[1])
+    expect(keys).toHaveLength(2)
+    return keys
+  }
+  const root = '/home/private-user/project/app'
+  const local = fields(root, root + '/src/shared/Edit.tsx')
+  expect(local).toEqual(['src/shared/Edit.tsx:Edit:note', 'src/shared/Edit.tsx:Edit:qty'])
+  const orders = fields(root, '/home/private-user/project/orders/src/shared/Edit.tsx')
+  const sales = fields(root, '/home/private-user/project/sales/src/shared/Edit.tsx')
+  expect(new Set([...local, ...orders, ...sales]).size).toBe(6)
+  expect(fields('/checkout/app/', '/checkout/orders/src/shared/Edit.tsx')).toEqual(orders)
+  expect(fields('/checkout/app', '/checkout/app/../orders/src/shared/Edit.tsx')).toEqual(orders)
+  expect(fields('C:\\repo\\app', 'c:/repo/orders/src/shared/Edit.tsx')).toEqual(orders)
+  expect(fields('//host/share/app', '//host/share/orders/src/shared/Edit.tsx')).toEqual(orders)
+  const other = fields('C:/repo/app', 'D:/private-user/orders/src/shared/Edit.tsx')
+  expect(other).not.toEqual(fields('C:/repo/app', 'E:/private-user/orders/src/shared/Edit.tsx'))
+  expect(fields(root, 'virtual:Edit.tsx')).toEqual([
+    'virtual:Edit.tsx:Edit:note',
+    'virtual:Edit.tsx:Edit:qty',
+  ])
+})

@@ -8,6 +8,7 @@ import { buildSite } from './release-files.mjs'
 import { escape, render, repo } from '../tools/site/render.mjs'
 
 const { version } = JSON.parse(await readFile('package.json', 'utf8'))
+const sourceRef = version.includes('-') ? 'codex/dev' : 'v' + version
 const groups = [
   [
     'Start',
@@ -87,7 +88,7 @@ for (const file of (await readdir('docs')).sort()) {
 }
 const pages = new Map()
 for (const [source, file] of sources) {
-  const page = render(await readFile(source, 'utf8'), source, sources)
+  const page = render(await readFile(source, 'utf8'), source, sources, sourceRef)
   const slug = file.slice(0, -5)
   if (!Object.hasOwn(labels, slug)) labels[slug] = page.title
   pages.set(slug, { source, ...page })
@@ -137,7 +138,7 @@ function documentFor(slug, { source, title, contents, html }) {
     <details><summary>Browse documentation</summary><nav aria-label="All topics">${nav}</nav></details>
     <main id="content">
       <article>${html}</article>
-      <footer><a href="${repo}/blob/main/${source}">View source ↗</a></footer>
+      <footer><a href="${repo}/blob/${escape(sourceRef)}/${source}">View source ↗</a></footer>
       <nav class="pager" aria-label="Adjacent topics">
         <div>${prev ? 'Previous' + link(prev) : ''}</div>
         <div>${next ? 'Next' + link(next) : ''}</div>

@@ -20,8 +20,27 @@ The test enables mobile viewport handling and touch input in fresh browser conte
 | 844 × 390              | Resize the same page to landscape, reverse the cart and add a pencil.                           | The original notebook input moves to the second row with quantity 2. The new total is $34.                 |
 | 320 × 740              | Remove the reordered notebook, ink pen and pencil, then reset.                                  | Totals fall to $13, $5 and $0. Reverse disables for one item. Reset restores $23 and quantity 1.           |
 
+## Input method regression tests
+
+Run `npm run test:interactions` from the installed checkout. The suite mounts and hydrates a compiled editor in Chromium, Firefox and WebKit. It replays explicit and implicit composition, attempts submission during preedit, commits the completed value, and checks currency validation when blur comes before or after composition end. The Chromium run also sends preedit updates, a commit and a cancellation through the browser input protocol. The event replay checks refocusing a field whose keyboard closed without a composition end event. It checks trusted preedit input and the final submitted value. The protocol may mark the final composition event as untrusted.
+
+These tests use a narrow desktop browser viewport and synthetic events or browser input commands. They do not choose candidates from a mobile operating system keyboard.
+
 ## Physical validation
 
 These results describe desktop browser emulation. Playwright sends touch taps and keyboard events. The viewport change exercises responsive layout. It does not reproduce a physical rotation, software keyboard, IME composition, browser chrome, safe areas or a device's CPU, memory and display timing.
 
 Before reporting device support, repeat the flows on real Android Chrome and iOS Safari. Check numeric keyboard entry, paste and composition, rotation with the keyboard open, scrolling to the focused field and reachability of the remove buttons. Record the device model, OS, browser version and any failures separately. This script produces no physical-device performance, memory or FPS measurements.
+
+
+### Device checklist for the release candidate
+
+Keep each row pending until a person performs it on hardware. Use disposable data and test both a newly mounted form and a hydrated editor. For each run, record the exact build, device model, OS, browser, keyboard name and language, active mode, result and any unexpected event order. Avoid logging entered text or personal data.
+
+| Step | Expected result | Android Chrome | iOS Safari |
+| --- | --- | --- | --- |
+| Select a phonetic keyboard. In the order note, type a multi-syllable word, change the highlighted candidate and try to submit before confirming it. | No stale order is sent while composition remains active. If the keyboard accepts a candidate first, only the finished text may be saved. | Pending | Pending |
+| Confirm a candidate, then press Save immediately. Repeat with the keyboard action key. | The submitted note matches the visible text exactly once. A keyboard action that only confirms a candidate does not create a second save. | Pending | Pending |
+| Cancel composition, clear the field and enter a different word. Paste text and change focus. | Canceled text stays out of the saved note. The new value survives blur and save. | Pending | Pending |
+| Enter a decimal in the price field. Move focus while composing, then repeat after confirming. Try an incomplete decimal. | Valid amounts display once in the configured currency. Incomplete input remains editable and cannot be saved. | Pending | Pending |
+| Rotate with the keyboard open. Scroll to the active field. Switch accounts while an edit is waiting, then return. | Controls remain reachable. No pending write lands in the other account. | Pending | Pending |

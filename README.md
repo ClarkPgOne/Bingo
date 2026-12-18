@@ -1,4 +1,4 @@
-# BingoX 1.2.0-rc.2
+# BingoX 1.2.0-rc.3
 
 **Write state with `let`. Update the DOM where the value changes.**
 
@@ -6,7 +6,7 @@ BingoX is a TypeScript UI framework. Its JSX compiler turns components into DOM 
 
 [Getting started](docs/getting-started.md) · [Components and APIs](docs/guide.md) · [Runtime on npm](https://www.npmjs.com/package/bingox) · [Starter on npm](https://www.npmjs.com/package/create-bingox) · [Release notes](docs/release.md)
 
-**This checkout is a release candidate.** The npm commands below install 1.1.0. If you tried rc.1, [save your drafts before upgrading](docs/migration.md#moving-from-rc1). To try the new order editor, [create an app from this checkout](#create-a-standalone-application).
+**This checkout is a release candidate.** The npm commands below install 1.1.0. If you tried rc.1 or rc.2, [save your drafts before upgrading](docs/migration.md#moving-from-rc2). To try the new order editor, [create an app from this checkout](#create-a-standalone-application).
 
 ## Start here
 
@@ -99,10 +99,10 @@ Read the [component and API guide](docs/guide.md), [compiler diagnostics and com
 
 ## Run the playground
 
-The following commands run the examples in the framework repository. The workspace uses pnpm for installation and npm for scripts.
+These commands use the development branch for the candidate. The default branch and the npm starter still track 1.1.0. The workspace uses pnpm for installation and npm for scripts.
 
 ```sh
-git clone https://github.com/ClarkPgOne/bingox.git
+git clone --branch codex/dev https://github.com/ClarkPgOne/bingox.git
 cd bingox
 npx pnpm@11.25.0 install --frozen-lockfile
 npm run dev
@@ -127,7 +127,7 @@ npm install
 npm run dev
 ```
 
-The local starter snapshots the 1.2.0-rc.2 packages into `vendor/`. Later framework edits do not automatically update that copy. Try the [order editor](docs/interactive-state.md) in `src/main.tsx`. The [release guide](docs/release.md) explains how to install from local tarballs and the [upgrade guide](docs/migration.md) covers existing 1.0 and 1.1 apps.
+The local starter snapshots the 1.2.0-rc.3 packages into `vendor/`. Later framework edits do not automatically update that copy. Try the [order editor](docs/interactive-state.md) in `src/main.tsx`. The [release guide](docs/release.md) explains how to install from local tarballs and the [upgrade guide](docs/migration.md) covers existing 1.0 and 1.1 apps.
 
 ## Repository layout
 

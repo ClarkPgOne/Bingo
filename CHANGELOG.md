@@ -1,5 +1,14 @@
 # Changelog
 
+## BingoX 1.2.0-rc.3
+
+This candidate fixes form submission during composition and isolates drafts for modules outside the Vite root. The published runtime and starter remain at 1.1.0.
+
+- [Smart inputs](docs/interactive-state.md#input-bindings-and-query-parameters) block the form's save handler during text composition. A trailing input after blur no longer invalidates a formatted amount. Refocusing after an interrupted composition restores the last committed value.
+- The Vite plugin separates generated field identifiers for external files from project-local ones. [Back up preview drafts](docs/migration.md#moving-from-rc2) before switching builds.
+- The [upgrade guide](docs/migration.md) and tests now cover restoring 1.0.0 and 1.1.0 application revisions in both npm install modes. The candidate site links to the matching development examples.
+- Automated [keyboard checks](docs/mobile.md#input-method-regression-tests) cover direct mount and hydration. Physical Android and iOS keyboard verification remains pending.
+
 ## BingoX 1.2.0-rc.2
 
 This candidate fixes state restoration and cleanup in the [interactive modules](docs/interactive-state.md). The published npm packages remain at 1.1.0.

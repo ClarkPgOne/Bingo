@@ -23,7 +23,7 @@ markdown.use({
   },
 })
 
-function href(source, raw, files) {
+function href(source, raw, files, ref) {
   if (!raw || raw.startsWith('//') || raw.includes('\\')) return null
   let url
   try {
@@ -41,11 +41,11 @@ function href(source, raw, files) {
   if (name.endsWith('.md')) throw new Error('Missing page in ' + source + ': ' + name)
   if (name === 'examples/playground/grid.html') return './playground/grid.html'
   if (name === 'examples/playground/index.html') return './playground/'
-  const path = ['benchmarks', 'tests'].includes(name) ? '/tree/main/' : '/blob/main/'
-  return repo + path + name + url.hash
+  const path = ['benchmarks', 'tests'].includes(name) ? '/tree/' : '/blob/'
+  return repo + path + ref + '/' + name + url.hash
 }
 
-export function render(body, source, files) {
+export function render(body, source, files, ref = 'main') {
   // Parse in an inert template, then serialize only approved markup and generated attributes.
   const fragment = JSDOM.fragment(markdown.parse(body))
   const contents = []
@@ -58,7 +58,7 @@ export function render(body, source, files) {
     const inner = Array.from(node.childNodes, serialize).join('')
     let attributes = ''
     if (tag === 'a') {
-      const target = href(source, node.getAttribute('href'), files)
+      const target = href(source, node.getAttribute('href'), files, ref)
       if (!target) return inner
       attributes = ' href="' + escape(target) + '"'
     }

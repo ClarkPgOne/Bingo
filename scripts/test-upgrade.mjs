@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import {
+  appendFileSync,
   copyFileSync,
   cpSync,
   mkdirSync,
@@ -36,6 +37,8 @@ const json = (path) => JSON.parse(readFileSync(path, 'utf8'))
 const { version } = json('package.json')
 const scratch = mkdtempSync(join(tmpdir(), 'bingox-upgrade-'))
 const candidate = resolve('dist/development/npm', version)
+const starterPackages = ['bingox', '@bingox/router', '@bingox/store', '@bingox/vite-plugin']
+const linkMode = (copies) => (copies ? '--install-links' : '--no-install-links')
 const install = (cwd, ...files) =>
   execFileSync('npm', ['install', '--no-audit', '--no-fund', '--ignore-scripts', ...files], {
     cwd,
@@ -51,6 +54,20 @@ const reinstall = (cwd, ...flags) =>
       stdio: 'inherit',
     },
   )
+
+// Save the application revision, leaving the installed candidate in place for npm ci to replace.
+function snapshot(dir) {
+  const saved = dir + '-original'
+  const files = readdirSync(dir).filter((file) => file !== 'node_modules' && file !== 'dist')
+  mkdirSync(saved)
+  for (const file of files) cpSync(join(dir, file), join(saved, file), { recursive: true })
+  return () => {
+    for (const file of files) {
+      rmSync(join(dir, file), { recursive: true })
+      cpSync(join(saved, file), join(dir, file), { recursive: true })
+    }
+  }
+}
 
 async function baseline(previous, name) {
   const file = name + '-' + previous + '.tgz'
@@ -68,14 +85,16 @@ async function baseline(previous, name) {
   writeFileSync(join(scratch, file), bytes)
 }
 
-function testRuntime(root, previous, upgrading) {
+function testRuntime(root, previous, stage) {
+  const upgrading = stage === 'upgrade'
   const runtime = join(root, 'runtime')
   const dir = upgrading ? candidate : scratch
   const expected = upgrading ? version : previous
   const names = Object.keys(integrity[previous])
   const file = (name) => join(dir, name + '-' + expected + '.tgz')
-  install(runtime, '--offline', ...names.map(file))
-  if (upgrading) reinstall(runtime)
+  if (stage !== 'rollback') install(runtime, '--offline', ...names.map(file))
+  if (stage !== 'baseline') reinstall(runtime)
+  execFileSync('npm', ['ls', ...names], { cwd: runtime, stdio: 'inherit' })
   const lock = json(join(runtime, 'package-lock.json')).packages
   for (const name of names) {
     const path = 'node_modules/' + name
@@ -87,6 +106,10 @@ function testRuntime(root, previous, upgrading) {
     execFileSync(process.execPath, [fixture], { cwd: runtime, stdio: 'inherit' })
   run('consumer.mjs')
   if (previous === '1.1.0') run('consumer-1.1.mjs')
+  if (stage === 'rollback') {
+    console.log(`Restored ${previous} runtime and verified the original consumers`)
+    return
+  }
   const cli = join(runtime, 'node_modules/create-bingox/index.mjs')
   execFileSync(process.execPath, [cli, upgrading ? 'fresh' : 'app'], { cwd: root })
 }
@@ -153,10 +176,14 @@ async function checkBrowser(engine, live, dir, invoice) {
 }
 
 function verifyInstall(dir, expected, copiedPackages) {
+  execFileSync('npm', ['ls', linkMode(copiedPackages), ...starterPackages], {
+    cwd: dir,
+    stdio: 'inherit',
+  })
   const lock = json(join(dir, 'package-lock.json')).packages
   const manifest = json(join(dir, 'package.json'))
   const dependencies = { ...manifest.dependencies, ...manifest.devDependencies }
-  for (const name of ['bingox', '@bingox/router', '@bingox/store', '@bingox/vite-plugin']) {
+  for (const name of starterPackages) {
     const dependency = dependencies[name]
     assert.match(dependency, /^file:vendor\//)
     const path = 'node_modules/' + name
@@ -189,10 +216,13 @@ async function buildApp(root, previous, upgrading) {
   const invoice = previous === '1.1.0'
   for (const copies of [false, true]) {
     const dir = join(root, copies ? 'copied' : 'app')
-    const mode = copies ? '--install-links' : '--no-install-links'
+    const mode = linkMode(copies)
+    const restore = upgrading && snapshot(dir)
     if (upgrading) {
       rmSync(join(dir, 'vendor'), { recursive: true })
       cpSync(join(root, 'fresh/vendor'), join(dir, 'vendor'), { recursive: true })
+      // This candidate-only export must disappear when the original source tree is restored.
+      writeFileSync(join(dir, 'src/candidate.ts'), "export { sumBy } from 'bingox/compute'\n")
       if (copies) {
         // npm can reuse stale copies when only the contents of a file: directory change.
         // Transition through links to refresh those entries without deleting the lockfile.
@@ -206,8 +236,9 @@ async function buildApp(root, previous, upgrading) {
       reinstall(dir, mode)
       verifyInstall(dir, expected, copies)
     }
+    const build = () => execFileSync('npm', ['run', 'build'], { cwd: dir, stdio: 'inherit' })
     const verify = async (live) => {
-      execFileSync('npm', ['run', 'build'], { cwd: dir, stdio: 'inherit' })
+      build()
       for (const engine of [chromium, firefox, webkit])
         await checkBrowser(engine, live, dir, invoice)
       console.log(
@@ -223,6 +254,13 @@ async function buildApp(root, previous, upgrading) {
       writeFileSync(config, original.replace('hot: true', 'hot: true, reactiveProps: false'))
       await verify(false)
       writeFileSync(config, original)
+    }
+    if (restore) {
+      restore()
+      reinstall(dir, mode)
+      verifyInstall(dir, previous, copies)
+      build()
+      console.log(`Restored and rebuilt ${previous} starter, install-links=${copies}`)
     }
   }
 }
@@ -244,7 +282,7 @@ async function upgrade(previous) {
   copyFileSync(fixture('consumer.mjs'), join(runtime, 'consumer.mjs'))
   if (previous === '1.1.0')
     copyFileSync(fixture('consumer-1.1.mjs'), join(runtime, 'consumer-1.1.mjs'))
-  testRuntime(root, previous, false)
+  testRuntime(root, previous, 'baseline')
 
   // Extend the actual published starter once, then keep its sources during the upgrade.
   const app = join(root, 'app')
@@ -260,8 +298,12 @@ async function upgrade(previous) {
   cpSync(app, join(root, 'copied'), { recursive: true })
   await buildApp(root, previous, false)
 
-  testRuntime(root, previous, true)
+  const restoreRuntime = snapshot(runtime)
+  appendFileSync(join(runtime, 'consumer.mjs'), "\nimport 'bingox/compute'\n")
+  testRuntime(root, previous, 'upgrade')
   await buildApp(root, previous, true)
+  restoreRuntime()
+  testRuntime(root, previous, 'rollback')
 }
 
 try {

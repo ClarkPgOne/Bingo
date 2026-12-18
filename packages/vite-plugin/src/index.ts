@@ -1,6 +1,20 @@
+import { hash } from 'node:crypto'
+import { posix, win32 } from 'node:path'
 import type { Plugin } from 'vite'
 import { compile, toDiagnostic } from '@bingox/compiler'
 import { hotId, hotSource } from './hot.js'
+
+function draftFilename(root: string, filename: string) {
+  if (!root || /^\/@(?:id|fs)\//.test(filename)) return filename
+  const paths = /^[a-z]:\//i.test(root) || root.startsWith('//') ? win32 : posix
+  const file = filename.replaceAll('\\', '/')
+  if (!paths.isAbsolute(file) || !paths.isAbsolute(root)) return filename
+  const relative = paths.relative(root, file).replaceAll('\\', '/')
+  if (!relative.startsWith('../') && !paths.isAbsolute(relative)) return relative
+  // Separate sibling packages even when their paths from src/ are identical.
+  // A path outside the root can contain user directories or an absolute path on another drive.
+  return '../' + hash('sha256', relative).slice(0, 32) + '/' + paths.basename(file)
+}
 
 /** Run before Vite's TS transform. Preserve raw imports for source viewers. */
 export default function bingo(
@@ -19,7 +33,7 @@ export default function bingo(
   let projectRoot = ''
   return {
     configResolved(config) {
-      projectRoot = config.root ? config.root.replaceAll('\\', '/').replace(/\/$/, '') + '/' : ''
+      projectRoot = config.root?.replaceAll('\\', '/') ?? ''
       dev = config.command === 'serve' && !config.isProduction && config.mode !== 'test'
       hot = dev && options.hot === true && config.server.hmr !== false
     },
@@ -42,11 +56,7 @@ export default function bingo(
       const compiled = new URLSearchParams(query).has('compiled')
       let output
       try {
-        // Draft identifiers must survive relocation and distinguish sibling packages.
-        const moduleName =
-          projectRoot && filename.startsWith(projectRoot)
-            ? filename.slice(projectRoot.length)
-            : filename
+        const moduleName = draftFilename(projectRoot, filename)
         output = compile(source, {
           filename: moduleName,
           automatic: options.automatic,

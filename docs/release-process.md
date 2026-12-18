@@ -6,9 +6,17 @@ Build the final packages from a clean checkout. Keep prerelease work on the deve
 
 Run `npm run build:delivery` in two independent checkouts of the same revision with matching locked dependencies, Node, Python and compression libraries. Compare the SHA-256 digests of the two delivery archives and the package manifests. The packer sorts paths and fixes file modes, ownership, timestamps and the gzip header. Symlinks and directory scan errors fail the build. Compare extracted files before attributing a difference to compression.
 
+## Verify mobile input
+
+Run `npm run test:touch` and `npm run test:interactions`. Then follow the [physical keyboard checklist](mobile.md#device-checklist-for-the-release-candidate) and record device-specific evidence separately. Log any untested platform explicitly. A passing automated run cannot confirm physical keyboard behavior.
+
+## Review upgrade and rollback instructions
+
+Run `npm run test:upgrade` with the published baselines. Check the original runtime consumers and both starter install modes after restoration. Open the generated migration page and follow its invoice link. Before switching to a stable release, update candidate checkout commands and change development-branch links in the package READMEs to the matching release tag. Keep the draft backup and rollback steps available to preview users.
+
 ## Prepare the release
 
-1. Use the same version (`1.2.0-rc.2` for this candidate) for the root, each private workspace package, playground and snippets extension. The Chromium manifest uses a numeric `version`. If present, `version_name` must match the full package version. Update the [release guide](release.md), [changelog](../CHANGELOG.md), migration instructions and both package READMEs.
+1. Use the same version (`1.2.0-rc.3` for this candidate) for the root, each private workspace package, playground and snippets extension. The Chromium manifest uses a numeric `version`. If present, `version_name` must match the full package version. Update the [release guide](release.md), [changelog](../CHANGELOG.md), migration instructions and both package READMEs.
 2. Check the [API reference](api.md) against the public surface. Preserve the 1.0.0 and 1.1.0 inventories and compile both consumer fixtures. Check the candidate modules, compiler transforms and declarations in both tarballs. Keep framework internals out of the root entry. Never edit built declarations to hide an API.
 3. Install the locked dependencies with `npx pnpm@11.25.0 install --frozen-lockfile`. Use Node.js 24 to match CI, plus Python 3 and tar. Install the Playwright browsers with `./node_modules/.bin/playwright install chromium firefox webkit`. Verify them with `node scripts/pinned-browsers.mjs`.
 4. Run `npm run test:candidate`. Review test failures, the three-engine [upgrade](migration.md), [production application](application-checks.md) report and the paired [performance checks](performance-checks.md) in CI. Check `test-results/release.json` for the version, intended tag and verified hashes.
