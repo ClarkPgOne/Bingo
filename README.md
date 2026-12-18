@@ -1,4 +1,4 @@
-# BingoX 1.2.0-rc.5
+# BingoX 1.2.0
 
 **Write state with `let`. Update the DOM where the value changes.**
 
@@ -6,14 +6,14 @@ BingoX is a TypeScript UI framework. Its JSX compiler turns components into DOM 
 
 [Getting started](docs/getting-started.md) · [Components and APIs](docs/guide.md) · [Runtime on npm](https://www.npmjs.com/package/bingox) · [Starter on npm](https://www.npmjs.com/package/create-bingox) · [Release notes](docs/release.md)
 
-**This checkout is a release candidate.** The npm commands below install 1.1.0. For deferred editors, [check when input observation starts](docs/migration.md#moving-from-rc3). If you tried rc.1 or rc.2, [save your drafts before upgrading](docs/migration.md#moving-from-rc2). To try the new order editor, [create an app from this checkout](#create-a-standalone-application).
+**New in 1.2.0** · [Build an order editor](docs/interactive-state.md#edit-an-order) that validates prices, updates totals as you type, restores drafts and handles concurrent saves. [Upgrading an existing app?](docs/migration.md)
 
 ## Start here
 
 Use Node.js 22.18 or newer with npm. Choose a new lowercase project directory.
 
 ```sh
-npm create bingox@1.1.0 my-app
+npm create bingox@1.2.0 my-app
 cd my-app
 npm install
 npm run dev
@@ -45,16 +45,16 @@ Click twice to see **2 × 2 = 4**. Run `npm run build` to check types and create
 ### Add the runtime to an existing project
 
 ```sh
-npm install bingox@1.1.0
+npm install bingox@1.2.0
 ```
 
 Use [explicit signals and effects](docs/getting-started.md#install-the-runtime) in plain JavaScript or TypeScript. The [starter](https://www.npmjs.com/package/create-bingox) supplies the Vite plugin for JSX and reactive `let` declarations.
 
 See the [release guide](docs/release.md) for GitHub downloads and checksum verification.
 
-## Try the 1.2 candidate
+## Interactive state in 1.2.0
 
-[Edit an order](docs/interactive-state.md#edit-an-order) with four optional entries. They ship together in the candidate runtime, starter and offline distribution.
+The runtime and starter include four optional modules. The [order editor](docs/interactive-state.md#edit-an-order) uses them together.
 
 | Task | API |
 | --- | --- |
@@ -63,17 +63,19 @@ See the [release guide](docs/release.md) for GitHub downloads and checksum verif
 | Restore a draft after leaving the page | Scope [`Remember`](docs/interactive-state.md#restore-a-view) by account, record and schema version. |
 | Update totals after a line changes | Use [`sumBy`, `countBy`, `avgBy` and `groupBy`](docs/interactive-state.md#incremental-calculations) with pure selectors. |
 
-## What changed in 1.1.0
+## Component communication
 
 - A child can edit a parent’s state with a [custom two-way binding](docs/communication.md#models-and-events). For example, `<Picker bind:value={count} />` passes the current count and an update callback. The child calls `emit('update:value', next)` to request a change.
 - Import `createContext`, `createRef` and `Slot` from `bingox/components` to share settings, call a child’s exposed methods and customize named sections. Try the **Props** playground example or follow the [component guide](docs/communication.md).
 - Use [`ErrorBoundary`](docs/errors.md) from `bingox/errors` to retry a failed client view while keeping the surrounding UI usable. [Context tracing](docs/communication-debug.md) shows which provider supplies a value.
 
-### Upgrade from 1.0.0
+## Upgrade from 1.0 or 1.1
 
-Generate a fresh app in a sibling folder and update the four packages in `vendor/` together. The [upgrade guide](docs/migration.md) covers the lockfile and configuration changes. For a runtime-only project, use the install command above.
+For a starter app, generate a fresh project in a sibling folder and update the four packages in `vendor/` together. Follow the [upgrade guide](docs/migration.md) to refresh the lockfile and test the result. For a runtime-only project, use the install command above.
 
-Review simple destructured props, which now follow parent updates. Use `const initial = props.title` during setup to keep a snapshot, or set `reactiveProps: false` in the Vite plugin to preserve the previous behavior across the app. Form bindings now update the model before JSX event handlers on the same control run.
+Since 1.1, simple destructured props follow parent updates. Use `const initial = props.title` during setup to keep a snapshot, or set `reactiveProps: false` in the Vite plugin to preserve 1.0 behavior across the app. Form bindings update the model before JSX event handlers on the same control run.
+
+If you tried a 1.2 release candidate, back up important drafts before switching builds. [Review the validation changes](docs/migration.md#moving-from-rc5) if your forms use dynamic limits. Physical keyboard testing on Android and iOS remains [pending](docs/mobile.md#physical-validation).
 
 See the [changelog](CHANGELOG.md), [API reference](docs/api.md) and [production application checks](docs/application-checks.md).
 
@@ -99,10 +101,10 @@ Read the [component and API guide](docs/guide.md), [compiler diagnostics and com
 
 ## Run the playground
 
-These commands use the development branch for the candidate. The default branch and the npm starter still track 1.1.0. The workspace uses pnpm for installation and npm for scripts.
+Check out the 1.2.0 release tag. The workspace uses pnpm for installation and npm for scripts.
 
 ```sh
-git clone --branch codex/dev https://github.com/ClarkPgOne/bingox.git
+git clone --branch v1.2.0 https://github.com/ClarkPgOne/bingox.git
 cd bingox
 npx pnpm@11.25.0 install --frozen-lockfile
 npm run dev
@@ -127,7 +129,7 @@ npm install
 npm run dev
 ```
 
-The local starter snapshots the 1.2.0-rc.5 packages into `vendor/`. Later framework edits do not automatically update that copy. Try the [order editor](docs/interactive-state.md) in `src/main.tsx`. The [release guide](docs/release.md) explains how to install from local tarballs and the [upgrade guide](docs/migration.md) covers existing 1.0 and 1.1 apps.
+The local starter copies the workspace packages into `vendor/`. Later framework edits do not automatically update that copy. Try the [order editor](docs/interactive-state.md) in `src/main.tsx`. The [release guide](docs/release.md) explains how to install from local tarballs and the [upgrade guide](docs/migration.md) covers existing 1.0 and 1.1 apps.
 
 ## Repository layout
 

@@ -232,9 +232,15 @@ export function smartInput(
         : { format: String, parse: (text: string) => text })
   if (server) return { ...ordinary, value: codec.format(untrack(current).value) }
 
+  // Apply reactive limits together so that a draft never sees a new minimum
+  // with the old step. Keep static attributes on the normal DOM path.
+  const limits = ['min', 'max', 'step'].filter((key) => typeof ordinary[key] === 'function')
+  for (const key of limits) delete ordinary[key]
+
   function attach(node: TextInput) {
     let timer: ReturnType<typeof setTimeout> | undefined
     let pending: { text: string; value: unknown } | undefined
+    let rejected: typeof pending
     let disposed = false
     let submitRoot: Node | undefined
     let submitOwner: HTMLFormElement | null = null
@@ -255,7 +261,9 @@ export function smartInput(
     function display(value: unknown) {
       const text = editing && codec.edit ? codec.edit(value) : codec.format(value)
       if (node.value !== text) node.value = text
-      node.setCustomValidity('')
+      rejected = undefined
+      if (typeof value === 'number') valid(value)
+      else node.setCustomValidity('')
     }
     function sync() {
       const next = current()
@@ -301,7 +309,7 @@ export function smartInput(
       const draft = pending
       cancel()
       // A blur or submit can run before the effect for a new target or range.
-      if (draft && !sync() && draft.text === node.value && valid(draft.value)) assign(draft.value)
+      if (draft && !sync() && draft.text === node.value) accept(draft.text, draft.value, true)
     }
     function submit(event: Event) {
       if (event.target !== node.form) return
@@ -334,11 +342,30 @@ export function smartInput(
       }
       // Parsing can dispose the editor. Otherwise validate now so native
       // form submission sees invalid drafts even during the debounce delay.
-      if (disposed || !valid(value)) return
+      if (!disposed) accept(text, value, immediate)
+    }
+    function accept(text: string, value: unknown, immediate: boolean) {
+      if (!valid(value)) {
+        rejected = { text, value }
+        return
+      }
+      rejected = undefined
       if (!delay || immediate) return assign(value)
       pending = { text, value }
       timer = setTimeout(flush, delay)
       watchSubmit()
+    }
+    function revalidate() {
+      if (disposed || composing || sync()) return
+      if (pending) {
+        // Keep the original debounce deadline, even if this limit is temporary.
+        valid(pending.value)
+      } else if (rejected) {
+        // Reuse the parsed edit. A formatted currency string is not an edit.
+        if (rejected.text !== node.value || typeof rejected.value !== 'number') return
+        accept(rejected.text, rejected.value, !editing)
+        if (!editing && !node.validity.customError) display(current().value)
+      } else if (typeof previous.value === 'number') valid(previous.value)
     }
     function start(mode: typeof composing) {
       cancel()
@@ -378,7 +405,7 @@ export function smartInput(
         display(previous.value)
       }
       blurred = false
-      if (codec.edit && !pending && !composing && !node.validity.customError) {
+      if (codec.edit && !pending && !composing && !rejected) {
         // A browser can select the whole formatted string before firing focus.
         // Replacing it must not turn the next keystroke into an append.
         display(current().value)
@@ -403,6 +430,18 @@ export function smartInput(
       disposed = true
       cancel()
     })
+    if (limits.length) {
+      let initialized = false
+      effect(() => {
+        for (const key of limits) {
+          const value = option(props[key])
+          if (value == null || value === false) node.removeAttribute(key)
+          else node.setAttribute(key, value === true ? '' : String(value))
+        }
+        if (initialized) untrack(revalidate)
+        initialized = true
+      })
+    }
     // Preserve a pre-hydration draft, including an incomplete decimal.
     const phase = preedit(node)
     if (phase === 'abandoned') display(previous.value)

@@ -34,10 +34,9 @@ These results describe desktop browser emulation. Playwright sends touch taps an
 
 Before reporting device support, repeat the flows on real Android Chrome and iOS Safari. Check numeric keyboard entry, paste and composition, rotation with the keyboard open, scrolling to the focused field and reachability of the remove buttons. Record the device model, OS, browser version and any failures separately. This script produces no physical-device performance, memory or FPS measurements.
 
-
 ### Device checklist for the release candidate
 
-Keep each row pending until a person performs it on hardware. Use disposable data and test both a newly mounted form and a hydrated editor. For each run, record the exact build, device model, OS, browser, keyboard name and language, active mode, result and any unexpected event order. Avoid logging entered text or personal data.
+Physical keyboard checks for BingoX 1.2.0 remain pending on Android Chrome and iOS Safari. Keep each row pending until a person performs it on hardware. Use disposable data and test both a newly mounted form and a hydrated editor. For each run, record the exact build, device model, OS, browser, keyboard name and language, active mode, result and any unexpected event order. Avoid logging entered text or personal data.
 
 | Step | Expected result | Android Chrome | iOS Safari |
 | --- | --- | --- | --- |

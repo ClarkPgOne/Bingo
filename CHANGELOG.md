@@ -1,50 +1,28 @@
 # Changelog
 
-## BingoX 1.2.0-rc.5
+## [BingoX 1.2.0](https://github.com/ClarkPgOne/bingox/releases/tag/v1.2.0)
 
-This candidate improves [performance checks](docs/performance-checks.md) and reporting. The framework implementation is unchanged from rc.4. The published runtime and starter remain at 1.1.0.
+Create an app with `npm create bingox@1.2.0 my-app` or install the standalone runtime with `npm install bingox@1.2.0`. For an existing starter app, [upgrade all four vendor packages together](docs/migration.md). Back up drafts from preview builds before upgrading.
 
-- List measurements now time 205 endpoint swaps or 120 label updates per batch. Cold tree mounts still run once per fresh document.
-- Every comparison includes an independent control that measures the baseline twice. Reports show medians, paired differences, means and warnings when these estimates disagree or the controls drift.
-- CI keeps the existing regression thresholds and saves both the raw JSON and a Markdown summary. [Rebuild older snapshots](docs/performance-checks.md#compare-production-builds) with the updated fixtures before comparing revisions.
-- The [physical keyboard checklist](docs/mobile.md#device-checklist-for-the-release-candidate) remains open for Android and iOS.
+### Interactive state
 
-## BingoX 1.2.0-rc.4
+The [order editor](docs/interactive-state.md#edit-an-order) shows how to combine four new modules.
 
-This candidate fixes text composition across deferred hydration and prevents stale order submissions. The published runtime and starter remain at 1.1.0.
+- [Async actions](docs/interactive-state.md#run-an-action) support cancellation, retries and four concurrency policies. Use `this.isCurrent()` before writing a result after an `await`.
+- [Form bindings](docs/interactive-state.md#input-bindings-and-query-parameters) handle numbers, money, custom input codecs and delayed writes. Use `queryParam` to keep a filter in the URL across browser navigation.
+- [Draft recovery](docs/interactive-state.md#restore-a-view) restores fields and scroll position when a view returns. Scope drafts by account, record and schema version.
+- [Incremental calculations](docs/interactive-state.md#incremental-calculations) track the fields needed for totals, averages, counts and groups. Editing one quantity can update the total without rerunning every line’s calculation.
 
-- [Deferred editors](docs/migration.md#moving-from-rc3) keep unfinished text out of the model while a module loads. Start the island observer before editing begins. Ordinary edits still survive hydration.
-- [Committed fields](docs/forms.md) recover on refocus when a keyboard closes without ending composition. Smart inputs continue to guard submission when their form owner changes or the form moves into another DOM tree.
-- The [order editor](docs/interactive-state.md#edit-an-order) rejects a submit from the previous form immediately after an account or order switch.
-- Automated browser checks cover input during deferred activation. The [physical keyboard checklist](docs/mobile.md#device-checklist-for-the-release-candidate) remains open on Android and iOS.
+### Validation and text input
 
-## BingoX 1.2.0-rc.3
+- Numeric and money bindings [check initial and updated values](docs/migration.md#moving-from-rc5) against `min`, `max` and `step`. A change to these constraints triggers validation again.
+- Smart inputs block submission during text composition and flush valid pending edits before the save handler runs. [Deferred editors](docs/server.md#replay-interactions-while-loading) can preserve an unfinished composition across hydration when the island observer starts before the first edit.
+- Automated checks cover mounting, hydration and touch emulation. [Physical keyboard verification](docs/mobile.md#physical-validation) on Android and iOS remains pending.
 
-This candidate fixes form submission during composition and isolates drafts for modules outside the Vite root. The published runtime and starter remain at 1.1.0.
+### Upgrade and performance checks
 
-- [Smart inputs](docs/interactive-state.md#input-bindings-and-query-parameters) block the form's save handler during text composition. A trailing input after blur no longer invalidates a formatted amount. Refocusing after an interrupted composition restores the last committed value.
-- The Vite plugin separates generated field identifiers for external files from project-local ones. [Back up preview drafts](docs/migration.md#moving-from-rc2) before switching builds.
-- The [upgrade guide](docs/migration.md) and tests now cover restoring 1.0.0 and 1.1.0 application revisions in both npm install modes. The candidate site links to the matching development examples.
-- Automated [keyboard checks](docs/mobile.md#input-method-regression-tests) cover direct mount and hydration. Physical Android and iOS keyboard verification remains pending.
-
-## BingoX 1.2.0-rc.2
-
-This candidate fixes state restoration and cleanup in the [interactive modules](docs/interactive-state.md). The published npm packages remain at 1.1.0.
-
-- Reading a returned thenable no longer subscribes an action to unrelated reactive state. Failed aggregate replacements release obsolete rows and recover when the input becomes readable again.
-- Draft recovery respects later storage changes and avoids duplicate identifiers for same-named fields in sibling modules. Nested identities grow linearly. [Save important preview drafts before upgrading](docs/migration.md#moving-from-rc1).
-- Disposing a router cancels pending query guards and rolls back provisional edits without replacing a newer location. `queryParam.cell` now accepts values of the initial primitive type.
-- The offline bundle uses deterministic archive metadata and fails the build when a staged directory cannot be read.
-
-## BingoX 1.2.0-rc.1
-
-This local candidate includes the runtime, matching compiler, starter, TypeScript declarations and offline packages. The published npm packages remain at 1.1.0. See the [candidate setup](docs/release.md#create-an-app) and [upgrade guide](docs/migration.md).
-
-- [Async actions](docs/interactive-state.md#run-an-action) support cancellation, retries and four concurrency policies. Use `this.isCurrent()` to guard manual writes after awaiting work.
-- [Smart inputs](docs/interactive-state.md#input-bindings-and-query-parameters) support currency, numbers, custom codecs and delayed writes. Query-backed fields respect browser traversal and rejected navigation.
-- [Draft recovery](docs/interactive-state.md#restore-a-view) scopes saved values to accounts, records and schema versions. Restore form fields and scroll position when a view returns.
-- [Incremental aggregates](docs/interactive-state.md#incremental-calculations) track selected fields for totals, averages, counts and groups. Ordered addition preserves rounding for fractional values.
-- The three-engine upgrade checks cover published 1.0.0 and 1.1.0 runtimes and starters with linked and copied local dependencies. Benchmark checks use pinned browsers.
+- [Upgrade checks](docs/migration.md#what-the-upgrade-test-covers) exercise 1.0.0 and 1.1.0 runtimes and starters in three browser engines, including rollback with linked and copied dependencies.
+- [Performance checks](docs/performance-checks.md#compare-production-builds) use pinned browsers, longer batches for fast operations and same-build controls. Reports include medians, paired differences and means. Rebuild old snapshots with the current fixtures before comparing revisions.
 
 ## [BingoX 1.1.0](https://github.com/ClarkPgOne/bingox/releases/tag/v1.1.0)
 

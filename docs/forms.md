@@ -1,6 +1,6 @@
 # Form bindings
 
-The [1.2 candidate](release.md) adds [numeric and currency inputs, custom codecs, delayed writes and URL parameters](interactive-state.md#input-bindings-and-query-parameters). The bindings below also work in the published 1.1.0 starter.
+[BingoX 1.2](release.md) adds [numeric and currency inputs, custom codecs, delayed writes and URL parameters](interactive-state.md#input-bindings-and-query-parameters). The bindings below also work in the published 1.1.0 starter.
 
 Use one binding per control. Give each control a label. For checkbox state use `bind:checked`. For a single choice or immediate text updates use `bind:value`. Two additional bindings handle multiple selections and input method editors (IMEs).
 

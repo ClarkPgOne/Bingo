@@ -12,20 +12,21 @@ This table tracks development milestones. See the [release guide](release.md) fo
 | 0.7 | [Ordered streaming, hydration with opt-in public row keys, implicit table bodies, extended form bindings, nested asynchronous children, deferred activation and opt-in interaction replay](server.md), plus [static page generation](static.md). | Test mixed table sections. Out-of-order streaming patches remain open. |
 | 1.0 | [Nested state tracing](debug.md), an [experimental Chromium DevTools panel with per-connection filters](devtools.md), [HTML, React and Vue integration](embedding.md), [diagnostics and component metadata](diagnostics.md). Recursive JSX optimizations, keyed list reconciliation, nested routing, asynchronous navigation guards, improved hot updates, server interaction replay and [paired performance checks](performance-checks.md). | Expand host and browser coverage, investigate recursive tree setup costs and test WebKit form layout under continuous input. |
 | 1.1 | [Component communication](communication.md), reactive destructuring, typed model pairs and events, nested context, public handles, refs, scoped slots, [context tracing](communication-debug.md), [client error boundaries](errors.md) and [communication metadata](diagnostics.md#communication-metadata). | Extend [upgrade coverage](migration.md) to more applications and repeat the [application checks](application-checks.md) on physical devices. |
+| 1.2 | [Interactive state](interactive-state.md) covers asynchronous actions, number and money bindings, draft restoration and incremental totals. Performance reports include paired timings and same-build controls. | Complete the [physical keyboard checks](mobile.md#physical-validation) on Android Chrome and iOS Safari. Continue monitoring short measurements with same-build controls. |
 
-## Next release plan
+## Release checks
 
-**1.2.0-rc.5** includes [interactive state](interactive-state.md) in the packed runtime, compiler, TypeScript declarations and CLI. The published 1.1.0 packages keep their original feature set. See the [candidate guide](release.md) for installation.
+These checks cover the 1.2 release and help assess future changes. See the [release guide](release.md) for installation and the [upgrade guide](migration.md) for existing apps.
 
 ### P0. Protect existing applications
 
-1. **Recover recursive first mount.** The development branch now inserts tracked strings directly on first use and recognizes DOM nodes before checking other child types. The preview draft hook lives in the provider frame. Keep both the workspace and distribution core within 4,608 bytes gzip and retain disposal, receiver, context and error recovery checks.
-2. **Make regressions reproducible.** [Paired performance checks](performance-checks.md#chromium-first-mount-investigation) now use locked Playwright browsers. Compare the 1,024-leaf tree with 1.0.0 for recovery and with 1.1.0 for regressions. Target a median within 3% of 1.0.0 in two independent 48-pair runs on the same host. Review the next Linux CI samples separately. Keep all 18 performance checks and the separate 1.5× native research goal.
-3. **Protect existing consumers.** The [upgrade matrix](migration.md#what-the-upgrade-test-covers) now verifies both published runtimes and starters, linked and copied dependencies, and both prop modes. Keep preview-only internals out of the public root API when promoting individual features.
+1. **Recover recursive first mount.** BingoX 1.2 inserts tracked strings directly on first use and recognizes DOM nodes before checking other child types. The draft hook lives in the provider frame. Keep both the workspace and distribution core within 4,608 bytes gzip and retain disposal, receiver, context and error recovery checks.
+2. **Make regressions reproducible.** [Paired performance checks](performance-checks.md#chromium-first-mount-investigation) now use locked Playwright browsers. Compare the 1,024-leaf tree with 1.0.0 for recovery and with 1.1.0 for regressions. Target a median within 3% of 1.0.0 in two independent 48-pair runs on the same host. Review Linux CI samples separately. Keep all 18 performance checks and the separate 1.5× native research goal.
+3. **Protect existing consumers.** The [upgrade matrix](migration.md#what-the-upgrade-test-covers) now verifies the 1.0 and 1.1 runtimes and starters, linked and copied dependencies, and both prop modes. Keep internal helpers out of the public root API.
 
 ### P1. Interactive state
 
-| Work | Candidate surface | Acceptance check |
+| Work | Public API | Acceptance check |
 | --- | --- | --- |
 | 1. Save and cancel | `bingox/async`, button actions | Exercise exclusive, latest, queue and parallel requests. Check duplicate submission, rejection, retry and disposal. A stale response must never overwrite a newer record. |
 | 2. Edit and navigate | `bingox/forms`, numeric and money bindings, codecs, debounce and `queryParam` | Test IME composition, invalid drafts, blur and submit, hydration, hash and history navigation, and rejected guards. A delayed write must stay with its original record. |

@@ -7,7 +7,7 @@ npm run build:site
 npm run preview:site
 ```
 
-Visit [the local preview](http://127.0.0.1:5177/). The documentation pages work without JavaScript. The bundled playground uses JavaScript and the matching candidate runtime. Try the [Quote demo](interactive-state.md) to edit and restore an order. The site and playground use local assets, system fonts and relative URLs. The build includes the [MIT license](../LICENSE). Source links open GitHub and require network access.
+Visit [the local preview](http://127.0.0.1:5177/). The documentation pages work without JavaScript. The bundled playground uses JavaScript and the matching runtime. Try the [Quote demo](interactive-state.md) to edit and restore an order. The site and playground use local assets, system fonts and relative URLs. The build includes the [MIT license](../LICENSE). Source links open GitHub and require network access.
 
 ## Deployment
 

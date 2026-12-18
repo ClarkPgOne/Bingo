@@ -95,7 +95,7 @@ The initial isolated prototype passed 708 tests and three-engine regression chec
 
 ### Development follow-up
 
-The [phase 1 implementation](roadmap.md#next-release-plan) returns the first tracked string directly for insertion, reconciles subsequent text and region changes even when the reader drops its dependencies, and checks DOM nodes before compiler blocks without probing the prototypes of callable or array children. Preview field restoration uses the existing provider frame. Full production gzip sizes are 4,600 bytes in the workspace and 4,578 bytes with preview features removed.
+The [phase 1 implementation](roadmap.md#release-checks) returns the first tracked string directly for insertion, reconciles subsequent text and region changes even when the reader drops its dependencies, and checks DOM nodes before compiler blocks without probing the prototypes of callable or array children. Preview field restoration uses the existing provider frame. Full production gzip sizes are 4,600 bytes in the workspace and 4,578 bytes with preview features removed.
 
 Two independent runs on the same arm64 Mac used pinned Chromium 140 and a fresh document per build. Each round mounted the same dynamic tree with 341 branches and 1,024 leaves. The timed interval includes signal creation through DOM commit and excludes forced layout. Each row shows the median of 48 samples per build.
 
@@ -122,6 +122,6 @@ Run `npm run bench:playground` to build the application and exercise the real ca
 
 `npm run size` measures all public core exports as minified ES2022 ESM compressed with level-9 gzip. A result over 4,608 bytes fails the check. Keep the compiler and optional packages out of this measurement and keep all core exports in it.
 
-`npm run pack:npm` reruns the same measurement on an isolated copy of the distribution source and builds both package archives. The 1.2 candidate includes interactive state through optional entries. Compare their bundled cost separately from the root entry. Run [application checks](application-checks.md) for tree shaking, lazy routing and post-disposal heap samples. Compare figures from the same build profile.
+`npm run pack:npm` reruns the same measurement on an isolated copy of the distribution source and builds both package archives. BingoX 1.2 includes interactive state through optional entries. Compare their bundled cost separately from the root entry. Run [application checks](application-checks.md) for tree shaking, lazy routing and post-disposal heap samples. Compare figures from the same build profile.
 
 A 1.5× native mount ratio remains a research goal. Explore larger changes one at a time. Keep dynamic branch membership, accessor receivers, cancellation and cleanup observable in the standard workload. Compare sustained editing, memory after disposal and real interactions before adopting a specialization.

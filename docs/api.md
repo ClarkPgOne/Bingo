@@ -1,10 +1,10 @@
 # API reference
 
-Use the runtime and JSX compiler from the same build. This inventory covers the [1.2.0-rc.5 packages](release.md). For the published 1.1.0 packages, combine the 1.1 additions and the 1.0.0 compatibility surface below. The [starter](getting-started.md) includes the router, store and Vite plugin under `vendor/`. Import those packages by their `@bingox/` names inside the starter. The standalone `bingox` package supplies the runtime entries and styles below. The compiler ships inside the plugin, with no separate compiler install.
+Use the runtime and JSX compiler from the same build. This inventory covers the [1.2.0 packages](release.md). For the published 1.1.0 packages, combine the 1.1 additions and the 1.0.0 compatibility surface below. The [starter](getting-started.md) includes the router, store and Vite plugin under `vendor/`. Import those packages by their `@bingox/` names inside the starter. The standalone `bingox` package supplies the runtime entries and styles below. The compiler ships inside the plugin, with no separate compiler install.
 
-## New in the 1.2 candidate
+## New in 1.2
 
-These optional entries support [editing an order](interactive-state.md#edit-an-order) in the candidate starter. Keep all four vendor packages on the same version.
+These optional entries support [editing an order](interactive-state.md#edit-an-order) in the 1.2 starter. Keep all four vendor packages on the same version.
 
 | Module | Runtime names | Type-only names |
 | --- | --- | --- |

@@ -548,6 +548,91 @@ it.each([
   },
 )
 
+it('validates initial and external values against reactive limits in model units', async () => {
+  const value = signal(9)
+  const min = signal(1)
+  const max = signal(5)
+  const step = signal(1)
+  const host = document.createElement('div')
+  const stop = mount(
+    () => (
+      <form>
+        <input bind:number={value.value} min={min.value} max={max.value} step={step.value} />
+        <input bind:money={value.value} min={min.value} max={max.value} step={step.value} />
+      </form>
+    ),
+    host,
+  )
+  const fields = host.querySelectorAll('input')
+  const valid = (expected: boolean) =>
+    expect(Array.from(fields, (node) => node.checkValidity())).toEqual([expected, expected])
+  valid(false)
+  value.value = 3
+  await nextTick()
+  valid(true)
+  min.value = 4
+  await nextTick()
+  valid(false)
+  min.value = 2
+  await nextTick()
+  valid(true)
+  step.value = 2
+  await nextTick()
+  valid(false)
+  min.value = 1
+  await nextTick()
+  valid(true)
+  value.value = 9
+  await nextTick()
+  valid(false)
+  max.value = 9
+  await nextTick()
+  valid(true)
+  expect(fields[1].value).toBe('$0.09')
+  stop()
+})
+
+it('revalidates a pre-hydration draft and flushes a newly allowed amount on submit', async () => {
+  vi.useFakeTimers()
+  const cents = signal(3)
+  const max = signal(5)
+  const props = (ssr: boolean) =>
+    smartInput(
+      { 'bind:money': cents, max: () => max.value, debounce: () => 50 },
+      'money',
+      null,
+      ssr,
+    )
+  const form = document.createElement('form')
+  document.body.append(form)
+  form.innerHTML = renderToString(() => server('input', props(true), []))
+  const field = form.querySelector('input')!
+  field.focus()
+  field.value = '0.09'
+  const stop = hydrate(() => claim('input', props(false), []), form)
+  expect(form.checkValidity()).toBe(false)
+  expect(cents.value).toBe(3)
+  max.value = 10
+  await nextTick()
+  expect(form.checkValidity()).toBe(true)
+  expect(cents.value).toBe(3)
+  const saved: number[] = []
+  form.onsubmit = (event) => {
+    event.preventDefault()
+    saved.push(cents.value)
+  }
+  form.requestSubmit()
+  expect(saved).toEqual([9])
+  input(field, '0.')
+  max.value = 20
+  await nextTick()
+  vi.advanceTimersByTime(50)
+  expect(field.value).toBe('0.')
+  expect(form.checkValidity()).toBe(false)
+  expect(cents.value).toBe(9)
+  stop()
+})
+
 it('drops a debounced write if the range or model changed before flush', async () => {
   vi.useFakeTimers()
   const units = signal(3)
@@ -558,6 +643,7 @@ it('drops a debounced write if the range or model changed before flush', async (
   input(node, '9')
   max.value = 5
   await nextTick()
+  expect(node.checkValidity()).toBe(false)
   vi.advanceTimersByTime(50)
   expect(units.value).toBe(3)
   expect(node.validity.customError).toBe(true)

@@ -14,6 +14,7 @@ const jsx = `
   function Editor() {
     let lines = remember([{ cents: 200, units: 2 }, { cents: 125, units: 1 }])
     let note = remember('')
+    let limit = 10
     const total = sumBy(lines, line => line.cents * line.units)
     const save = action(async function () {
       const snapshot = { note, total }
@@ -28,8 +29,9 @@ const jsx = `
       event.preventDefault()
       void save()
     }}>
-      <input aria-label="Quantity" bind:number={lines[0].units} min="1" step="1" />
-      <input aria-label="Price" bind:money={lines[0].cents} currency="USD" />
+      <input aria-label="Quantity" bind:number={lines[0].units} min="1" max={limit} step="1" />
+      <input aria-label="Price" bind:money={lines[0].cents} max={limit * 100} currency="USD" />
+      <button type="button" onClick={() => limit = limit === 10 ? 2 : 10}>Change limits</button>
       <input aria-label="Note" bind:value={note} debounce={60000} />
       <strong>{total}</strong>
       <p>{note}</p>
@@ -96,7 +98,21 @@ async function check(page, hydrating) {
   if (hydrating) await page.addScriptTag({ content: hydrate })
   assert.ok(await first.evaluate((node) => node.isConnected))
   assert.equal(await total.textContent(), '725')
+  // A stricter limit must block the committed quantity even without a new input.
+  const changeLimits = () => button('Change limits').evaluate((node) => node.click())
+  await changeLimits()
+  assert.equal(await quantity.evaluate((node) => node.checkValidity()), false)
+  await submit()
+  assert.equal(await page.evaluate(() => window.requests.length), 0)
+  await quantity.fill('2')
   await price.fill('3.25')
+  assert.equal(await price.evaluate((node) => node.checkValidity()), false)
+  await submit()
+  assert.equal(await page.evaluate(() => window.requests.length), 0)
+  // Relaxing the limits must accept both drafts, including the price in cents.
+  await quantity.fill('3')
+  await changeLimits()
+  assert.equal(await page.locator('form').evaluate((form) => form.checkValidity()), true)
   await note.fill('First draft')
   assert.equal(await total.textContent(), '1100')
   assert.equal(await page.locator('p').textContent(), '')

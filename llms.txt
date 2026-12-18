@@ -1,35 +1,37 @@
-# BingoX 1.2.0-rc.5
+# BingoX 1.2.0
 
 > BingoX compiles TypeScript and JSX components to direct DOM updates. Each binding tracks the values it reads.
 
-## Candidate setup
+## Setup
 
-This candidate is built locally. Run `npm run create:app -- ../my-app` from the candidate checkout with locked dependencies installed. For a generated offline distribution, open `site/interactive-state.html` and `site/api.html`. The published 1.1.0 packages and links below describe the earlier release.
+Use Node.js 22.18 or newer. Run `npm create bingox@1.2.0 my-app` with a new lowercase folder name, then `cd my-app`, `npm install` and `npm run dev`. Edit `src/main.tsx` and run `npm run build` for production.
+
+The two public npm packages are `create-bingox` and `bingox`. The starter supplies `bingox`, `@bingox/router`, `@bingox/store` and `@bingox/vite-plugin` as local dependencies. The plugin includes the JSX compiler. Commit `vendor/` and `package-lock.json` together. Keep one copy of the runtime in the app.
+
+For explicit signals and effects in an existing JavaScript or TypeScript project, run `npm install bingox@1.2.0`. Use the starter for JSX and reactive `let` declarations.
+
+- [Getting started](https://github.com/ClarkPgOne/bingox/blob/v1.2.0/docs/getting-started.md)
+- [Versioned installation and scope](https://github.com/ClarkPgOne/bingox/blob/v1.2.0/docs/release.md)
+- [Component and API guide](https://github.com/ClarkPgOne/bingox/blob/v1.2.0/docs/guide.md)
+- [Automatic calculations](https://github.com/ClarkPgOne/bingox/blob/v1.2.0/docs/automatic.md)
+- [Proxy and record state](https://github.com/ClarkPgOne/bingox/blob/v1.2.0/docs/deep.md)
+
+## Interactive state
 
 - `bingox/async` supplies `action`. Create actions during setup. Use ordinary functions for access to `this.signal` and guard manual writes with `this.isCurrent()`.
 - `bingox/forms` adds `queryParam` and `defineBinding`. Bind a money input to an integer amount in minor units. A delayed input validates immediately and commits a valid pending edit on blur or submit.
 - `bingox/memory` supplies `Remember` and `remember`. Isolate drafts by account, record and version. Exclude secrets from storage.
 - `bingox/compute` supplies `sumBy`, `avgBy`, `countBy` and `groupBy`. Use named imports with a component-level const or call `.track()` in plain TypeScript.
 
-## Published 1.1.0 setup
+See the [order editor](https://github.com/ClarkPgOne/bingox/blob/v1.2.0/docs/interactive-state.md#edit-an-order) for an example. Offline distributions include `site/interactive-state.html` and `site/api.html`. [Physical keyboard verification](https://github.com/ClarkPgOne/bingox/blob/v1.2.0/docs/mobile.md#physical-validation) remains pending on Android and iOS.
 
-Use Node.js 22.18 or newer. Run `npm create bingox@1.1.0 my-app` with a new lowercase folder name, then `cd my-app`, `npm install` and `npm run dev`. Edit `src/main.tsx` and run `npm run build` for production.
+## Upgrade from 1.0 or 1.1
 
-The two public npm packages are `create-bingox` and `bingox`. The starter supplies `bingox`, `@bingox/router`, `@bingox/store` and `@bingox/vite-plugin` as local dependencies. The plugin includes the JSX compiler. Commit `vendor/` and `package-lock.json` together. Keep one copy of the runtime in the app.
+Generate a new starter in a sibling folder. Compare configurations, replace all four vendor packages together and refresh the lockfile. See the [migration guide](https://github.com/ClarkPgOne/bingox/blob/v1.2.0/docs/migration.md) for linked and copied dependencies.
 
-For explicit signals and effects in an existing JavaScript or TypeScript project, run `npm install bingox@1.1.0`. Use the starter for JSX and reactive `let` declarations.
+Back up any drafts from 1.2 preview versions before switching builds. Numeric and money controls revalidate when their limits change.
 
-- [Getting started](https://github.com/ClarkPgOne/bingox/blob/v1.1.0/docs/getting-started.md)
-- [Versioned installation and scope](https://github.com/ClarkPgOne/bingox/blob/v1.1.0/docs/release.md)
-- [Component and API guide](https://github.com/ClarkPgOne/bingox/blob/v1.1.0/docs/guide.md)
-- [Automatic calculations](https://github.com/ClarkPgOne/bingox/blob/v1.1.0/docs/automatic.md)
-- [Proxy and record state](https://github.com/ClarkPgOne/bingox/blob/v1.1.0/docs/deep.md)
-
-## Upgrade from 1.0.0
-
-Generate a new starter in a sibling folder. Compare configurations, replace all four vendor packages together and refresh the lockfile. See the [migration guide](https://github.com/ClarkPgOne/bingox/blob/v1.1.0/docs/migration.md) for linked and copied dependencies.
-
-Simple destructured props now follow updates, including aliases and literal defaults. Write `const initial = props.title` in setup for a snapshot. Set `reactiveProps: false` in the Vite plugin for 1.0 destructuring behavior. Form bindings commit before JSX handlers on the same control run.
+Since 1.1, simple destructured props follow updates, including aliases and literal defaults. Write `const initial = props.title` in setup for a snapshot. Set `reactiveProps: false` in the Vite plugin for 1.0 destructuring behavior. Form bindings commit before JSX handlers on the same control run.
 
 ## Component conventions
 
@@ -58,17 +60,17 @@ Import helpers from `bingox/components`. In compiled JSX, `<Picker bind:value={c
 
 Declare `const Theme = createContext('light')` once. Call `Theme.provide(theme)` during parent setup and read `const theme = Theme.use()` during descendant setup. To allow updates, supply a provider callback and capture `Theme.useSetter()` in the descendant during setup.
 
-- [API reference](https://github.com/ClarkPgOne/bingox/blob/v1.1.0/docs/api.md)
-- [Models, events, context, refs and slots](https://github.com/ClarkPgOne/bingox/blob/v1.1.0/docs/communication.md)
-- [Provider and consumer tracing with traceContext](https://github.com/ClarkPgOne/bingox/blob/v1.1.0/docs/communication-debug.md)
-- [Client error recovery with ErrorBoundary from bingox/errors](https://github.com/ClarkPgOne/bingox/blob/v1.1.0/docs/errors.md)
+- [API reference](https://github.com/ClarkPgOne/bingox/blob/v1.2.0/docs/api.md)
+- [Models, events, context, refs and slots](https://github.com/ClarkPgOne/bingox/blob/v1.2.0/docs/communication.md)
+- [Provider and consumer tracing with traceContext](https://github.com/ClarkPgOne/bingox/blob/v1.2.0/docs/communication-debug.md)
+- [Client error recovery with ErrorBoundary from bingox/errors](https://github.com/ClarkPgOne/bingox/blob/v1.2.0/docs/errors.md)
 
 ## Optional capabilities
 
-- [Multiple selection and composition](https://github.com/ClarkPgOne/bingox/blob/v1.1.0/docs/forms.md)
-- [Hash and History routing](https://github.com/ClarkPgOne/bingox/blob/v1.1.0/docs/router.md)
-- [Server rendering, ordered streams and hydration](https://github.com/ClarkPgOne/bingox/blob/v1.1.0/docs/server.md)
-- [Static generation](https://github.com/ClarkPgOne/bingox/blob/v1.1.0/docs/static.md)
-- [Compiler diagnostics and component metadata](https://github.com/ClarkPgOne/bingox/blob/v1.1.0/docs/diagnostics.md)
-- [Embedding in HTML, React or Vue](https://github.com/ClarkPgOne/bingox/blob/v1.1.0/docs/embedding.md)
-- [Update tracing](https://github.com/ClarkPgOne/bingox/blob/v1.1.0/docs/debug.md)
+- [Multiple selection and composition](https://github.com/ClarkPgOne/bingox/blob/v1.2.0/docs/forms.md)
+- [Hash and History routing](https://github.com/ClarkPgOne/bingox/blob/v1.2.0/docs/router.md)
+- [Server rendering, ordered streams and hydration](https://github.com/ClarkPgOne/bingox/blob/v1.2.0/docs/server.md)
+- [Static generation](https://github.com/ClarkPgOne/bingox/blob/v1.2.0/docs/static.md)
+- [Compiler diagnostics and component metadata](https://github.com/ClarkPgOne/bingox/blob/v1.2.0/docs/diagnostics.md)
+- [Embedding in HTML, React or Vue](https://github.com/ClarkPgOne/bingox/blob/v1.2.0/docs/embedding.md)
+- [Update tracing](https://github.com/ClarkPgOne/bingox/blob/v1.2.0/docs/debug.md)

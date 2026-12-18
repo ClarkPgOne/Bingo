@@ -1,6 +1,6 @@
 # Interactive state
 
-The **1.2.0-rc.5** runtime, starter and offline archives include these APIs. The published 1.1.0 starter predates them. From an installed checkout of the candidate, run `npm run create:app -- ../order-app` to [create a matching app](release.md#create-an-app). The generated project includes compatible TypeScript declarations and the required JSX transforms.
+The [1.2.0 runtime and starter](release.md) include these APIs. From a parent directory, run `npm create bingox@1.2.0 order-app` to [create a matching app](release.md#create-an-app). The starter provides the TypeScript declarations and JSX transforms. If you already use a 1.0 or 1.1 starter, [upgrade the four vendor packages together](migration.md#upgrade-a-starter-project).
 
 In the framework checkout, run `npm run dev` and select **Quote** to edit a print order. Change the poster price to 14.50 and the quantity to 3. The total becomes $58.50. Switch examples and return to restore the draft. **Save in tab** writes a separate snapshot to session storage after a simulated delay.
 
@@ -120,9 +120,11 @@ Safe integer totals use deltas. Fractions and unsafe totals use ordered addition
 
 If a server-rendered form is editable during a deferred import, [register the island observer](./server.md#replay-interactions-while-loading) before the first edit. This lets committed and smart bindings distinguish an unfinished composition from an ordinary early edit. A plain text `bind:value` without debounce still updates immediately. Keep the form disabled until hydration if you cannot observe the start of editing.
 
-Use one binding per field. Invalid drafts keep the last valid model and set native custom validity. Use `reportValidity()` when saving through a button outside ordinary form submission.
+Use one binding per field. Invalid drafts keep the last valid model and set native custom validity. Check `form.reportValidity()` before saving outside a normal form submission. Validate incoming values on the server as well.
 
-- `bind:number` accepts finite decimal input and rejects integers outside the safe integer range. Set `min`, `max` and `step` in model units. A text input with `inputmode="decimal"` can display incomplete values.
+Number and money fields check `min`, `max` and `step` when the field mounts, the model changes or a reactive limit changes. For example, if stock falls from 10 to 5 while an order shows 9 units, the form blocks submission. Correct the quantity or raise the limit to make the field valid again. Express all constraints in model units. For a USD price, `min={125}` means $1.25.
+
+- `bind:number` accepts finite decimal input and rejects integers outside the safe integer range. A text input with `inputmode="decimal"` can display incomplete values.
 - `bind:money` stores integer minor units. The currency defaults to USD. Display uses the English (US) currency format. Focus shows the decimal editing value. Blur restores formatting. For USD the integer 1205 displays as $12.05.
 - Add `debounce={300}` to text `bind:value` for a 300 ms delay. Validation runs as soon as text is entered. Only the model write is delayed. Composition pauses updates. Blur and submit flush a pending edit before the submit handler runs. Submitting during composition cancels the native submission and keeps the form’s bubbling `onSubmit` handler from saving the previous value. The next valid submit flushes the finished text. A composition ending after blur commits once. If no end event arrives before the field regains focus, it restores the last model value and discards the unfinished preedit. Changing the bound record, property or external value discards an older draft. Disposal cancels the timer.
 - Declare a custom codec with a named import of `defineBinding` from `bingox/forms` in the same module. The variable name supplies the binding name. Return `undefined` from `parse` for an invalid draft. A thrown parse error also marks the field invalid. An optional `edit` function controls the focused value.
@@ -150,6 +152,6 @@ function Filters() {
 }
 ```
 
-## Verify the candidate
+## Verify the editor
 
-Run `npm run test:interactions` after installing the locked Playwright browsers. The test edits a real form before hydration, submits a pending draft, switches accounts during a save, resolves stale work and retries a failed save. It also tests browser Back and Forward with both hash and history URLs. The composition tests use synthetic events. Verify native keyboards separately before release.
+In the framework checkout, run `npm run test:interactions` after installing the locked Playwright browsers. The test edits a real form before hydration, submits a pending draft, switches accounts during a save, resolves stale work and retries a failed save. It also tests browser Back and Forward with both hash and history URLs. The composition tests use synthetic events. [Physical keyboard checks](mobile.md#physical-validation) are still pending for Android Chrome and iOS Safari.

@@ -1,55 +1,55 @@
-# BingoX 1.2.0-rc.5
+# BingoX 1.2.0
 
-This **local release candidate** adds [interactive state](interactive-state.md) to the runtime, starter and offline distribution. The published [1.1.0 release](https://github.com/ClarkPgOne/bingox/releases/tag/v1.1.0) remains available on npm and GitHub. Use a matching candidate compiler and runtime to try the new features.
-
-This revision keeps the rc.4 runtime and adds [same-build controls and paired timing reports](performance-checks.md). If you run the benchmarks, [rebuild the reference snapshot](migration.md#moving-from-rc4) before comparing results.
-
-If upgrading from rc.3, [check when the editor starts observing input](migration.md#moving-from-rc3). If you used rc.1 or rc.2, [back up your drafts before upgrading](migration.md#moving-from-rc2). See the [changelog](../CHANGELOG.md) and the [physical keyboard checklist](mobile.md#device-checklist-for-the-release-candidate).
+BingoX 1.2.0 adds [interactive state](interactive-state.md) to the runtime, compiler and starter. You can try all four features in a single [order editor](interactive-state.md#edit-an-order). See the [changelog](../CHANGELOG.md) for the full release notes.
 
 ## Highlights
 
 - Save a record with [`action`](interactive-state.md#run-an-action). Track pending state, retry failures and prevent an older request from replacing a newer result.
-- Validate [money, numbers and custom inputs](interactive-state.md#input-bindings-and-query-parameters), defer model writes and keep search filters in the URL.
+- Validate [money, numbers and custom inputs](interactive-state.md#input-bindings-and-query-parameters), defer model writes and keep search filters in the URL. Number and money fields recheck their bounds when the model or a constraint changes.
 - [Recover drafts](interactive-state.md#restore-a-view) when returning to a view. Use separate account, record and schema identifiers.
 - [Recompute totals](interactive-state.md#incremental-calculations) after row edits and group records by a selected key.
 
-The [API reference](api.md) separates the candidate additions from the published 1.0 and 1.1 APIs. Read the [upgrade guide](migration.md) before replacing dependencies in an existing application.
+The [API reference](api.md) groups public entries by version. Follow the [upgrade guide](migration.md) if you already use BingoX. If you tested an earlier release candidate, review its draft storage and input changes before upgrading.
+
+**Mobile testing remains open.** Automated checks cover touch emulation and synthetic composition. Physical keyboard testing on Android Chrome and iOS Safari is pending. Use the [device checklist](mobile.md#device-checklist-for-the-release-candidate) to test the keyboards and languages your app supports.
 
 ## Create an app
 
-Use Node.js 22.18 or newer and a new lowercase directory name. From a checkout of this candidate, install the locked workspace dependencies and create an app alongside the repository.
+Use Node.js 22.18 or newer with npm. In the parent directory of your project, choose a new lowercase folder name.
 
 ```sh
-npx pnpm@11.25.0 install --frozen-lockfile
-npm run create:app -- ../my-app
-cd ../my-app
+npm create bingox@1.2.0 my-app
+cd my-app
 npm install
 npm run dev
 ```
 
-Replace `src/main.tsx` with the [order example](interactive-state.md#edit-an-order) to try all four features. Run `npm run build` in the app to type-check and bundle it. To test the exact packaged CLI and runtime, run `npm run test:npm` in the checkout and switch to `dist/development/npm/1.2.0-rc.5/`. On macOS, verify `shasum -a 256 -c SHA256SUMS` there.
+The [starter](https://www.npmjs.com/package/create-bingox/v/1.2.0) includes compatible versions of the runtime, router, store and Vite plugin. Replace `src/main.tsx` with the [order example](interactive-state.md#edit-an-order) or follow the [getting started guide](getting-started.md). Run `npm run build` to type-check and bundle your app.
 
-- **New app.** From the parent directory of your new project, run `npm exec --offline --yes --package=/absolute/path/to/create-bingox-1.2.0-rc.5.tgz -- create-bingox sample-app` with the full archive path. Then install dependencies and start Vite inside `sample-app`.
-- **Runtime only.** From an existing project, install the archive with `npm install /absolute/path/to/bingox-1.2.0-rc.5.tgz`. A generated app already contains its own runtime.
-
-### Published 1.1.0 packages
-
-Use `npm create bingox@1.1.0 my-app` for the [published starter](https://www.npmjs.com/package/create-bingox/v/1.1.0) or `npm install bingox@1.1.0` for the [published runtime](https://www.npmjs.com/package/bingox/v/1.1.0). The [getting started guide](getting-started.md) walks through the starter. These commands install the current stable release.
+For a runtime-only project, install [`bingox`](https://www.npmjs.com/package/bingox/v/1.2.0) with `npm install bingox@1.2.0`. A starter project already includes a local runtime. [Upgrade all four vendor packages together](migration.md#upgrade-a-starter-project) to avoid loading a second copy.
 
 ### GitHub release assets
 
-The [v1.1.0 tag](https://github.com/ClarkPgOne/bingox/tree/v1.1.0) identifies the MIT-licensed source. Download `bingox-1.1.0.tgz`, `create-bingox-1.1.0.tgz` and `SHA256SUMS` from [BingoX v1.1.0](https://github.com/ClarkPgOne/bingox/releases/tag/v1.1.0) into the same directory. On macOS, run `shasum -a 256 -c SHA256SUMS` there to verify both packages.
+The [v1.2.0 tag](https://github.com/ClarkPgOne/bingox/tree/v1.2.0) identifies the MIT-licensed source. Download `bingox-1.2.0.tgz`, `create-bingox-1.2.0.tgz` and `SHA256SUMS` from [BingoX v1.2.0](https://github.com/ClarkPgOne/bingox/releases/tag/v1.2.0) into the same directory. On macOS, run `shasum -a 256 -c SHA256SUMS` there to verify both packages.
 
-To create an app from the starter archive, run `npm exec --offline --yes --package="$PWD/create-bingox-1.1.0.tgz" -- create-bingox my-app`. Then enter `my-app` and run `npm install` and `npm run dev`. For the standalone runtime, run `npm install ./bingox-1.1.0.tgz` from a project containing that file.
+To create an app from the starter archive, run `npm exec --offline --yes --package="$PWD/create-bingox-1.2.0.tgz" -- create-bingox my-app`. Then enter `my-app` and run `npm install` and `npm run dev`. For the standalone runtime, run `npm install ./bingox-1.2.0.tgz` from a project containing that file.
 
 ## Full distribution
 
-### Local archives
-
-From the extracted `BingoX-1.2.0-rc.5` directory, use the included starter to create an app. The starter can run offline with an empty npm cache. Installing the build tools requires registry access or a populated cache.
+Download `BingoX-1.2.0.tar.gz` and `BingoX-1.2.0.tar.gz.sha256` from the [GitHub release](https://github.com/ClarkPgOne/bingox/releases/tag/v1.2.0). On macOS, verify and extract the distribution in a fresh directory.
 
 ```sh
-npm exec --offline --yes --package="$PWD/packages/create-bingox-1.2.0-rc.5.tgz" -- create-bingox my-app
+shasum -a 256 -c BingoX-1.2.0.tar.gz.sha256
+tar -xzf BingoX-1.2.0.tar.gz
+cd BingoX-1.2.0
+```
+
+### Local archives
+
+From the extracted `BingoX-1.2.0` directory, use the included starter to create an app. The starter can run offline with an empty npm cache. Installing the build tools requires registry access or a populated cache.
+
+```sh
+npm exec --offline --yes --package="$PWD/packages/create-bingox-1.2.0.tgz" -- create-bingox my-app
 cd my-app
 npm install
 npm run dev
@@ -61,15 +61,19 @@ The starter includes a versioned snapshot in `vendor/`. Generate a fresh app alo
 
 ### Building from source
 
-From the Git checkout, install the pinned dependencies with `npx pnpm@11.25.0 install --frozen-lockfile` and use `npm run create:app -- ../my-app`. Run `npm run build:delivery` to create `dist/development/BingoX-1.2.0-rc.5.tar.gz` and its SHA-256 file. This command uses npm, tar and Python 3. It never publishes a package. To verify the archive on macOS, use `shasum -a 256 -c BingoX-1.2.0-rc.5.tar.gz.sha256` from the archive's directory.
+From the Git checkout, install the pinned dependencies with `npx pnpm@11.25.0 install --frozen-lockfile` and use `npm run create:app -- ../my-app`. Run `npm run build:delivery` to create `dist/development/BingoX-1.2.0.tar.gz` and its SHA-256 file. This command uses npm, tar and Python 3. It never publishes a package. To verify the archive on macOS, use `shasum -a 256 -c BingoX-1.2.0.tar.gz.sha256` from the archive's directory.
 
 ### npm packages
 
 The registry build produces two self-contained packages. The `bingox` runtime includes its scheduler, reactivity and DOM bindings. The `create-bingox` starter carries the same runtime, compiler, plugin, router and store in a local template.
 
-Run `npm run test:npm` to build both archives in `dist/development/npm/1.2.0-rc.5/`, verify their hashes and install them offline. Run `npm run test:candidate` for the full [release checks](release-process.md). These commands never publish packages.
+Run `npm run test:npm` to build both archives in `dist/development/npm/1.2.0/`, verify their hashes and install them offline. Run `npm run test:candidate` for the full [release checks](release-process.md). These commands never publish packages.
 
 ## Earlier releases
+
+### Published 1.1.0 packages
+
+To reproduce a project on 1.1.0, run `npm create bingox@1.1.0 my-app` for the [starter](https://www.npmjs.com/package/create-bingox/v/1.1.0) or `npm install bingox@1.1.0` for the [runtime](https://www.npmjs.com/package/bingox/v/1.1.0). See [rollback instructions](migration.md#roll-back-an-upgrade) for an existing project.
 
 ### Features in BingoX 1.1.0
 
@@ -93,7 +97,7 @@ The [1.0.0 release](https://github.com/ClarkPgOne/bingox/releases/tag/v1.0.0) an
 
 ## Measurements
 
-Use `npm run size` for the workspace core and `npm run pack:npm` for the isolated distribution core. Both check the full root entry against a 4,608-byte budget at gzip level 9. The compiler and optional entries are separate. The published 1.1.0 and 1.0.0 distribution cores measured 4,566 and 4,596 bytes respectively. See [performance checks](performance-checks.md) for the method and historical comparisons.
+Use `npm run size` for the workspace core and `npm run pack:npm` for the isolated distribution core. Both check the full root entry against a 4,608-byte budget at gzip level 9. The compiler and optional entries are separate. The published 1.1.0 and 1.0.0 distribution cores measured 4,566 and 4,596 bytes respectively. The [paired performance checks](performance-checks.md) include same-build controls and paired timing differences. [Regenerate snapshots from rc.4 and earlier](migration.md#moving-from-rc4) before comparing results.
 
 The archived results below cover an earlier Bingo build at [5331c59](https://github.com/ClarkPgOne/bingox/commit/5331c5941a7a6108bd65c54ee38a187017cebb8c). Its core measured 4,594 bytes, down from 5,086 bytes in [5bedd36](https://github.com/ClarkPgOne/bingox/commit/5bedd367a51e590fbac77981693be0eb95800608).
 
