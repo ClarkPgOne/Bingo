@@ -1,4 +1,4 @@
-# BingoX 1.2.0-rc.4
+# BingoX 1.2.0-rc.5
 
 **Write state with `let`. Update the DOM where the value changes.**
 
@@ -127,7 +127,7 @@ npm install
 npm run dev
 ```
 
-The local starter snapshots the 1.2.0-rc.4 packages into `vendor/`. Later framework edits do not automatically update that copy. Try the [order editor](docs/interactive-state.md) in `src/main.tsx`. The [release guide](docs/release.md) explains how to install from local tarballs and the [upgrade guide](docs/migration.md) covers existing 1.0 and 1.1 apps.
+The local starter snapshots the 1.2.0-rc.5 packages into `vendor/`. Later framework edits do not automatically update that copy. Try the [order editor](docs/interactive-state.md) in `src/main.tsx`. The [release guide](docs/release.md) explains how to install from local tarballs and the [upgrade guide](docs/migration.md) covers existing 1.0 and 1.1 apps.
 
 ## Repository layout
 
@@ -205,7 +205,7 @@ Run the following scripts from the repository root. Build the [documentation sit
 | `npm run bench:deep-updates` | Rotate three BingoX builds through a longer 50-record update test. |
 | `npm run bench:runtime` | Compare BingoX and native JS using the full tree, list and browser workloads. Replaces local samples in `test-results/bench` and `test-results/browsers`. The browser report and the five-way comparison share the same output path. |
 | `npm run report:runtime` | Check the local tree and list samples, then regenerate the two-way browser report from validated trials. |
-| `npm run bench:performance -- --baseline=path.json` | [Compare two production builds](docs/performance-checks.md) on the same machine. |
+| `npm run bench:performance -- --baseline=path.json` | [Compare two production builds](docs/performance-checks.md) alongside a same-build control. See medians, paired differences and means in `test-results/performance.md`. |
 | `npm run bench:playground` | Measure cart quantity changes, inventory filtering and validation in the 1,000-field grid. |
 | `npm run verify:v1.1` | Recalculate the [archived Bingo browser comparison](benchmarks/results/v1.1.0/report.md) from the archived trials. |
 | `npm run bench:current` | Compare BingoX with native JS, React, Vue and Solid in all three browsers. Verify the fresh samples and save a local report in `test-results/browsers/report.md`. The archived results stay intact. |

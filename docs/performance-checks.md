@@ -23,13 +23,18 @@ npm run bench:performance -- --snapshot=test-results/base.json --source=../bingo
 npm run bench:performance -- --baseline=test-results/base.json
 ```
 
-The runner checks workspace package paths, the benchmark fixture fingerprint and bundle hashes. Changes to a fixture require matching fixtures on both sides before a result is comparable. The output in `test-results/performance.json` contains per-pair timings, browser versions, medians, thresholds and decisions. `npm run test:performance` checks the decision logic without launching a browser and also runs as part of `npm run check`.
+The runner verifies workspace package paths, the fixture fingerprint and bundle hashes. **Regenerate older snapshots** using the current checkout’s fixtures for both builds. The longer list batches change the workload. Compare results only for matching batch lengths.
 
-CI builds a pull request’s base revision or the previous branch tip independently after the candidate passes functional checks. The initial push has no base and skips the comparison. The check uses the current fixture sources for both builds, with each build resolving its own compiler, runtime and dependencies. Both versions run on the same runner with read-only repository access. CI uploads the paired samples for 14 days, including when the comparison flags a slowdown.
+CI builds the base revision of a pull request or the previous branch tip after functional checks pass. The initial push has no base and skips the comparison. Both builds use the current fixtures on the same runner, each with its own compiler, runtime and locked dependencies. CI adds the Markdown report to the job summary and retains the report and raw JSON for 14 days, including when the comparison flags a slowdown.
 
 ## What the check measures
 
-Each trial opens a fresh document, alternates build order across pairs and rotates which scenario runs first. The default is 16 pairs on each Playwright engine. Trial counts must be even and between 12 and 200.
+By default each scenario runs 16 trials per browser. Each trial takes four independent measurements in fresh documents.
+
+- The **A/B comparison** runs the baseline and the current build once each.
+- The **A/A control** runs the same baseline snapshot twice. Any difference between these two slots shows how much the measurement can vary with identical code.
+
+Slot order alternates each trial. The runner rotates the starting scenario and balances which pair runs first over blocks of four trials. Set `--trials` to an even number from 12 to 200. Choose a multiple of four for full balance. Otherwise the final two trials form an incomplete block.
 
 Playwright 1.55.1 pins the Chromium headless shell 140.0.7339.186 (1193), Firefox 141.0 (1490) and WebKit 26.0 (2203). Run `node scripts/pinned-browsers.mjs` after installation. The runner stops on a version mismatch and records the engine version, executable type, revision, platform, architecture and OS release. The optional `--browser=chrome` diagnostic explicitly selects installed Chrome and writes `test-results/performance-chrome.json`. Keep its samples separate from the pinned runs.
 
@@ -39,14 +44,26 @@ To isolate first mount, compare with a snapshot built from the 1.0.0 checkout us
 node scripts/performance.mjs --baseline=test-results/base.json --browser=chromium --tree-only --trials=48
 ```
 
-| Scenario           | Work per trial                                                                     | Validation                                                              |
-| ------------------ | ---------------------------------------------------------------------------------- | ----------------------------------------------------------------------- |
-| Recursive JSX      | Mount 341 branches and 1,024 leaves in a new document                              | Verify the tree, leaf edits and disposal                                |
-| Equal-width labels | 24 edits of 1,000 labels in a mounted 10,000-row list, for numeric and string keys | Check each label, row identity, text node identity, height and disposal |
-| Growing labels     | Same batch, appending one character per edit                                       | Same checks                                                             |
-| String-key swaps   | 41 synchronous swaps of the first and last of 10,000 rows                          | Check order, identity, labels, restoration and disposal                 |
+| Scenario | Work per measurement | Validation |
+| --- | --- | --- |
+| Recursive JSX | One cold mount of 341 branches and 1,024 leaves | Check the tree, leaf edits and disposal |
+| Equal-width labels | 120 edits of 1,000 labels in a 10,000-row list, separately for numeric and string keys | Check labels, row and text node identity, height and disposal |
+| Growing labels | Same batch, appending one character per edit | Same checks |
+| String-key swaps | 205 synchronous swaps of the first and last of 10,000 rows | Check order, identity, labels, restoration and disposal |
 
-List batches start after eight warmups. The timers measure time through synchronous commit. The driver reads layout and checks the results outside the commit timer. No trial is discarded based on speed.
+List batches start after eight warmups. The runner measures each batch through synchronous commit and divides the elapsed time by the operation count. Layout reads and validation stay outside the timer. The first trial also checks the opposite equal-width label after 121 edits in a separate run. An odd swap count leaves the endpoints reversed for validation. No trial is discarded based on speed.
+
+## Read the results
+
+Start with `test-results/performance.md`. Each JSON output has a Markdown companion with the same filename stem. The full run writes `test-results/performance.json`. It records `batchSizes` by scenario. Each entry in `browsers` includes the execution `schedule`, A/B `samples` and `summary`, plus the control’s `source`, `samples` and `summary` under `control`.
+
+- **Medians** describe the typical time per operation for each slot. A coarse clock can move a median by a whole tick even when many pairs tie.
+- **Paired median difference** subtracts the baseline time from the current time within each trial, then takes the median of those differences. Positive values indicate slower execution. The faster, tied and slower counts show how consistently the pairs agree. Changes within 0.000000001 ms count as ties to ignore floating point noise.
+- **Means** include every observation and can reveal the effect of occasional slow trials.
+
+The report marks **Mixed estimates** when the median change, paired median difference and mean change fall into different groups. Each can indicate an increase above both thresholds, a decrease above both thresholds or a change within the margins. Inspect the raw pairs by execution order. A control drift warning means at least one of the median, mean or paired median changes exceeds both the relative and absolute thresholds in either direction. The median and paired shifts use the baseline median as the reference. The mean shift uses the baseline mean. For the A/A control, use the smaller of the two medians or means so exchanging the copies preserves the warning. Mixed estimates and control warnings are diagnostic. They leave the A/B regression decision unchanged.
+
+Run `npm run test:performance` to check the decision logic without launching a browser. It also runs as part of `npm run check`.
 
 ## When the comparison fails
 

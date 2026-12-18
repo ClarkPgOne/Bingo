@@ -1,5 +1,14 @@
 # Changelog
 
+## BingoX 1.2.0-rc.5
+
+This candidate improves [performance checks](docs/performance-checks.md) and reporting. The framework implementation is unchanged from rc.4. The published runtime and starter remain at 1.1.0.
+
+- List measurements now time 205 endpoint swaps or 120 label updates per batch. Cold tree mounts still run once per fresh document.
+- Every comparison includes an independent control that measures the baseline twice. Reports show medians, paired differences, means and warnings when these estimates disagree or the controls drift.
+- CI keeps the existing regression thresholds and saves both the raw JSON and a Markdown summary. [Rebuild older snapshots](docs/performance-checks.md#compare-production-builds) with the updated fixtures before comparing revisions.
+- The [physical keyboard checklist](docs/mobile.md#device-checklist-for-the-release-candidate) remains open for Android and iOS.
+
 ## BingoX 1.2.0-rc.4
 
 This candidate fixes text composition across deferred hydration and prevents stale order submissions. The published runtime and starter remain at 1.1.0.

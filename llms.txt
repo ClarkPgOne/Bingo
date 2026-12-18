@@ -1,4 +1,4 @@
-# BingoX 1.2.0-rc.4
+# BingoX 1.2.0-rc.5
 
 > BingoX compiles TypeScript and JSX components to direct DOM updates. Each binding tracks the values it reads.
 

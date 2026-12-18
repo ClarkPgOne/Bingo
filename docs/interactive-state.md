@@ -1,6 +1,6 @@
 # Interactive state
 
-The **1.2.0-rc.4** runtime, starter and offline archives include these APIs. The published 1.1.0 starter predates them. From an installed checkout of the candidate, run `npm run create:app -- ../order-app` to [create a matching app](release.md#create-an-app). The generated project includes compatible TypeScript declarations and the required JSX transforms.
+The **1.2.0-rc.5** runtime, starter and offline archives include these APIs. The published 1.1.0 starter predates them. From an installed checkout of the candidate, run `npm run create:app -- ../order-app` to [create a matching app](release.md#create-an-app). The generated project includes compatible TypeScript declarations and the required JSX transforms.
 
 In the framework checkout, run `npm run dev` and select **Quote** to edit a print order. Change the poster price to 14.50 and the quantity to 3. The total becomes $58.50. Switch examples and return to restore the draft. **Save in tab** writes a separate snapshot to session storage after a simulated delay.
 

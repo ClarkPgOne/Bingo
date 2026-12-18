@@ -6,17 +6,20 @@ import { pathToFileURL } from 'node:url'
 import { parseArgs } from 'node:util'
 import { chromium, firefox, webkit } from 'playwright'
 import { browserDetails, launchPinned } from './pinned-browsers.mjs'
+import { performanceReport } from './performance-report.mjs'
 import { legacyImports } from './bench-imports.mjs'
 
 const engines = { chromium, firefox, webkit }
-const allScenes = [
-  'tree',
-  'equal-numeric',
-  'equal-string',
-  'append-numeric',
-  'append-string',
-  'swap',
-]
+const editsPerBatch = 120
+export const batchSizes = Object.freeze({
+  tree: 1,
+  'equal-numeric': editsPerBatch,
+  'equal-string': editsPerBatch,
+  'append-numeric': editsPerBatch,
+  'append-string': editsPerBatch,
+  swap: 205,
+})
+const allScenes = Object.keys(batchSizes)
 const hash = (text) => createHash('sha256').update(text).digest('hex')
 const read = (file) => readFileSync(file, 'utf8')
 const print = (path, data) => {
@@ -28,23 +31,81 @@ const relative = 0.1
 const absoluteMs = 0.02
 const alpha = 0.0025 // Conservative family threshold for six workloads on three engines.
 
-export function compare(samples, tickMs = 0) {
-  const minDeltaMs = Math.max(absoluteMs, tickMs)
-  const n = samples.length
-  assert(n >= 12 && n <= 200 && n % 2 === 0, 'Use 12 to 200 paired trials, in both orders')
-  const median = (key) => {
-    const values = samples.map((row) => row[key]).sort((a, b) => a - b)
-    assert(
-      values.every((x) => Number.isFinite(x) && x >= 0),
-      'Invalid sample',
-    )
-    const ms = (values[n / 2 - 1] + values[n / 2]) / 2
-    assert(ms > 0, 'Median below clock resolution')
-    return ms
+const epsilon = 1e-9
+
+function validateTrials(n) {
+  assert(
+    Number.isInteger(n) && n >= 12 && n <= 200 && n % 2 === 0,
+    'Use 12 to 200 paired trials, in both orders',
+  )
+}
+
+function median(values) {
+  const sorted = [...values].sort((a, b) => a - b)
+  const mid = sorted.length / 2
+  return (sorted[mid - 1] + sorted[mid]) / 2
+}
+
+function mean(values) {
+  return values.reduce((sum, value) => sum + value, 0) / values.length
+}
+
+function describe(samples, tickMs) {
+  validateTrials(samples.length)
+  assert(Number.isFinite(tickMs) && tickMs >= 0, 'Invalid clock resolution')
+  const left = samples.map(({ baseline }) => baseline)
+  const right = samples.map(({ current }) => current)
+  const valid = (x) => Number.isFinite(x) && x >= 0
+  assert(left.every(valid) && right.every(valid), 'Invalid sample')
+  const baseline = median(left)
+  const current = median(right)
+  assert(baseline > 0 && current > 0, 'Median below clock resolution')
+  const baselineMean = mean(left)
+  const currentMean = mean(right)
+  // Keep pairs intact. The difference of the two medians can differ from this median.
+  const deltas = samples.map(({ baseline, current }) => current - baseline)
+  const faster = deltas.filter((d) => d < -epsilon).length
+  const slower = deltas.filter((d) => d > epsilon).length
+  return {
+    baseline,
+    current,
+    ratio: current / baseline,
+    baselineMean,
+    currentMean,
+    meanRatio: currentMean / baselineMean,
+    medianDeltaMs: median(deltas),
+    meanDeltaMs: mean(deltas),
+    faster,
+    tied: samples.length - faster - slower,
+    slower,
+    minDeltaMs: Math.max(absoluteMs, tickMs),
   }
-  const baseline = median('baseline')
-  const current = median('current')
-  const slower = (a, b) => b > a + Math.max(minDeltaMs, a * relative) + 1e-9
+}
+
+// Each diagnostic compares the observed shift against both review margins.
+// The two copies in an A/A test are interchangeable, including the denominator.
+function directions(stats, control = false) {
+  const { baseline, current, baselineMean, currentMean, medianDeltaMs, minDeltaMs } = stats
+  function direction(delta, reference) {
+    return Math.abs(delta) > Math.max(minDeltaMs, reference * relative) + epsilon
+      ? Math.sign(delta)
+      : 0
+  }
+  const center = control ? Math.min(baseline, current) : baseline
+  return [
+    direction(current - baseline, center),
+    direction(medianDeltaMs, center),
+    direction(
+      currentMean - baselineMean,
+      control ? Math.min(baselineMean, currentMean) : baselineMean,
+    ),
+  ]
+}
+
+export function compare(samples, tickMs = 0) {
+  const stats = describe(samples, tickMs)
+  const n = samples.length
+  const slower = (a, b) => b > a + Math.max(stats.minDeltaMs, a * relative) + epsilon
   const hits = samples.filter((s) => slower(s.baseline, s.current)).length
   // Exact upper tail under a 50/50 null. Zero and tied pairs remain in the denominator.
   let mass = 2 ** -n
@@ -54,14 +115,25 @@ export function compare(samples, tickMs = 0) {
     mass *= (n - k) / (k + 1)
   }
   return {
-    baseline,
-    current,
-    ratio: current / baseline,
-    minDeltaMs,
+    ...stats,
+    mixed: new Set(directions(stats)).size > 1,
     hits,
     p: Math.min(p, 1),
-    regression: slower(baseline, current) && p <= alpha,
+    regression: slower(stats.baseline, stats.current) && p <= alpha,
   }
+}
+
+export function summarize(samples, controlSamples, browser) {
+  const summary = {}
+  const control = { source: 'baseline', samples: controlSamples, summary: {} }
+  for (const [scene, pairs] of Object.entries(samples)) {
+    assert.equal(controlSamples[scene]?.length, pairs.length, 'Missing control measurements')
+    const tickMs = browser === 'webkit' ? 1 / batchSizes[scene] : 0
+    summary[scene] = compare(pairs, tickMs)
+    const stats = describe(controlSamples[scene], tickMs)
+    control.summary[scene] = { ...stats, drift: directions(stats, true).some((d) => d !== 0) }
+  }
+  return { summary, control }
 }
 
 async function snapshot(source) {
@@ -146,6 +218,38 @@ async function snapshot(source) {
   }
 }
 
+// Every observation gets its own document. The control never borrows an A/B timing.
+export async function collectPairs(scenes, trials, run) {
+  validateTrials(trials)
+  const groups = () => Object.fromEntries(scenes.map((scene) => [scene, []]))
+  const samples = groups()
+  const controlSamples = groups()
+  const schedule = []
+  for (let trial = 0; trial < trials; trial++) {
+    const slots = trial % 2 ? ['current', 'baseline'] : ['baseline', 'current']
+    // Cross the first slot with the first pair once per four trials.
+    const controlFirst = trial % 4 === 1 || trial % 4 === 2
+    const start = Math.floor(trial / 2) % scenes.length
+    schedule.push({
+      firstScene: scenes[start],
+      firstPair: controlFirst ? 'control' : 'comparison',
+      firstSlot: slots[0],
+    })
+    for (const scene of scenes.slice(start).concat(scenes.slice(0, start))) {
+      for (const control of [controlFirst, !controlFirst]) {
+        const pair = {}
+        for (const slot of slots) {
+          const source = control ? 'baseline' : slot
+          pair[slot] = await run({ scene, trial, control, slot, source, rounds: batchSizes[scene] })
+        }
+        const group = control ? controlSamples : samples
+        group[scene].push(pair)
+      }
+    }
+  }
+  return { samples, controlSamples, schedule }
+}
+
 async function measure(name, builds, trials, scenes) {
   const system = name === 'chrome'
   const engine = system ? 'chromium' : name
@@ -167,55 +271,60 @@ async function measure(name, builds, trials, scenes) {
         body: '<!doctype html><meta charset="utf-8"><style>*{padding:0;margin:0}ul{list-style:none}li{font:14px/20px Arial;height:20px;white-space:nowrap}</style><div id="app"></div>',
       }),
     )
-    const samples = Object.fromEntries(scenes.map((scene) => [scene, []]))
-    for (let trial = 0; trial < trials; trial++) {
-      // Balance both build orders and vary workload position within the run.
-      const order = trial % 2 ? ['current', 'baseline'] : ['baseline', 'current']
-      const start = Math.floor(trial / 2) % scenes.length
-      for (const scene of scenes.slice(start).concat(scenes.slice(0, start))) {
+    const { samples, controlSamples, schedule } = await collectPairs(
+      scenes,
+      trials,
+      async ({ scene, trial, control, slot, source, rounds }) => {
         const [test, kind] = scene.split('-')
-        const pair = {}
-        for (const id of order) {
-          await page.goto('http://127.0.0.1/' + [scene, trial, id].join('/'), {
-            waitUntil: 'domcontentloaded',
-          })
-          await page.addScriptTag({ content: builds[id].scripts[test] })
-          await page.bringToFront()
-          pair[id] = await page.evaluate(
-            async ({ test, kind, engine, trial }) => {
-              if (!self.crossOriginIsolated && engine !== 'webkit')
-                throw Error('Expected cross-origin isolation')
-              if (document.hidden) throw Error('Hidden document')
-              if (test === 'tree') {
-                const result = suite.cold('tree').cold
-                await suite.verify('tree', 2)
-                return result
-              }
-              if (test === 'swap') return suite.swap()
-              const options = { kind, count: 10000, warmups: 8, rounds: 24 }
-              const result = suite.run(options).commitPerUpdateMs
-              // Validate the opposite final label once outside the timed sample.
-              if (test === 'equal' && trial === 0) suite.run({ ...options, rounds: 25 })
+        const path = [scene, trial, control ? 'control' : 'comparison', slot].join('/')
+        await page.goto('http://127.0.0.1/' + path, { waitUntil: 'domcontentloaded' })
+        await page.addScriptTag({ content: builds[source].scripts[test] })
+        await page.bringToFront()
+        const elapsed = await page.evaluate(
+          async ({ test, kind, engine, trial, rounds }) => {
+            if (!self.crossOriginIsolated && engine !== 'webkit')
+              throw Error('Expected cross-origin isolation')
+            if (document.hidden) throw Error('Hidden document')
+            if (test === 'tree') {
+              const result = suite.cold('tree').cold
+              await suite.verify('tree', 2)
               return result
-            },
-            { test, kind, engine, trial },
-          )
-          assert.deepEqual(errors, [])
-        }
-        samples[scene].push(pair)
-      }
-    }
-    // WebKit can round elapsed time to whole milliseconds. One tick alone
-    // should not flag the tree or a batched list measurement as a regression.
-    const summary = Object.fromEntries(
-      scenes.map((scene) => {
-        const batch = scene === 'tree' ? 1 : scene === 'swap' ? 41 : 24
-        return [scene, compare(samples[scene], engine === 'webkit' ? 1 / batch : 0)]
-      }),
+            }
+            if (test === 'swap') return suite.swap(rounds)
+            const options = { kind, count: 10000, warmups: 8, rounds }
+            const result = suite.run(options).commitPerUpdateMs
+            // Validate the opposite final label once outside the timed sample.
+            if (test === 'equal' && trial === 0) suite.run({ ...options, rounds: rounds + 1 })
+            return result
+          },
+          { test, kind, engine, trial, rounds },
+        )
+        assert.deepEqual(errors, [])
+        return elapsed
+      },
     )
-    console.log(name, browser.version(), 'median milliseconds per operation')
-    console.table(summary)
-    return { ...browserDetails(name, browser.version()), samples, summary }
+    const result = summarize(samples, controlSamples, engine)
+    console.log(name, browser.version(), 'milliseconds per operation')
+    console.table(
+      Object.fromEntries(
+        Object.entries(result.summary).map(([scene, s]) => [
+          scene,
+          {
+            baseline: s.baseline,
+            current: s.current,
+            ratio: s.ratio,
+            medianDeltaMs: s.medianDeltaMs,
+            meanRatio: s.meanRatio,
+            mixed: s.mixed,
+            controlDrift: result.control.summary[scene].drift,
+            hits: s.hits,
+            p: s.p,
+            regression: s.regression,
+          },
+        ]),
+      ),
+    )
+    return { ...browserDetails(name, browser.version()), samples, schedule, ...result }
   } finally {
     await browser.close()
   }
@@ -241,10 +350,7 @@ if (import.meta.main) {
   } else {
     assert(!options.source, '--source is only valid with --snapshot')
     const trials = Number(options.trials)
-    assert(
-      Number.isInteger(trials) && trials >= 12 && trials <= 200 && trials % 2 === 0,
-      'Expected an even trial count from 12 to 200',
-    )
+    validateTrials(trials)
     const system = options.browser === 'chrome'
     const names = options.browser.split(',')
     assert(
@@ -269,17 +375,21 @@ if (import.meta.main) {
       if (Object.values(result.summary).some((x) => x.regression)) process.exitCode = 1
     }
     const output = `test-results/performance${system ? '-chrome' : ''}${options['tree-only'] ? '-tree' : ''}.json`
-    print(output, {
+    const report = {
       trials,
       relative,
       absoluteMs,
       alpha,
       units: 'ms',
+      batchSizes: Object.fromEntries(scenes.map((scene) => [scene, batchSizes[scene]])),
       digest: current.digest,
       baseline: baseline.hashes,
       current: current.hashes,
       browsers,
-    })
-    console.log('Saved ' + output)
+    }
+    const markdown = output.replace(/\.json$/, '.md')
+    print(output, report)
+    writeFileSync(markdown, performanceReport(report))
+    console.log('Saved', output, 'and', markdown)
   }
 }

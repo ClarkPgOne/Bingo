@@ -63,17 +63,22 @@ jobs:
         run: |
           npx --yes pnpm@11.25.0 install --frozen-lockfile
           npm run build:lib
-      - name: Compare production performance with the base revision
+      - name: Compare production builds and measure same-version controls
         if: env.PERFORMANCE_BASE != '' && env.PERFORMANCE_BASE != '0000000000000000000000000000000000000000'
         run: |
           node scripts/performance.mjs --snapshot=test-results/base.json --source=test-results/performance-base
           node scripts/performance.mjs --baseline=test-results/base.json
+      - name: Show comparisons and same-version controls
+        if: always() && hashFiles('test-results/performance.md') != ''
+        run: cat test-results/performance.md >> "$GITHUB_STEP_SUMMARY"
       - name: Save paired performance samples
         if: always() && hashFiles('test-results/performance.json') != ''
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: bingox-performance
-          path: test-results/performance.json
+          path: |
+            test-results/performance.json
+            test-results/performance.md
           retention-days: 14
       - name: Archive the verified delivery
         if: github.event_name == 'push'

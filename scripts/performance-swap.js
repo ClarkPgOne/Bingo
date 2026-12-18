@@ -1,7 +1,9 @@
 import { create } from 'virtual:driver'
 import { label } from '../benchmarks/compare/model.js'
 
-export function swap() {
+export function swap(rounds) {
+  if (!Number.isSafeInteger(rounds) || rounds <= 0 || rounds % 2 !== 1)
+    throw Error('Expected an odd swap batch')
   const host = document.getElementById('app')
   const count = 10000
   const keys = Array.from({ length: count }, (_, i) => 'row-' + (i * 37 + 17))
@@ -24,12 +26,12 @@ export function swap() {
     check(false)
     void host.offsetHeight
     const start = performance.now()
-    for (let i = 0; i < 41; i++) driver.swap()
+    for (let i = 0; i < rounds; i++) driver.swap()
     const elapsed = performance.now() - start
     check(true)
     driver.swap()
     check(false)
-    return elapsed / 41
+    return elapsed / rounds
   } finally {
     driver.dispose()
     if (host.firstChild) throw Error('Retained root')

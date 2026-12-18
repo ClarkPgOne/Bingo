@@ -15,7 +15,7 @@ This table tracks development milestones. See the [release guide](release.md) fo
 
 ## Next release plan
 
-**1.2.0-rc.4** includes [interactive state](interactive-state.md) in the packed runtime, compiler, TypeScript declarations and CLI. The published 1.1.0 packages keep their original feature set. See the [candidate guide](release.md) for installation.
+**1.2.0-rc.5** includes [interactive state](interactive-state.md) in the packed runtime, compiler, TypeScript declarations and CLI. The published 1.1.0 packages keep their original feature set. See the [candidate guide](release.md) for installation.
 
 ### P0. Protect existing applications
 
