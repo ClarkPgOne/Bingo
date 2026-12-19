@@ -92,7 +92,7 @@ function App() {
 
 Use [`queryParam`](interactive-state.md#input-bindings-and-query-parameters) with the same `mode` as your router. The 1.2 starter introduced this binding. For 1.1, read `props.query` and navigate with the desired query string.
 
-In the 1.3 candidate, editing a bound field on the active page starts `beforeEach` **before changing browser history**. A pending edit can appear in the field while `router.url`, `props.query` and the address bar still show the last accepted query. Use `to.query` to validate the requested value. Await `router.ready` to check the decision.
+In BingoX 1.3, editing a bound field on the active page starts `beforeEach` **before changing browser history**. A pending edit can appear in the field while `router.url`, `props.query` and the address bar still show the last accepted query. Use `to.query` to validate the requested value. Await `router.ready` to check the decision.
 
 - **Accepted.** The default replaces the current entry. Choose `push: true` to keep the previous entry when the query changes. The router preserves host history state and, in history mode, the fragment. When the path stays the same, the current page and layouts stay mounted. Read `props.query` reactively to reflect the change.
 - **Rejected or canceled.** A rejected edit restores the field and leaves the accepted address intact, including a base path without a trailing slash. A second edit can combine several pending query fields and supersedes the first guard. Clearing a pending search also supersedes it, even if a queued fragment event arrives during editing. Back and Forward cancel pending edits even when the entries share the same URL. Disposing the router aborts a pending guard. Cleanup leaves a newer browser location alone.

@@ -24,7 +24,7 @@ The test enables mobile viewport handling and touch input in fresh browser conte
 
 Run `npm run test:interactions` from the installed checkout. The suite mounts and hydrates a compiled editor in Chromium, Firefox and WebKit. It replays explicit and implicit composition, attempts submission during preedit, commits the completed value, and checks currency validation when blur comes before or after composition end. The Chromium run also sends preedit updates, a commit and a cancellation through the browser input protocol. The event replay checks refocusing a field whose keyboard closed without a composition end event. It checks trusted preedit input and the final submitted value. The protocol may mark the final composition event as untrusted.
 
-The 1.3 candidate also checks a delayed limit change against number and money inputs. Enter, a submit click and `requestSubmit()` must respect the updated limit. The suite checks form reset, separate form ownership and unsafe integer handling in both mount and hydration modes.
+The 1.3 suite also checks a delayed limit change against number and money inputs. Enter, a submit click and `requestSubmit()` must respect the updated limit. The suite checks form reset, separate form ownership and unsafe integer handling in both mount and hydration modes.
 
 Run `npm run test:delivery` to exercise the packed order editor during [deferred hydration](server.md#replay-interactions-while-loading). The test starts composition while the import is pending. It checks that an unfinished note stays out of storage and blocks submission, then verifies that the confirmed note is sent once.
 
@@ -36,9 +36,9 @@ These results describe desktop browser emulation. Playwright sends touch taps an
 
 Before reporting device support, repeat the flows on real Android Chrome and iOS Safari. Check numeric keyboard entry, paste and composition, rotation with the keyboard open, scrolling to the focused field and reachability of the remove buttons. Record the device model, OS, browser version and any failures separately. This script produces no physical-device performance, memory or FPS measurements.
 
-### Device checklist for the release candidate
+### Device checklist for 1.3
 
-Physical keyboard checks for **BingoX 1.3.0-rc.2** remain pending on Android Chrome and iOS Safari. The earlier 1.2.0 hardware checks also remain unverified. Keep each row pending until a person performs it on hardware. Use disposable data and test both a newly mounted form and a hydrated editor. Record each run separately using the template below. Avoid logging entered text or personal data.
+Physical keyboard checks for **BingoX 1.3.0** remain pending on Android Chrome and iOS Safari. The earlier 1.2.0 hardware checks also remain unverified. Keep each row pending until a person performs it on hardware. Use disposable data and test both a newly mounted form and a hydrated editor. Record each run separately using the template below. Avoid logging entered text or personal data.
 
 | Step | Expected result | Android Chrome | iOS Safari |
 | --- | --- | --- | --- |

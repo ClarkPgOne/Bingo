@@ -26,7 +26,7 @@ The browser checks also cover guard cancellation, unsaved changes, context updat
 
 ## Guarded order editor
 
-Run `npm run test:delivery` to exercise the editors in a [generated project](getting-started.md#try-the-candidate) using the packaged compiler, runtime and router. Each browser tests client mounting and hydration of server HTML. The [original editor](../examples/order-editor/Orders.tsx) checks account changes and recovery of line items. The [guarded editor](../examples/order-editor/GuardedOrder.tsx) adds a separate navigation scenario for [form state](forms.md#track-form-state) and [draft controls](interactive-state.md#save-or-discard-a-draft).
+Run `npm run test:delivery` to exercise the editors in a [generated project](getting-started.md#create-an-app) using the packaged compiler, runtime and router. Each browser tests client mounting and hydration of server HTML. The [original editor](../examples/order-editor/Orders.tsx) checks account changes and recovery of line items. The [guarded editor](../examples/order-editor/GuardedOrder.tsx) adds a separate navigation scenario for [form state](forms.md#track-form-state) and [draft controls](interactive-state.md#save-or-discard-a-draft).
 
 1. Edit record A and choose **Stay**. Verify the URL, total, note and focus. No request should start.
 2. Choose **Save and leave**. Return HTTP 503 and verify the editor keeps the current record and restores focus.

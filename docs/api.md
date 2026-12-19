@@ -1,10 +1,10 @@
 # API reference
 
-Use the runtime and JSX compiler from the same build. This inventory covers the [1.3 release candidate](release.md). For the published 1.2.0 packages, start at [1.2](#new-in-12) and combine its additions with the 1.1 and 1.0 tables. The [starter](getting-started.md) includes the router, store and Vite plugin under `vendor/`. Import those packages by their `@bingox/` names inside the starter. The standalone `bingox` package supplies the runtime entries and styles below. The compiler ships inside the plugin, with no separate compiler install.
+Use the runtime and JSX compiler from the same build. This inventory covers [BingoX 1.3.0](release.md). For 1.2.0 packages, start at [1.2](#new-in-12) and combine its additions with the 1.1 and 1.0 tables. The [starter](getting-started.md) includes the router, store and Vite plugin under `vendor/`. Import those packages by their `@bingox/` names inside the starter. The standalone `bingox` package supplies the runtime entries and styles below. The compiler ships inside the plugin, with no separate compiler install.
 
 ## New in 1.3
 
-The candidate adds these helpers to the optional forms and memory entries. They are unavailable in 1.2.0.
+BingoX 1.3 adds these helpers to the optional forms and memory entries. They are unavailable in 1.2.0.
 
 | Module | Runtime names | Type-only names |
 | --- | --- | --- |

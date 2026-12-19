@@ -1,21 +1,19 @@
-# BingoX 1.3.0-rc.2
+# BingoX 1.3.0
 
 **Write state with `let`. Update the DOM where the value changes.**
 
 BingoX is a TypeScript UI framework. Its JSX compiler turns components into DOM operations, and each binding tracks the values it reads. The browser runtime has no third-party dependencies.
 
-[Getting started](docs/getting-started.md) · [Components and APIs](docs/guide.md) · [Runtime on npm](https://www.npmjs.com/package/bingox) · [Starter on npm](https://www.npmjs.com/package/create-bingox) · [Candidate guide](docs/release.md)
+[Getting started](docs/getting-started.md) · [Components and APIs](docs/guide.md) · [Runtime on npm](https://www.npmjs.com/package/bingox) · [Starter on npm](https://www.npmjs.com/package/create-bingox) · [Release guide](docs/release.md)
 
-**Stable on npm** · [1.2.0](https://github.com/ClarkPgOne/bingox/releases/tag/v1.2.0) includes actions, input bindings, draft recovery and incremental calculations. The quick start below uses this version.
-
-**Development candidate** · [Try 1.3.0-rc.2](#try-the-candidate) to track unsaved changes, save or discard a draft and [preview a starter upgrade](docs/starter-upgrade.md) before changing any files.
+**[New in 1.3.0](https://github.com/ClarkPgOne/bingox/releases/tag/v1.3.0)** · Track unsaved form changes, save or discard a draft and [preview a starter upgrade](docs/starter-upgrade.md) before changing any files.
 
 ## Start here
 
 Use Node.js 22.18 or newer with npm. Choose a new lowercase project directory.
 
 ```sh
-npm create bingox@1.2.0 my-app
+npm create bingox@1.3.0 my-app
 cd my-app
 npm install
 npm run dev
@@ -47,27 +45,17 @@ Click twice to see **2 × 2 = 4**. Run `npm run build` to check types and create
 ### Add the runtime to an existing project
 
 ```sh
-npm install bingox@1.2.0
+npm install bingox@1.3.0
 ```
 
 Use [explicit signals and effects](docs/getting-started.md#install-the-runtime) in plain JavaScript or TypeScript. The [starter](https://www.npmjs.com/package/create-bingox) supplies the Vite plugin for JSX and reactive `let` declarations.
 
-## Try the candidate
-
-Use the [development checkout](#run-the-playground) to [generate a matching app](#create-a-standalone-application). The new APIs live in optional modules.
+## Save or discard edits
 
 - `createForm` from [`bingox/forms`](docs/forms.md) tracks edited fields, pending input and validation errors. Pair `<form ref={form.ref}>` with named controls. Call `form.validate()` before taking a snapshot.
 - Inside a `Remember` boundary, write `const draft = useDraft(form)` from [`bingox/memory`](docs/interactive-state.md). Capture `const accept = draft.beginSave()` before sending data and call `accept()` only after a successful save. Later edits stay dirty. Call `draft.discard()` to restore the last accepted values.
-- From the installed checkout, inspect an existing 1.0.0, 1.1.0 or 1.2.0 starter. Replace `/path/to/app` with its directory. Both commands leave the app unchanged.
 
-```sh
-npm run create:app -- doctor /path/to/app
-npm run create:app -- upgrade /path/to/app --dry-run
-```
-
-Read the [starter upgrade guide](docs/starter-upgrade.md) for supported layouts, how to apply changes with `--apply` and how to roll back. The [candidate guide](docs/release.md) covers local tarballs and checksums.
-
-## Interactive state in 1.2.0
+## Interactive state
 
 The runtime and starter include four optional modules. The [order editor](docs/interactive-state.md#edit-an-order) uses them together.
 
@@ -84,13 +72,18 @@ The runtime and starter include four optional modules. The [order editor](docs/i
 - Import `createContext`, `createRef` and `Slot` from `bingox/components` to share settings, call a child’s exposed methods and customize named sections. Try the **Props** playground example or follow the [component guide](docs/communication.md).
 - Use [`ErrorBoundary`](docs/errors.md) from `bingox/errors` to retry a failed client view while keeping the surrounding UI usable. [Context tracing](docs/communication-debug.md) shows which provider supplies a value.
 
-## Upgrade from 1.0 or 1.1
+## Upgrade from 1.0, 1.1 or 1.2
 
-For a stable 1.2.0 starter, generate a fresh project in a sibling folder and update the four packages in `vendor/` together. Follow the [1.2 upgrade guide](https://github.com/ClarkPgOne/bingox/blob/v1.2.0/docs/migration.md) to refresh the lockfile and test the result. For a runtime-only project, use the install command above. To test the candidate, follow the [1.3 migration guide](docs/migration.md).
+Save a complete copy of your app, including `vendor/` and the lockfile, and back up important drafts. Stop the dev server. From the starter project directory, run these two read-only checks.
+
+```sh
+npx create-bingox@1.3.0 doctor
+npx create-bingox@1.3.0 upgrade --dry-run
+```
+
+Read the [starter upgrade guide](docs/starter-upgrade.md) before using `upgrade --apply`. The [migration guide](docs/migration.md) covers runtime-only apps, manual upgrades for customized or preview starters, input validation changes and rollback.
 
 Since 1.1, simple destructured props follow parent updates. Use `const initial = props.title` during setup to keep a snapshot, or set `reactiveProps: false` in the Vite plugin to preserve 1.0 behavior across the app. Form bindings update the model before JSX event handlers on the same control run.
-
-If you tried a 1.2 release candidate, back up important drafts before switching builds. [Review the validation changes](docs/migration.md#moving-from-rc5) if your forms use dynamic limits. Physical keyboard testing on Android and iOS remains [pending](docs/mobile.md#physical-validation).
 
 See the [changelog](CHANGELOG.md), [API reference](docs/api.md) and [production application checks](docs/application-checks.md).
 
@@ -116,10 +109,10 @@ Read the [component and API guide](docs/guide.md), [compiler diagnostics and com
 
 ## Run the playground
 
-Use `codex/dev` for the candidate. To reproduce the stable build, substitute `v1.2.0` in the clone command. The workspace uses pnpm for installation and npm for scripts.
+Check out the release tag to run the 1.3.0 playground. The workspace uses pnpm for installation and npm for scripts.
 
 ```sh
-git clone --branch codex/dev https://github.com/ClarkPgOne/bingox.git
+git clone --branch v1.3.0 https://github.com/ClarkPgOne/bingox.git
 cd bingox
 npx pnpm@11.25.0 install --frozen-lockfile
 npm run dev

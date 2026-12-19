@@ -1,19 +1,19 @@
 # Check and upgrade a starter
 
-Use the **target** version of `create-bingox` for both checks and upgrades. The 1.3 candidate includes these commands. The 1.2.0 starter predates them. For an application that imports only the registry runtime, see [runtime upgrades](migration.md#upgrade-a-runtime-only-project).
+Use the **target** version of `create-bingox` for both checks and upgrades. The CLI introduced these commands in 1.3.0. For 1.3 release candidates and customized projects, follow the [manual migration](migration.md#manual-replacement). For an application that imports only the registry runtime, see [runtime upgrades](migration.md#upgrade-a-runtime-only-project).
 
 ## Preview the changes
 
 Save a complete application revision first. Include the lockfile, the four vendor directories and any local configuration. Stop the dev server and any process that writes to those paths.
 
-From the candidate checkout with its dependencies installed, run the following commands. Replace `/path/to/app` with the application directory.
+From the application directory, run these checks with Node.js 22.18 or newer and npm.
 
 ```sh
-npm run create:app -- doctor /path/to/app
-npm run create:app -- upgrade /path/to/app --dry-run
+npx create-bingox@1.3.0 doctor
+npx create-bingox@1.3.0 upgrade --dry-run
 ```
 
-Alternatively, run `npm run pack:npm` in the checkout and unpack the generated `create-bingox` archive in a separate directory. From the application directory use the prebuilt CLI directly.
+For an offline upgrade, verify the [starter archive](release.md#github-release-assets) and unpack `create-bingox-1.3.0.tgz` in a separate directory. From the application directory, run the prebuilt CLI directly.
 
 ```sh
 node /path/to/package/index.mjs doctor
@@ -26,11 +26,11 @@ For automation, pass `--json` to the prebuilt CLI. Read `versions` for the origi
 
 ## Apply and verify
 
-After reviewing the preview, run the following in the candidate checkout.
+If the preview shows only the expected changes and no blockers, run these commands in the application directory.
 
 ```sh
-npm run create:app -- upgrade /path/to/app --apply
-npm run create:app -- doctor /path/to/app
+npx create-bingox@1.3.0 upgrade --apply
+npx create-bingox@1.3.0 doctor
 ```
 
 With the prebuilt CLI use `node /path/to/package/index.mjs upgrade --apply` from the app directory. Run `doctor` again and expect an empty change list. Repeating the upgrade on a matching project leaves it unchanged.
@@ -50,7 +50,7 @@ Run `npm run build`, restart the dev server and exercise your own application te
 - The CLI verifies `core`, `router`, `store` and `vite-plugin` under `vendor/` against the target snapshot or the known public starters for 1.0.0, 1.1.0 and 1.2.0. It checks file paths and bytes, including extra files. It refuses mixed versions, local edits, unsupported snapshots and unexpected links.
 - A standalone npm project must retain all four `file:vendor/…` paths. If present, the npm lockfiles must use version 3. The CLI checks the vendor records, exact peer pins, installed copies or links and duplicate BingoX runtimes. Restore a matching lockfile and install mode before retrying. Use the [manual migration procedure](migration.md#upgrade-a-starter-project) for customized or unsupported layouts, using a fresh starter from your intended target version.
 - An npm workspace root or member needs a manual migration. A member can share a parent lockfile and installed modules even if both are absent in the member directory.
-- The CLI checks incoming peer ranges against the exact target, including its prerelease suffix. A widget that requires `bingox@1.2.0` cannot use the candidate. A normal `^1.2.0` range also excludes a `1.3.0-rc` prerelease. Choose a compatible widget version or migrate manually. The CLI never rewrites third-party peer declarations.
+- The CLI checks incoming peer ranges against the target. A widget with an exact `bingox@1.2.0` requirement blocks an upgrade to 1.3.0. The range `^1.2.0` allows 1.3.0. Choose a compatible widget version or migrate manually. The CLI never rewrites third-party peer declarations.
 - The CLI reads the declared names of direct local directory dependencies to detect aliases of BingoX packages. An unreadable local manifest, unsupported local archive or unresolved link needs manual review. Without an npm lockfile the CLI cannot inspect registry dependencies before installation. Install them first if you have added dependencies to a fresh starter.
 - Applying an upgrade replaces the four packages, updates their npm lock entries and refreshes installed copies when needed. Linked installs keep their links. Application code, configuration, `package.json` and unrelated lock entries stay intact. The prebuilt CLI performs this work offline without running application scripts.
 

@@ -1,6 +1,6 @@
 # Form bindings
 
-The [stable 1.2.0 starter](getting-started.md#create-an-app) includes [numeric and currency inputs, custom codecs, delayed writes and URL parameters](interactive-state.md#input-bindings-and-query-parameters). For [form state](#track-form-state) and the submit fixes below, use the [1.3.0-rc.2 starter](getting-started.md#try-the-candidate).
+The [1.3.0 starter](getting-started.md#create-an-app) includes [numeric and currency inputs, custom codecs, delayed writes and URL parameters](interactive-state.md#input-bindings-and-query-parameters). Use [form state](#track-form-state) to track changes, show errors and reset a group of controls.
 
 Use one binding per control. Give each control a label. For checkbox state use `bind:checked`. For a single choice or immediate text updates use `bind:value`. Two additional bindings handle multiple selections and input method editors (IMEs).
 
@@ -54,9 +54,9 @@ For a deferred editor, [start the island observer](./server.md#replay-interactio
 
 ## Track form state
 
-In the 1.3 candidate, create one controller per form during component setup. Import `createForm` from `bingox/forms`. Return a flat object of strings, numbers, booleans, `null` or `undefined` from the reader. Give each corresponding control a matching `name`. The restore callback writes accepted values back to the model.
+Create one controller per form during component setup. Import `createForm` from `bingox/forms`. Return a flat object of strings, numbers, booleans, `null` or `undefined` from the reader. Give each corresponding control a matching `name`. The restore callback writes accepted values back to the model.
 
-This example accepts a valid submission locally. Replace `src/main.tsx` in the candidate starter with the following code.
+This example accepts a valid submission locally. Replace `src/main.tsx` in the 1.3 starter with the following code.
 
 ```tsx
 import { mount } from 'bingox'
@@ -112,7 +112,7 @@ Changing a bound value through the model updates rendered validity and errors ev
 
 ### Submit dependent fields
 
-The candidate settles smart controls in the submitting form before a bubbling JSX submit handler runs. A delayed edit that changes another field's `min`, `max` or `step` can block submission even when the dependent control comes first. This also works without a form controller. Use a submit button or `requestSubmit()` to run submission checks. Direct calls to the native `HTMLFormElement.submit()` bypass the submit event.
+BingoX settles smart controls in the submitting form before a bubbling JSX submit handler runs. A delayed edit that changes another field's `min`, `max` or `step` can block submission even when the dependent control comes first. This also works without a form controller. Use a submit button or `requestSubmit()` to run submission checks. Direct calls to the native `HTMLFormElement.submit()` bypass the submit event.
 
 For a draft, set `novalidate` on the form or `formnovalidate` on the submit button. Delayed writes still settle before submission, but native checks such as a missing required field are skipped. Unfinished composition, rejected smart edits and errors set on the controller still block submission. An explicit `form.validate()` always runs native validation.
 

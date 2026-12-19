@@ -1,33 +1,25 @@
 # Changelog
 
-## BingoX 1.3.0-rc.2
+## [BingoX 1.3.0](https://github.com/ClarkPgOne/bingox/releases/tag/v1.3.0)
 
-Test this candidate from a [local checkout](README.md#try-the-candidate). The [1.2.0 release](https://github.com/ClarkPgOne/bingox/releases/tag/v1.2.0) remains the stable npm version.
-
-- Protect shared drafts when another tab writes a newer value. A form reset or remount invalidates earlier save receipts.
-- Honor native form validation opt-outs when delayed writes settle. Keep validity displays in sync with model and constraint changes, and clear field errors on edits to associated controls outside the form.
-- Cancel guarded query edits when traversing entries with the same hash. Keep delayed events from replacing newer edits and preserve host URLs when a guard rejects a change.
-- Check third-party peer requirements, workspace ownership and local package aliases before starter upgrades. Run the packed CLI against all three previous stable versions.
-- Preserve the original synchronous rendering error during nested cleanup.
-
-## BingoX 1.3.0-rc.1
+Create an app with `npm create bingox@1.3.0 my-app` or install the standalone runtime with `npm install bingox@1.3.0`. For existing apps, review the [migration and rollback guide](docs/migration.md) before upgrading.
 
 ### Editing and saving
 
-- [`createForm`](docs/forms.md) tracks edited fields, validation errors and pending input. Use the submitted snapshot as the new baseline after a successful save. Reset restores the last accepted values and cancels delayed edits.
-- [`useDraft`](docs/interactive-state.md) connects a form to its nearest `Remember` boundary. Acknowledge a specific save without losing newer edits, or discard unsaved changes for the active record.
+- [`createForm`](docs/forms.md) tracks edited fields, validation errors and pending input. After a successful save, accept the submitted snapshot. Reset restores the last accepted values and cancels delayed edits.
+- [`useDraft`](docs/interactive-state.md) connects a form to its nearest `Remember` boundary. Acknowledge a save without losing later edits, or discard changes for the active record. Resetting or remounting the form invalidates outstanding save receipts. A late response preserves newer drafts written in another tab.
+- Numeric and money fields recheck dependent limits before submission. Delayed writes respect native validation opt-outs. `bind:number` rejects unsafe integers on initial render, hydration and external updates as well as during typing.
 
-### Fixes for existing applications
+### Starter upgrades
 
-- Numeric and money fields recheck dependent limits after delayed edits settle and before submission. `bind:number` rejects unsafe integers during initial rendering, hydration and external updates as well as typing.
-- [Guarded navigation](docs/router.md) keeps pending query changes out of browser history until the router accepts them. Back and Forward can no longer revisit a rejected query from that pending navigation.
-- Synchronous [server rendering](docs/server.md) preserves the rendering error if cleanup also fails. A cleanup failure after a successful render still surfaces.
+- The [starter CLI](docs/starter-upgrade.md) can inspect an existing project with `doctor` and preview replacements with `upgrade --dry-run`. Use `upgrade --apply` after reviewing the plan. The CLI checks local vendor edits, lockfiles, install mode, peer requirements, workspace ownership and package aliases before writing.
+- [Upgrade and rollback checks](docs/migration.md#what-the-upgrade-test-covers) cover the 1.0.0, 1.1.0 and 1.2.0 runtimes and starters. To create an app named after a CLI command, use `./doctor` or `./upgrade`.
 
-### Starter upgrades and verification
+### Other fixes
 
-- The [candidate CLI](docs/starter-upgrade.md) adds `doctor`, `upgrade --dry-run` and `upgrade --apply`. It checks vendor contents, install mode and lockfiles, stops on conflicts and attempts to restore the originals if applying changes fails. Use `./doctor` or `./upgrade` to create a project with a reserved command name.
-- [Upgrade and rollback checks](docs/migration.md#what-the-upgrade-test-covers) now cover 1.2.0 alongside 1.0.0 and 1.1.0. [Performance fixtures](docs/performance-checks.md) use stable relative filenames so temporary checkout paths do not affect the compiled comparison.
-- [Physical keyboard verification](docs/mobile.md#physical-validation) remains pending for Android Chrome and iOS Safari.
+- [Guarded navigation](docs/router.md) keeps pending query changes out of browser history until approval. Back and Forward cancel pending changes even when two entries share a hash. A rejected edit preserves the host URL.
+- Synchronous [server rendering](docs/server.md) preserves the original rendering error if nested cleanup also fails. Cleanup errors still surface after a successful render.
+- [Performance checks](docs/performance-checks.md) use relative fixture names so temporary checkout paths no longer change the scripts under comparison.
 
 ## [BingoX 1.2.0](https://github.com/ClarkPgOne/bingox/releases/tag/v1.2.0)
 

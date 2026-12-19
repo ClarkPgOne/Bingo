@@ -13,11 +13,11 @@ This table tracks development milestones. See the [release guide](release.md) fo
 | 1.0 | [Nested state tracing](debug.md), an [experimental Chromium DevTools panel with per-connection filters](devtools.md), [HTML, React and Vue integration](embedding.md), [diagnostics and component metadata](diagnostics.md). Recursive JSX optimizations, keyed list reconciliation, nested routing, asynchronous navigation guards, improved hot updates, server interaction replay and [paired performance checks](performance-checks.md). | Expand host and browser coverage, investigate recursive tree setup costs and test WebKit form layout under continuous input. |
 | 1.1 | [Component communication](communication.md), reactive destructuring, typed model pairs and events, nested context, public handles, refs, scoped slots, [context tracing](communication-debug.md), [client error boundaries](errors.md) and [communication metadata](diagnostics.md#communication-metadata). | Extend [upgrade coverage](migration.md) to more applications and repeat the [application checks](application-checks.md) on physical devices. |
 | 1.2 | [Interactive state](interactive-state.md) covers asynchronous actions, number and money bindings, draft restoration and incremental totals. Performance reports include paired timings and same-build controls. | Complete the [physical keyboard checks](mobile.md#physical-validation) on Android Chrome and iOS Safari. Continue monitoring short measurements with same-build controls. |
-| 1.3 candidate | [Form state](forms.md), [scoped draft controls](interactive-state.md), guarded query edits and [starter upgrades](starter-upgrade.md). | Review the exact candidate against the [release checks](#release-checks). Physical input checks remain pending. |
+| 1.3 | [Form state](forms.md), [scoped draft controls](interactive-state.md), guarded query edits and [starter upgrades](starter-upgrade.md). | Repeat the [release checks](#release-checks) on future builds and complete the device checklist. |
 
-## Proposed 1.3 plan
+## 1.3 release scope
 
-The plan below defines the acceptance criteria for [1.3.0-rc.2](release.md) on `codex/dev`. The candidate brings together the four corrections originally proposed for 1.2.1 and the editing workflow. A developer should be able to upgrade an order editor, save or discard a draft and return without losing accepted state. [1.2.0](https://github.com/ClarkPgOne/bingox/releases/tag/v1.2.0) remains the stable release.
+[BingoX 1.3.0](release.md) combines four fixes for 1.2 applications with an editing workflow. The following checks cover upgrading an order editor, saving or discarding a draft and navigating back without losing accepted state.
 
 ### First, correct the 1.2 behavior
 
@@ -34,7 +34,7 @@ Keep a regression test for each correction. The first three were reproduced with
 
 - **Upgrade baselines.** The [upgrade checks](migration.md#what-the-upgrade-test-covers) pin published runtime and starter archives for 1.0.0, 1.1.0 and 1.2.0. Compile and run a 1.2 consumer using actions, forms, memory and compute before upgrade, after upgrade and after rollback. Cover both npm installation modes, both prop modes and all three browsers.
 - **Repeatable benchmarks.** The performance harness passes fixture-relative filenames to the compiler. Check that two builds under different temporary directories, including a parent named `src` and Windows-style paths, produce identical benchmark scripts. Preserve real application draft keys. Keep the existing [performance thresholds](performance-checks.md).
-- **Device evidence.** Run the five [mobile input cases](mobile.md#physical-validation) on Android Chrome and iOS Safari for both mount and hydration. Record the OS, browser, keyboard, language, build and outcome. Both hardware checks are pending for this candidate.
+- **Device evidence.** Run the five [mobile input cases](mobile.md#physical-validation) on Android Chrome and iOS Safari for both mount and hydration. Record the OS, browser, keyboard, language, build and outcome. Track results for both platforms in the device checklist.
 
 ### Phase 2. Complete the editing workflow
 
@@ -50,7 +50,7 @@ The [target CLI](starter-upgrade.md) checks a project with `doctor` and previews
 
 ### Phase 4. Qualify the release
 
-Run the [release checks](#release-checks) on the exact candidate. Keep the full core within 4,608 gzip bytes. The 1.2.0 workspace measured 4,593 bytes, leaving 15 bytes. Measure optional entry points separately. Compare with 1.2.0 across all 18 scenarios using the pinned engines and same-version controls. Repeat the packaged order flow, retention checks and clean install from both tarballs. Document unresolved risks, migration and rollback before promotion.
+Run the [release checks](#release-checks) on the exact revision being released. Keep the full core within 4,608 gzip bytes. The 1.2.0 workspace measured 4,593 bytes, leaving 15 bytes. Measure optional entry points separately. Compare with 1.2.0 across all 18 scenarios using the pinned engines and same-version controls. Repeat the packaged order flow, retention checks and clean install from both tarballs. Document unresolved risks, migration and rollback before promotion.
 
 Defer additional renderers, out-of-order streaming and a full editor language service. Keep the 1.5× native mount target as a separate research goal.
 

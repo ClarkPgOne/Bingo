@@ -1,59 +1,54 @@
-# BingoX 1.3.0-rc.2
+# BingoX 1.3.0
 
-This is a candidate on `codex/dev`. [BingoX 1.2.0](https://github.com/ClarkPgOne/bingox/releases/tag/v1.2.0) remains the stable release on GitHub and npm. Use a separate app directory or branch to [try the candidate](#create-an-app). Review the [upgrade and rollback guide](migration.md) before replacing an existing installation.
+BingoX 1.3.0 adds form state, draft controls and a starter upgrade tool. [Create an app](#create-an-app) with npm or follow the [upgrade and rollback guide](migration.md) for an existing project.
 
 ## Highlights
-
-The second candidate fixes guarded navigation during repeated history entries, honors draft submit buttons that skip native validation and keeps earlier save responses from deleting a newer local draft in a different tab. See the [candidate changes](../CHANGELOG.md) and the [manual update path from rc.1](migration.md#manual-replacement).
 
 - Check a form's edited fields, pending input and errors with [`createForm`](forms.md). Validate dependent limits before submission and reset to the last accepted values.
 - Acknowledge the exact draft sent to the server with [`useDraft`](interactive-state.md). Preserve edits made during the request, or discard changes within the current account, record and schema.
 - [Inspect a starter project](starter-upgrade.md) with `doctor`, preview a vendor upgrade without changing files and use `--apply` after reviewing the plan.
 - [Guard query edits](router.md#editing-query-parameters) without putting an unapproved query in browser history. Number bindings now reject unsafe integers on initial render and model updates. Synchronous server rendering preserves the original render error if cleanup also fails.
 
-The [API inventory](api.md) and [changelog](../CHANGELOG.md) describe the candidate. Physical keyboard checks remain pending on Android Chrome and iOS Safari. The [device checklist](mobile.md#device-checklist-for-the-release-candidate) separates those checks from desktop touch emulation and synthetic composition.
+Draft buttons can skip native validation. A late save can no longer clear a newer draft written by another tab. See the [API inventory](api.md) and [changelog](../CHANGELOG.md) for details. If you used a 1.3 release candidate, follow the [manual starter upgrade](migration.md#manual-replacement).
 
 ## Create an app
 
-Use Node.js 22.18 or newer and npm. From the candidate checkout, create an app in a new sibling directory.
+Use Node.js 22.18 or newer with npm. Choose a new directory for the project.
 
 ```sh
-npx pnpm@11.25.0 install --frozen-lockfile
-npm run create:app -- ../my-app
-cd ../my-app
+npm create bingox@1.3.0 my-app
+cd my-app
 npm install
 npm run build
 npm run dev
 ```
 
-The generated starter includes a compatible runtime, router, store and Vite plugin. Install the [runtime archive](migration.md#upgrade-a-runtime-only-project) separately only in a runtime-only project.
-
 ### Stable installation
 
-For the published [1.2.0 starter](https://www.npmjs.com/package/create-bingox/v/1.2.0), use `npm create bingox@1.2.0 my-app` from the parent directory. Then run `npm install` and `npm run dev` inside `my-app`. For the standalone [1.2.0 runtime](https://www.npmjs.com/package/bingox/v/1.2.0), run `npm install bingox@1.2.0`. These published packages predate the new form, draft and upgrade APIs.
+The [starter](https://www.npmjs.com/package/create-bingox/v/1.3.0) includes matching copies of the runtime, router, store and Vite plugin under `vendor/`. Keep all four together. For an existing project that only needs the [runtime](https://www.npmjs.com/package/bingox/v/1.3.0), run `npm install bingox@1.3.0` and follow the [runtime guide](getting-started.md#install-the-runtime).
 
 ### GitHub release assets
 
-The [v1.2.0 tag](https://github.com/ClarkPgOne/bingox/tree/v1.2.0) identifies the MIT-licensed source. Download `bingox-1.2.0.tgz`, `create-bingox-1.2.0.tgz` and `SHA256SUMS` from [BingoX v1.2.0](https://github.com/ClarkPgOne/bingox/releases/tag/v1.2.0) into the same directory. On macOS, run `shasum -a 256 -c SHA256SUMS` there to verify both packages.
+The [v1.3.0 tag](https://github.com/ClarkPgOne/bingox/tree/v1.3.0) identifies the MIT-licensed source. Download `bingox-1.3.0.tgz`, `create-bingox-1.3.0.tgz` and `SHA256SUMS` from [BingoX v1.3.0](https://github.com/ClarkPgOne/bingox/releases/tag/v1.3.0) into the same directory. On macOS, run `shasum -a 256 -c SHA256SUMS` there to verify both packages.
 
-To create an app from the starter archive, run `npm exec --offline --yes --package="$PWD/create-bingox-1.2.0.tgz" -- create-bingox my-app`. Then enter `my-app` and run `npm install` and `npm run dev`. For the standalone runtime, run `npm install ./bingox-1.2.0.tgz` from a project containing that file.
+To create an app from the starter archive, run `npm exec --offline --yes --package="$PWD/create-bingox-1.3.0.tgz" -- create-bingox my-app`. Then enter `my-app` and run `npm install` and `npm run dev`. For the standalone runtime, run `npm install ./bingox-1.3.0.tgz` from a project containing that file.
 
 ## Full distribution
 
-Run `npm run build:delivery` from the installed candidate checkout. In `dist/development/`, verify and extract the local build. On macOS, run the following commands.
+Download `BingoX-1.3.0.tar.gz` and `BingoX-1.3.0.tar.gz.sha256` from the [GitHub release](https://github.com/ClarkPgOne/bingox/releases/tag/v1.3.0). On macOS, verify the archive in the download directory before extracting it.
 
 ```sh
-shasum -a 256 -c BingoX-1.3.0-rc.2.tar.gz.sha256
-tar -xzf BingoX-1.3.0-rc.2.tar.gz
-cd BingoX-1.3.0-rc.2
+shasum -a 256 -c BingoX-1.3.0.tar.gz.sha256
+tar -xzf BingoX-1.3.0.tar.gz
+cd BingoX-1.3.0
 ```
 
 ### Local archives
 
-From the extracted `BingoX-1.3.0-rc.2` directory, use the included starter to create an app. The starter can run offline with an empty npm cache. Installing the build tools requires registry access or a populated cache.
+From the extracted `BingoX-1.3.0` directory, use the included starter to create an app. The starter can run offline with an empty npm cache. Installing the build tools requires registry access or a populated cache.
 
 ```sh
-npm exec --offline --yes --package="$PWD/packages/create-bingox-1.3.0-rc.2.tgz" -- create-bingox my-app
+npm exec --offline --yes --package="$PWD/packages/create-bingox-1.3.0.tgz" -- create-bingox my-app
 cd my-app
 npm install
 npm run dev
@@ -65,13 +60,13 @@ Back up the complete app, including vendor packages, configuration and lockfile.
 
 ### Building from source
 
-From the Git checkout, install the pinned dependencies with `npx pnpm@11.25.0 install --frozen-lockfile` and use `npm run create:app -- ../my-app`. Run `npm run build:delivery` to create `dist/development/BingoX-1.3.0-rc.2.tar.gz` and its SHA-256 file. This command uses npm, tar and Python 3. It never publishes a package. To verify the archive on macOS, use `shasum -a 256 -c BingoX-1.3.0-rc.2.tar.gz.sha256` from the archive's directory.
+From the Git checkout, install the pinned dependencies with `npx pnpm@11.25.0 install --frozen-lockfile` and use `npm run create:app -- ../my-app`. Run `npm run build:delivery` to create `dist/development/BingoX-1.3.0.tar.gz` and its SHA-256 file. This command uses npm, tar and Python 3. It never publishes a package. To verify the archive on macOS, use `shasum -a 256 -c BingoX-1.3.0.tar.gz.sha256` from the archive's directory.
 
 ### npm packages
 
 The registry build produces two self-contained packages. The `bingox` runtime includes its scheduler, reactivity and DOM bindings. The `create-bingox` starter carries the same runtime, compiler, plugin, router and store in a local template.
 
-Run `npm run test:npm` to build both archives in `dist/development/npm/1.3.0-rc.2/`, verify their hashes and install them offline. Run `npm run test:candidate` for the full [release checks](release-process.md). These commands never publish packages.
+Run `npm run test:npm` to build both archives in `dist/development/npm/1.3.0/`, verify their hashes and install them offline. Run `npm run test:candidate` for the full [release checks](release-process.md). These commands never publish packages.
 
 ## Earlier releases
 
@@ -126,4 +121,3 @@ Run `npm run verify:v1.1` to check the archived results against the samples. Run
 - The public 1.x application surface is the documented component, signal, form, routing, store and rendering APIs. Use matching versions of runtime, compiler, plugins and starter. Generated helper calls, internal classes, automatic inference and the DevTools protocol may evolve. Use explicit state and calculations for code that needs stable semantics.
 - Ambiguous or duplicate sibling keys can prevent state restoration on hot edits. Await navigation when a guard can return a promise. Blocked history traversal may leave a duplicate entry.
 - Streaming preserves document order. A pending section can delay later content. Interaction replay is opt-in and only covers supported events.
-- Browser input tests synthesize composition events. Device keyboards, sustained device memory use and physical display delivery need [hardware validation](mobile.md). See the [roadmap](roadmap.md) for additional work.

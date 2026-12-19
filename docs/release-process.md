@@ -2,7 +2,7 @@
 
 Build the final packages from a clean checkout. Keep prerelease work on the development branch. Release checks run without a publisher credential and never change Git refs or npm distribution tags.
 
-The current candidate is `1.3.0-rc.2` on `codex/dev`. The published version remains [1.2.0](https://github.com/ClarkPgOne/bingox/releases/tag/v1.2.0). Candidate verification stops before tagging, creating a release or publishing tarballs.
+The [1.3.0 release](https://github.com/ClarkPgOne/bingox/releases/tag/v1.3.0) uses a dedicated workflow and two public packages. Candidate verification stops before tagging, creating a release or publishing tarballs.
 
 ## Check archive reproducibility
 
@@ -10,7 +10,7 @@ Run `npm run build:delivery` in two independent checkouts of the same revision w
 
 ## Verify mobile input
 
-Run `npm run test:touch` and `npm run test:interactions`. Then follow the [physical keyboard checklist](mobile.md#device-checklist-for-the-release-candidate) and record device-specific evidence separately. Log any untested platform explicitly. A passing automated run cannot confirm physical keyboard behavior.
+Run `npm run test:touch` and `npm run test:interactions`. Then follow the [physical keyboard checklist](mobile.md#device-checklist-for-13) and record device-specific evidence separately. Log any untested platform explicitly. A passing automated run cannot confirm physical keyboard behavior.
 
 ## Review upgrade and rollback instructions
 
@@ -18,7 +18,7 @@ Run `npm run test:upgrade` with the published baselines. Check 1.0.0, 1.1.0 and 
 
 ## Prepare the release
 
-1. Use the same version (`1.3.0-rc.2` for this candidate) for the root, each private workspace package, playground and snippets extension. The Chromium manifest uses a numeric `version`. Set `version_name` to the full version for a candidate. Drop the prerelease suffix and remove `version_name` for a final build. Update the [release guide](release.md), [changelog](../CHANGELOG.md), migration instructions and both package READMEs.
+1. Use the same version (`1.3.0` for this release) for the root, each private workspace package, playground and snippets extension. The Chromium manifest uses a numeric `version`. Set `version_name` to the full version for a candidate. Drop the prerelease suffix and remove `version_name` for a final build. Update the [release guide](release.md), [changelog](../CHANGELOG.md), migration instructions and both package READMEs.
 2. Check the [API reference](api.md) against the public surface. Preserve the 1.0.0, 1.1.0 and 1.2.0 inventories and compile all three generations of consumer fixtures. Check the candidate modules, compiler transforms and declarations in both tarballs. Keep framework internals out of the root entry. Never edit built declarations to hide an API.
 3. Install the locked dependencies with `npx pnpm@11.25.0 install --frozen-lockfile`. Use Node.js 24 to match CI, plus Python 3 and tar. Install the Playwright browsers with `./node_modules/.bin/playwright install chromium firefox webkit`. Verify them with `node scripts/pinned-browsers.mjs`.
 4. Run `npm run test:candidate` and the mobile checks above. Review test failures, the three-engine [upgrade](migration.md), [production application](application-checks.md) report and the paired [performance checks](performance-checks.md) in CI. Check `test-results/release.json` for the version, intended tag and verified hashes.
@@ -32,6 +32,6 @@ Before creating an annotated tag, confirm a clean checkout, matching local and r
 
 For an authorized final release, run `git ls-remote origin refs/heads/main refs/tags/v1.3.0` for 1.3.0. Confirm the head matches the verified final commit and the tag is absent. Create an annotated tag only after the final checks. Never move a released tag.
 
-The [release workflow](../.github/workflows/release.yml) is scoped to the `v1.2.0` tag. Before tagging a new final version, review the workflow trigger, verification steps, pinned digests and release notes for that version. Check the main CI result, delivery archive and checksum, two npm archives and their `SHA256SUMS` against the same verified commit. Inspect the GitHub Release before publishing to npm.
+The [release workflow](../.github/workflows/release.yml) is scoped to the `v1.3.0` tag. Before tagging a new final version, review the workflow trigger, verification steps, pinned digests and release notes for that version. Check the main CI result, delivery archive and checksum, two npm archives and their `SHA256SUMS` against the same verified commit. Inspect the GitHub Release before publishing to npm.
 
 Publish only the two verified public tarballs after approval. Verify the registry version and integrity of each package and install the published starter in a clean directory. If a step fails, inspect the registry and Git refs before retrying. Preserve successful publications and issue a new patch for corrections.
