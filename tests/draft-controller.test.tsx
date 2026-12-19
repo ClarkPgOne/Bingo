@@ -222,3 +222,109 @@ it('discards restored fields even if the form was initialized from the draft', a
 it('needs an explicit boundary on the client', () => {
   expect(() => createRoot(() => useDraft())).toThrow(/Remember/)
 })
+
+function managedEditor() {
+  let receipt!: () => boolean
+  let draft!: DraftController
+  let edit!: (note: string) => void
+  const host = document.createElement('div')
+  document.body.append(host)
+  function Form() {
+    let note = remember('base', { key: 'guarded-note' })
+    const form = createForm(
+      () => ({ note }),
+      (saved) => {
+        note = saved.note
+      },
+      { note: 'base' },
+    )
+    draft = useDraft(form)
+    edit = (text) => {
+      note = text
+    }
+    return (
+      <form ref={form.ref}>
+        <input name="note" bind:value={note} />
+        <output>{form.dirty ? 'dirty' : 'clean'}</output>
+        <button
+          type="button"
+          onClick={() => {
+            receipt = draft.beginSave()
+          }}
+        >
+          Save
+        </button>
+        <button type="button" onClick={() => form.reset()}>
+          Reset
+        </button>
+      </form>
+    )
+  }
+  const stop = mount(
+    () => (
+      <Remember id="cross-tab" account="North" storage="local">
+        <Form />
+      </Remember>
+    ),
+    host,
+  )
+  return {
+    host,
+    edit,
+    stop,
+    draft,
+    read: () => host.querySelector('input')!.value,
+    save() {
+      host.querySelector('button')!.click()
+      return receipt
+    },
+  }
+}
+
+it.each(['acknowledge', 'discard', 'edit again', 'native reset', 'programmatic reset'] as const)(
+  'preserves a different tab’s newer local draft on %s',
+  async (operation) => {
+    const editor = managedEditor()
+    editor.edit('submitted')
+    await nextTick()
+    const accept = editor.save()
+    if (operation === 'edit again') {
+      editor.edit('local follow-up')
+      await nextTick()
+    }
+    const key = localStorage.key(0)!
+    const newer = JSON.stringify({ data: JSON.stringify('other tab'), expires: 0 })
+    localStorage.setItem(key, newer)
+    if (operation === 'discard') editor.draft.discard()
+    else if (operation === 'native reset') editor.host.querySelector('form')!.reset()
+    else if (operation === 'programmatic reset') editor.host.querySelectorAll('button')[1].click()
+    else expect(accept()).toBe(true)
+    editor.stop()
+    expect(localStorage.getItem(key)).toBe(newer)
+    const next = managedEditor()
+    expect(next.read()).toBe('other tab')
+    next.stop()
+  },
+)
+
+it.each(['native', 'programmatic'] as const)(
+  'rejects a draft receipt after a %s form reset',
+  async (kind) => {
+    const editor = managedEditor()
+    editor.edit('accepted')
+    expect(editor.save()()).toBe(true)
+    editor.edit('obsolete')
+    await nextTick()
+    const stale = editor.save()
+    if (kind === 'native') editor.host.querySelector('form')!.reset()
+    else editor.host.querySelectorAll('button')[1].click()
+    expect(editor.read()).toBe('accepted')
+    expect(stale()).toBe(false)
+    editor.edit('unsaved')
+    editor.draft.discard()
+    expect(editor.read()).toBe('accepted')
+    expect(editor.host.querySelector('output')!.textContent).toBe('clean')
+    editor.stop()
+    expect(localStorage.length).toBe(0)
+  },
+)

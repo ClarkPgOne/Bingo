@@ -1,3 +1,4 @@
+import { buildSync } from 'esbuild'
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { cpSync, mkdirSync, readFileSync, readdirSync, symlinkSync, writeFileSync } from 'node:fs'
@@ -76,7 +77,22 @@ export function buildStable(root) {
     assert.equal(pkg.version, version, pkg.name)
     assert.equal(pkg.private, true, pkg.name)
     symlinkSync(base, join(modules, pkg.name), 'dir')
-    if (dir.name === 'create-bingox') continue
+    if (dir.name === 'create-bingox') {
+      // The portable CLI checks peer ranges offline, without loading code from the user's app.
+      const cli = resolve('packages/create-bingox')
+      const license = readFileSync(join(cli, 'node_modules/semver/LICENSE'), 'utf8')
+      buildSync({
+        entryPoints: [join(cli, 'upgrade.mjs')],
+        outfile: join(base, 'upgrade.mjs'),
+        platform: 'node',
+        target: 'node22',
+        format: 'esm',
+        bundle: true,
+        minifyWhitespace: true,
+        banner: { js: '/*! semver\n' + license + '*/' },
+      })
+      continue
+    }
     if (dir.name === 'core') {
       assert.equal(pkg.previewVersion, undefined)
       assert.deepEqual(Object.keys(pkg.exports).sort(), [...stable].sort())

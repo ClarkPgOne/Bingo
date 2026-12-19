@@ -1,12 +1,12 @@
-# Create a BingoX app with 1.3.0-rc.1
+# Create a BingoX app with 1.3.0-rc.2
 
 `create-bingox` generates a TypeScript app with JSX, Vite and the BingoX compiler. To add signals to an existing JavaScript or TypeScript project, see the [BingoX runtime](https://www.npmjs.com/package/bingox).
 
-**Candidate build.** For the [1.3.0-rc.1 starter](https://github.com/ClarkPgOne/bingox/blob/codex/dev/docs/release.md), use the local CLI below. For the stable npm package, skip to [Create and run](#create-and-run).
+**Candidate build.** For the [1.3.0-rc.2 starter](https://github.com/ClarkPgOne/bingox/blob/codex/dev/docs/release.md), use the local CLI below. For the stable npm package, skip to [Create and run](#create-and-run).
 
 ## Try the candidate
 
-With Node.js 22.18 or newer, unpack `create-bingox-1.3.0-rc.1.tgz` in an empty directory and run the following commands there.
+With Node.js 22.18 or newer, unpack `create-bingox-1.3.0-rc.2.tgz` in an empty directory and run the following commands there.
 
 ```sh
 node package/index.mjs my-preview

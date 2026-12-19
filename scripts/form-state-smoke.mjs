@@ -9,6 +9,7 @@ const quantity = '<input name="units" bind:number={units} max={cap}/>'
 const price = '<input name="cents" bind:money={cents} max={cap}/>'
 const source = `
   import { createForm } from 'bingox/forms'
+  import { signal } from 'bingox'
   function Editor() {
     let cap = 10
     let units = 9
@@ -48,11 +49,43 @@ const source = `
     </form>
   }
 
+  function Draft() {
+    let note = 'base'
+    return <form id="draft" novalidate onSubmit={e=>{
+      e.preventDefault()
+      window.saved.push(note)
+    }}>
+      <input name="note" bind:value={note} debounce={60000}/>
+      <input name="missing" required />
+      <button type="submit" formnovalidate>Save draft</button>
+    </form>
+  }
+
+  function Profile(){
+    const note=signal('')
+    const required=signal(true)
+    const form=createForm(()=>({note:note.value}),saved=>{note.value=saved.note})
+    if(typeof window!=='undefined') window.profile={form,note,required}
+    return <section>
+      <form id="profile" ref={form.ref} onSubmit={e=>{
+        e.preventDefault()
+        window.saved.push(form.snapshot())
+      }}>
+        <button disabled={!form.valid} type="submit">Save profile</button>
+        <input name="note" required={required.value} bind:value={note.value}/>
+        <output>{form.errors.note ? 'blocked' : 'ok'}</output>
+      </form>
+      <input id="extra" form="profile" name="note" bind:value={note.value} debounce={60000}/>
+    </section>
+  }
+
   function App(){
     let external = 9007199254740992
     return <section>
       <Editor/>
       <Sale/>
+      <Draft/>
+      <Profile/>
       <input name="external" bind:number={external} />
     </section>
   }
@@ -131,6 +164,49 @@ for (const engine of [chromium, firefox, webkit]) {
           assert.equal(await editor.evaluate((form) => form.checkValidity()), true)
         }
       }
+      const legacy = page.locator('#draft')
+      // Keep the note focused until requestSubmit so a blur cannot settle it first.
+      await legacy.locator('[name=note]').fill('first')
+      await legacy.evaluate((form) => form.requestSubmit())
+      await legacy.locator('[name=note]').fill('second')
+      await legacy.evaluate((form) => {
+        form.noValidate = false
+        form.requestSubmit(form.querySelector('button'))
+      })
+      assert.deepEqual(await page.evaluate(() => window.saved.splice(0)), ['first', 'second'])
+
+      const valid = async (ready) => {
+        await page.waitForFunction(
+          (expected) => {
+            const editor = document.querySelector('#profile')
+            return (
+              editor.querySelector('button').disabled === !expected &&
+              editor.querySelector('output').textContent === (expected ? 'ok' : 'blocked')
+            )
+          },
+          ready,
+          { timeout: 3000 },
+        )
+      }
+      await valid(false)
+      await page.evaluate(() => {
+        window.profile.note.value = 'ready'
+      })
+      await valid(true)
+      await page.evaluate(() => {
+        window.profile.note.value = ''
+      })
+      await valid(false)
+      await page.evaluate(() => {
+        window.profile.required.value = false
+      })
+      await valid(true)
+      await page.evaluate(() => window.profile.form.setError('note', 'Already used'))
+      await valid(false)
+      await page.locator('#extra').fill('available')
+      await page.locator('#profile').evaluate((form) => form.requestSubmit())
+      await valid(true)
+      assert.deepEqual(await page.evaluate(() => window.saved.splice(0)), [{ note: 'available' }])
       await page.evaluate(() => window.dispose())
       assert.deepEqual(errors, [])
       await page.close()

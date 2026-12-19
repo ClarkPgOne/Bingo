@@ -1,4 +1,4 @@
-# BingoX 1.3.0-rc.1
+# BingoX 1.3.0-rc.2
 
 BingoX is a TypeScript UI framework. Its runtime tracks the values each binding reads and updates the corresponding DOM nodes. This ES module includes signals, a scheduler and DOM bindings with no external runtime dependencies.
 
@@ -12,7 +12,7 @@ For the stable runtime, run this command in an existing JavaScript or TypeScript
 npm install bingox@1.2.0
 ```
 
-To test the candidate instead, build the [local archives](https://github.com/ClarkPgOne/bingox/blob/codex/dev/docs/release.md) and run `npm install /path/to/bingox-1.3.0-rc.1.tgz` in a separate project.
+To test the candidate instead, build the [local archives](https://github.com/ClarkPgOne/bingox/blob/codex/dev/docs/release.md) and run `npm install /path/to/bingox-1.3.0-rc.2.tgz` in a separate project.
 
 Save this example as `counter.mjs` and run `node counter.mjs`.
 

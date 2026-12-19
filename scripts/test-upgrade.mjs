@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { execFileSync } from 'node:child_process'
+import { execFileSync, spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import {
   appendFileSync,
@@ -220,7 +220,54 @@ function verifyInstall(dir, expected, copiedPackages) {
   }
 }
 
-// Exercise the packaged maintenance command against a real 1.2 project and lockfile.
+// A new third-party dependency can invalidate the replacement before a single
+// vendor file is touched. Exercise the portable CLI and npm's real lock format.
+function checkPeerConflict(root, previous, copies) {
+  const project = join(root, copies ? 'peer-copied' : 'peer-linked')
+  const mode = linkMode(copies)
+  const cli = join(root, 'runtime/node_modules/create-bingox/index.mjs')
+  const source = join(root, copies ? 'copied' : 'app')
+  mkdirSync(project)
+  cpSync(join(source, 'vendor'), join(project, 'vendor'), { recursive: true })
+  const app = json(join(source, 'package.json'))
+  app.dependencies['order-widget'] = 'file:widget'
+  writeFileSync(join(project, 'package.json'), JSON.stringify(app))
+  mkdirSync(join(project, 'widget'))
+  writeFileSync(
+    join(project, 'widget/package.json'),
+    JSON.stringify({
+      name: 'order-widget',
+      version: '1.0.0',
+      peerDependencies: { bingox: previous },
+    }),
+  )
+  install(project, '--offline', mode)
+  verifyInstall(project, previous, copies)
+  const files = ['package.json', 'package-lock.json', 'node_modules/.package-lock.json']
+  const before = files.map((file) => readFileSync(join(project, file)))
+  for (const args of [['doctor'], ['upgrade', '--dry-run'], ['upgrade', '--apply']]) {
+    const result = spawnSync(process.execPath, [cli, ...args, project, '--json'], {
+      cwd: root,
+      encoding: 'utf8',
+    })
+    assert.equal(result.status, 1, result.stderr)
+    const report = JSON.parse(result.stdout)
+    assert.equal(report.applied, false)
+    assert.ok(
+      report.issues.some(
+        (issue) => issue.includes('order-widget') && issue.includes('bingox@' + previous),
+      ),
+      result.stdout,
+    )
+    for (const [index, file] of files.entries())
+      assert.deepEqual(readFileSync(join(project, file)), before[index])
+  }
+  reinstall(project, mode)
+  verifyInstall(project, previous, copies)
+  console.log('Rejected incompatible widget before changes, install-links=' + copies)
+}
+
+// Exercise the maintenance command on the original project for each published starter.
 function upgradeStarter(root, dir, previous, copies) {
   const cli = join(root, 'runtime/node_modules/create-bingox/index.mjs')
   const inspect = (...args) =>
@@ -250,20 +297,12 @@ async function buildApp(root, previous, components, upgrading) {
     const dir = join(root, copies ? 'copied' : 'app')
     const mode = linkMode(copies)
     const restore = upgrading && snapshot(dir)
-    const useCLI = upgrading && previous === '1.2.0'
-    if (useCLI) upgradeStarter(root, dir, previous, copies)
-    else if (upgrading) {
-      rmSync(join(dir, 'vendor'), { recursive: true })
-      cpSync(join(root, 'fresh/vendor'), join(dir, 'vendor'), { recursive: true })
-      if (copies) {
-        // npm can reuse stale copies when only the contents of a file: directory change.
-        // Transition through links to refresh those entries without deleting the lockfile.
-        install(dir, '--prefer-offline', '--no-install-links')
-        verifyInstall(dir, expected, false)
-      }
-    }
-    // The CLI must produce a working lockfile without a follow-up npm install.
-    if (!useCLI) install(dir, '--prefer-offline', mode)
+    // Every generation uses the same path as an end user. No manual copy or
+    // install may silently repair the CLI's lockfile before verification.
+    if (upgrading) {
+      if (previous === '1.2.0') checkPeerConflict(root, previous, copies)
+      upgradeStarter(root, dir, previous, copies)
+    } else install(dir, '--prefer-offline', mode)
     verifyInstall(dir, expected, copies)
     if (upgrading) {
       // The new export must disappear when the original application source is restored.

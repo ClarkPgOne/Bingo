@@ -1,4 +1,4 @@
-# BingoX 1.3.0-rc.1
+# BingoX 1.3.0-rc.2
 
 > BingoX compiles TypeScript and JSX components to direct DOM updates. Each binding tracks the values it reads.
 
@@ -16,7 +16,7 @@ For explicit signals and effects in an existing JavaScript or TypeScript project
 - [Automatic calculations](https://github.com/ClarkPgOne/bingox/blob/v1.2.0/docs/automatic.md)
 - [Proxy and record state](https://github.com/ClarkPgOne/bingox/blob/v1.2.0/docs/deep.md)
 
-## Test the 1.3.0-rc.1 candidate
+## Test the 1.3.0-rc.2 candidate
 
 - Generate a matching starter from an [installed candidate checkout](https://github.com/ClarkPgOne/bingox/blob/codex/dev/docs/getting-started.md#try-the-candidate) with `npm run create:app -- ../my-preview`. For a standalone runtime use a [local tarball](https://github.com/ClarkPgOne/bingox/blob/codex/dev/docs/release.md).
 - From that checkout, run `npm run create:app -- doctor /path/to/app` and `npm run create:app -- upgrade /path/to/app --dry-run` for a read-only inspection. Review [supported layouts and rollback](https://github.com/ClarkPgOne/bingox/blob/codex/dev/docs/starter-upgrade.md) before using `--apply`. Preserve the npm install mode.

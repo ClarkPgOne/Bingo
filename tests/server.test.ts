@@ -382,3 +382,26 @@ it('preserves the primary render failure and reports cleanup alone on success', 
   ).toThrow('cleanup')
   expect(cleanup).toHaveBeenCalledTimes(2)
 })
+
+it.each([1, 2, 3])(
+  'preserves the render error if cleanup registers cleanup at depth %s',
+  (depth) => {
+    const primary = new Error('render failed')
+    function nested(n: number) {
+      onCleanup(() => {
+        if (n === 1) throw new Error('cleanup failed')
+        nested(n - 1)
+      })
+    }
+    let thrown: unknown
+    try {
+      renderToString(() => {
+        nested(depth)
+        throw primary
+      })
+    } catch (error) {
+      thrown = error
+    }
+    expect(thrown).toBe(primary)
+  },
+)

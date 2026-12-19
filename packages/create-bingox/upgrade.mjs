@@ -10,7 +10,8 @@ import {
   rmSync,
   writeFileSync,
 } from 'node:fs'
-import { isAbsolute, join, resolve } from 'node:path'
+import { dirname, isAbsolute, join, matchesGlob, relative, resolve } from 'node:path'
+import semver from 'semver'
 import { isDeepStrictEqual, parseArgs } from 'node:util'
 
 // SHA-256 of each unmodified template/vendor directory in the public starter.
@@ -90,6 +91,31 @@ function nestedRuntimes(root, issues, dir = 'node_modules') {
   }
 }
 
+// A member can look uninstalled when npm put the lock and modules at its parent.
+function workspaceOwner(root) {
+  for (let parent = dirname(root); parent !== dirname(parent); parent = dirname(parent)) {
+    if (!stat(join(parent, 'package.json'))?.isFile()) continue
+    const { workspaces } = manifest(parent)
+    if (!workspaces) continue
+    const path = relative(parent, root).replaceAll('\\', '/')
+    const patterns = Array.isArray(workspaces) ? workspaces : workspaces.packages
+    if (!Array.isArray(patterns)) throw Error('Cannot verify workspace configuration at ' + parent)
+    let member = false
+    for (const glob of patterns) {
+      // npm accepts rooted paths and treats pairs of leading ! as inclusion.
+      const prefix = glob.match(/^!*/)[0].length
+      const exclude = prefix % 2 === 1
+      const pattern = glob
+        .slice(prefix)
+        .replaceAll('\\', '/')
+        .replace(/^\.?\/+/, '')
+        .replace(/\/+$/, '')
+      if (matchesGlob(path, pattern)) member = !exclude
+    }
+    if (member) return parent
+  }
+}
+
 function inspect(root, snapshot) {
   const app = manifest(root)
   const issues = [],
@@ -108,6 +134,13 @@ function inspect(root, snapshot) {
     issues.push('Installed packages without package-lock.json. Restore the npm lockfile first.')
   if (stat(join(root, 'npm-shrinkwrap.json')) || app.workspaces)
     issues.push('Use a standalone npm project without a shrinkwrap file.')
+  const workspace = workspaceOwner(root)
+  if (workspace)
+    issues.push(
+      'This project is a workspace member of ' +
+        workspace +
+        '. Upgrade manually from the workspace root.',
+    )
   for (const path of ['pnpm-lock.yaml', 'yarn.lock', 'bun.lock', 'bun.lockb']) {
     if (stat(join(root, path))) issues.push('Unsupported package manager lockfile ' + path)
   }
@@ -115,16 +148,43 @@ function inspect(root, snapshot) {
   // can become a separate runtime when a clean install switches to copies.
   const vendors = new Map(ids.map((id) => [resolve(root, 'vendor', id), packageName(id)]))
   const names = ids.map(packageName)
-  function local(spec) {
+  // Only the four managed packages are replaced. An incoming peer declared by
+  // anyone else must still be satisfiable after a fresh npm install.
+  function checkPeers(owner, pkg) {
+    for (const [name, range] of Object.entries(pkg.peerDependencies ?? {})) {
+      if (names.includes(name) && (typeof range !== 'string' || !semver.satisfies(target, range))) {
+        const issue =
+          owner + ' requires peer ' + name + '@' + range + ' which does not accept ' + target
+        if (!issues.includes(issue)) issues.push(issue)
+      }
+    }
+  }
+  checkPeers('package.json', app)
+  function local(spec, alias) {
     if (typeof spec !== 'string') return
     if (spec.startsWith('file:')) spec = spec.slice(5)
     else if (!isAbsolute(spec) && !/^\.\.?[/\\]/.test(spec)) return
-    return vendors.get(resolve(root, spec))
+    const path = resolve(root, spec)
+    const known = vendors.get(path)
+    if (known || !alias) return known
+    // A second copy can live at an unrelated path under a different alias.
+    // Only inspect metadata. Archives and unresolved links need manual review.
+    try {
+      if (!stat(path)?.isDirectory()) throw Error()
+      const pkg = manifest(path)
+      if (typeof pkg.name !== 'string' || !pkg.name) throw Error()
+      if (names.includes(pkg.name)) return pkg.name
+      checkPeers(pkg.name, pkg)
+    } catch {
+      issues.push(
+        'Cannot inspect local dependency ' + alias + ' at ' + spec + '. Upgrade manually.',
+      )
+    }
   }
   for (const group of ['dependencies', 'devDependencies', 'optionalDependencies']) {
     for (const [name, spec] of Object.entries(app[group] ?? {})) {
       const alias =
-        local(spec) ??
+        local(spec, name) ??
         names.find((pkg) => spec === 'npm:' + pkg || String(spec).startsWith('npm:' + pkg + '@'))
       // npm optional dependencies override a normal dependency of the same name.
       if (group === 'optionalDependencies' && names.includes(name))
@@ -133,6 +193,9 @@ function inspect(root, snapshot) {
         issues.push(duplicate(alias) + ' in ' + group + ' as ' + name)
     }
   }
+  const managedPaths = new Set(
+    ids.flatMap((id) => ['vendor/' + id, 'node_modules/' + packageName(id)]),
+  )
   const locks = []
   for (const path of [lock, 'node_modules/.package-lock.json']) {
     const file = join(root, path)
@@ -145,6 +208,7 @@ function inspect(root, snapshot) {
     }
     for (const [key, entry] of Object.entries(data.packages)) {
       if (!key) continue
+      if (!managedPaths.has(key)) checkPeers(entry.name ?? key, entry)
       // A linked alias has only a target path, with no package name.
       const owner =
         entry.link && typeof entry.resolved === 'string'

@@ -149,6 +149,7 @@ export function createRouter(routes: RouteTree, options: RouterOptions = {}): Ro
   let running: AbortController | undefined
   let externalPending: Target = null
   let provisional = false
+  let hashWrite: string | undefined
   let sequence = 0
   let evaluating = false
   let disposed = false
@@ -173,8 +174,11 @@ export function createRouter(routes: RouteTree, options: RouterOptions = {}): Ro
   const link = (url: string) => (mode === 'hash' ? '#' : prefix) + url
   function write(url: string, replace: boolean) {
     if (replace) history.replaceState(history.state, '', link(url))
-    else if (mode === 'hash') location.hash = url
-    else history.pushState(null, '', link(url))
+    else if (mode === 'hash') {
+      const before = location.href
+      location.hash = url
+      if (before !== location.href) hashWrite = location.href
+    } else history.pushState(null, '', link(url))
     // Notify query models after programmatic writes, redirects and rollbacks.
     // This is distinct from a field edit, which must run the router guards.
     window.dispatchEvent(new Event('bingox:location'))
@@ -183,10 +187,16 @@ export function createRouter(routes: RouteTree, options: RouterOptions = {}): Ro
   // A query control owns only its provisional URL. Preserve host state
   // and the current fragment, and never replace a newer browser location.
   const queryLink = (url: string) => link(url) + (mode === 'history' ? location.hash : '')
-  function restoreQuery(previous: Target) {
-    if (previous === null || (read() !== externalPending && read() !== previous)) return
-    history.replaceState(history.state, '', queryLink(previous))
-    window.dispatchEvent(new Event('bingox:location'))
+  function restoreQuery(previous: Target, requested = externalPending) {
+    const actual = read()
+    if (previous === null || (actual !== requested && actual !== previous)) return
+    try {
+      // Only legacy controls put the unapproved query into the address bar.
+      // An untouched host entry may not use the router's canonical spelling.
+      if (actual !== previous) history.replaceState(history.state, '', queryLink(previous))
+    } finally {
+      window.dispatchEvent(new Event('bingox:location'))
+    }
   }
 
   function guard(
@@ -261,10 +271,8 @@ export function createRouter(routes: RouteTree, options: RouterOptions = {}): Ro
     }
     function rollback() {
       if (previous === null || !external) return
-      if (source === 'query') {
-        history.replaceState(history.state, '', queryLink(previous))
-        window.dispatchEvent(new Event('bingox:location'))
-      } else write(previous, true)
+      if (source === 'query') restoreQuery(previous, request)
+      else write(previous, true)
     }
     function failed(reason: unknown): boolean {
       if (!currentRequest()) return false
@@ -309,7 +317,7 @@ export function createRouter(routes: RouteTree, options: RouterOptions = {}): Ro
       }
       if (external && previous === request) {
         finish()
-        if (source === 'query') window.dispatchEvent(new Event('bingox:location'))
+        window.dispatchEvent(new Event('bingox:location'))
         return true
       }
       const result = guard(request, previous, abort, currentRequest)
@@ -350,14 +358,14 @@ export function createRouter(routes: RouteTree, options: RouterOptions = {}): Ro
     if (!(change instanceof CustomEvent) || change.defaultPrevented || change.detail?.mode !== mode)
       return
     const previous = untrack(() => current.value)
-    if (externalPending !== null && !provisional) {
+    if ((externalPending !== null && !provisional) || (previous !== null && read() !== previous)) {
       // The browser has left the editing entry. A late change must not
       // overwrite the destination while its traversal guard is pending.
       change.preventDefault()
       window.dispatchEvent(new Event('bingox:location'))
       return
     }
-    if (previous === null || read() !== previous) return
+    if (previous === null) return
     const { name, value, push } = change.detail
     if (typeof name !== 'string' || (value !== null && typeof value !== 'string')) return
     change.preventDefault()
@@ -375,8 +383,11 @@ export function createRouter(routes: RouteTree, options: RouterOptions = {}): Ro
 
   function sync(change: Event) {
     // A previous hash write can fire after a newer guard has started.
-    if (mode === 'hash' && 'newURL' in change && change.newURL && change.newURL !== location.href)
-      return
+    if (change.type === 'hashchange') {
+      const to = (change as HashChangeEvent).newURL
+      if (!to || to === hashWrite) hashWrite = undefined
+      if (to && to !== location.href) return
+    }
     const request = read()
     const query = change.type === 'bingox:query'
     if (
@@ -391,7 +402,7 @@ export function createRouter(routes: RouteTree, options: RouterOptions = {}): Ro
     if (request !== null) {
       // A late hashchange from the last accepted navigation must not
       // interrupt a query that is still waiting on that same page.
-      if (!query && provisional && mode === 'hash' && request === untrack(() => current.value))
+      if (change.type === 'hashchange' && provisional && request === untrack(() => current.value))
         return
       if (externalPending === request && (query || !provisional)) return
       if (externalPending === null && request === untrack(() => current.value)) return
@@ -402,9 +413,17 @@ export function createRouter(routes: RouteTree, options: RouterOptions = {}): Ro
       // Errors from synchronous browser guards are available on ready and error.
     }
   }
+  // A traversal between two entries with the same fragment fires popstate
+  // without hashchange. Cancel a provisional query even though its URL still
+  // matches. Changed fragments are handled once by the hashchange listener.
+  function sameHashTraversal(change: Event) {
+    if (provisional && hashWrite !== location.href && read() === untrack(() => current.value))
+      sync(change)
+  }
   onCleanup(() => {
     disposed = true
     window.removeEventListener(event, sync)
+    window.removeEventListener('popstate', sameHashTraversal)
     window.removeEventListener('bingox:query', sync)
     window.removeEventListener('bingox:query-intent', intent)
     try {
@@ -419,6 +438,7 @@ export function createRouter(routes: RouteTree, options: RouterOptions = {}): Ro
   start(read(), true, 'browser')
   if (!disposed) {
     window.addEventListener(event, sync)
+    if (mode === 'hash' && beforeEach) window.addEventListener('popstate', sameHashTraversal)
     window.addEventListener('bingox:query', sync)
     if (beforeEach) window.addEventListener('bingox:query-intent', intent)
   }

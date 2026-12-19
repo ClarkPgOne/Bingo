@@ -135,6 +135,99 @@ it('refuses local path aliases and optional overrides before npm generates a loc
   }
 })
 
+function expectRefusal(root: string, reason: RegExp) {
+  const original = inventory(root)
+  for (const [cmd, ...flags] of [['doctor'], ['upgrade', '--apply']]) {
+    const report = command(root, cmd!, ...flags)
+    expect(report.issues.join('\n')).toMatch(reason)
+    expect(report.applied).toBe(false)
+    expect(inventory(root)).toEqual(original)
+  }
+}
+
+it('checks a copied runtime by its local manifest before the first install', () => {
+  const root = project()
+  cpSync(join(root, 'vendor/core'), join(root, 'old-runtime'), { recursive: true })
+  const file = join(root, 'package.json')
+  const app = read(file)
+  app.dependencies.legacy = 'file:old-runtime'
+  writeFileSync(file, JSON.stringify(app))
+  expectRefusal(root, /Duplicate BingoX runtime .*legacy/)
+})
+
+it('stops when a local package cannot be inspected', () => {
+  const root = project()
+  const file = join(root, 'package.json')
+  const app = read(file)
+  app.dependencies.widget = 'file:missing.tgz'
+  writeFileSync(file, JSON.stringify(app))
+  expectRefusal(root, /inspect.*widget/)
+})
+
+it('identifies workspace ownership before a hoisted install and permits nonmembers', () => {
+  const root = project()
+  const parent = mkdtempSync(join(temp, 'workspace-'))
+  const member = join(parent, 'packages', 'member')
+  const other = join(parent, 'other')
+  mkdirSync(join(parent, 'packages'))
+  cpSync(root, member, { recursive: true })
+  cpSync(root, other, { recursive: true })
+  for (const workspaces of [
+    ['packages/member'],
+    { packages: ['packages/*'] },
+    ['/packages/*'],
+    ['!!packages/member'],
+    ['.\\packages\\*'],
+  ]) {
+    writeFileSync(join(parent, 'package.json'), JSON.stringify({ private: true, workspaces }))
+    expectRefusal(member, /workspace member/)
+    expect(command(other, 'doctor').issues).toEqual([])
+  }
+})
+
+it('rejects incoming peer pins and respects ranges that explicitly accept the candidate', () => {
+  const root = project()
+  const file = join(root, 'package.json')
+  const app = read(file)
+  app.dependencies.widget = 'file:./widget'
+  writeFileSync(file, JSON.stringify(app))
+  mkdirSync(join(root, 'widget'))
+  const widget = join(root, 'widget/package.json')
+  const pin = (range: string) =>
+    writeFileSync(
+      widget,
+      JSON.stringify({ name: 'order-widget', peerDependencies: { bingox: range } }),
+    )
+  const target = read(join(root, 'vendor/core/package.json')).version
+  pin('1.2.0')
+  expectRefusal(root, /order-widget.*bingox.*1\.2\.0/)
+  pin('^1.2.0')
+  expect(command(root, 'doctor').issues.length > 0).toBe(target.includes('-'))
+  pin('1.2.0 || >=' + target)
+  expect(command(root, 'doctor').issues).toEqual([])
+})
+
+it('checks third-party peer ranges in the lock even for a transitive dependency', () => {
+  const root = project()
+  const app = read(join(root, 'package.json'))
+  const packages: Record<string, unknown> = { '': app }
+  for (const [name, source] of Object.entries({ ...app.dependencies, ...app.devDependencies })) {
+    if (typeof source === 'string' && source.startsWith('file:vendor/')) {
+      const pkg = read(join(root, source.slice(5), 'package.json'))
+      packages['node_modules/' + name] = { ...pkg, resolved: source }
+    }
+  }
+  const file = join(root, 'package-lock.json')
+  const save = () => writeFileSync(file, JSON.stringify({ lockfileVersion: 3, packages }))
+  save()
+  expect(command(root, 'doctor').issues).toEqual([])
+  packages['node_modules/dashboard/node_modules/widget'] = {
+    peerDependencies: { '@bingox/router': '~1.2.0' },
+  }
+  save()
+  expectRefusal(root, /widget.*@bingox\/router.*~1\.2\.0/)
+})
+
 it('reports stale package pins and duplicate runtimes on disk and in the npm lock', () => {
   const root = project()
   const duplicate = join(root, 'node_modules', 'some-dep', 'node_modules', 'bingox')

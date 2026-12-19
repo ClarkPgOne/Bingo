@@ -255,43 +255,56 @@ it('keeps a host fragment when navigation interrupts a guarded history edit', as
   expect(history.state).toEqual({ section: 2 })
 })
 
-it('settles a pending guard even when history refuses rollback on disposal', async () => {
-  history.replaceState(null, '', '/draft')
-  let guard!: AbortSignal
-  let router!: Router
-  let edit!: () => void
-  const stop = mount(() => {
-    router = createRouter(
-      { '/draft': () => null },
-      {
-        mode: 'history',
-        beforeEach: ({ query }, _, signal) => {
-          if (!query.has('q')) return true
-          guard = signal
-          return new Promise<boolean>(() => {})
+it.each([true, false])(
+  'settles pending disposal with restricted history, legacy=%s',
+  async (legacy) => {
+    history.replaceState(null, '', '/draft')
+    let guard!: AbortSignal
+    let router!: Router
+    let edit!: () => void
+    const stop = mount(() => {
+      router = createRouter(
+        { '/draft': () => null },
+        {
+          mode: 'history',
+          beforeEach: ({ query }, _, signal) => {
+            if (!query.has('q')) return true
+            guard = signal
+            return new Promise<boolean>(() => {})
+          },
         },
-      },
-    )
-    const term = queryParam.cell('q', '', { mode: 'history' })
-    edit = () => {
-      term.value = 'pending'
+      )
+      const term = queryParam.cell('q', '', { mode: 'history' })
+      edit = () => {
+        term.value = 'pending'
+      }
+      return null
+    }, document.createElement('main'))
+    if (legacy) {
+      // An older control writes the location before notifying the router.
+      history.replaceState(null, '', '/draft?q=pending')
+      window.dispatchEvent(new CustomEvent('bingox:query', { detail: 'history' }))
+    } else edit()
+    const pending = router.ready
+    const blocked = vi.spyOn(history, 'replaceState').mockImplementation(() => {
+      throw new DOMException('blocked', 'SecurityError')
+    })
+    try {
+      if (legacy) {
+        expect(stop).toThrow()
+        expect(blocked).toHaveBeenCalledOnce()
+      } else {
+        expect(stop).not.toThrow()
+        expect(blocked).not.toHaveBeenCalled()
+      }
+    } finally {
+      blocked.mockRestore()
     }
-    return null
-  }, document.createElement('main'))
-  edit()
-  const pending = router.ready
-  const blocked = vi.spyOn(history, 'replaceState').mockImplementation(() => {
-    throw new DOMException('blocked', 'SecurityError')
-  })
-  try {
-    expect(stop).toThrow()
-  } finally {
-    blocked.mockRestore()
-  }
-  expect(guard.aborted).toBe(true)
-  expect(router.pending).toBe(false)
-  await expect(pending).resolves.toBe(false)
-})
+    expect(guard.aborted).toBe(true)
+    expect(router.pending).toBe(false)
+    await expect(pending).resolves.toBe(false)
+  },
+)
 
 for (const mode of ['hash', 'history'] as const) {
   it.each([true, false])(
@@ -374,3 +387,126 @@ for (const mode of ['hash', 'history'] as const) {
     expect(router.url).toBe('/away?q=back')
   })
 }
+
+function pendingSearch(mode: 'hash' | 'history', push = false, base = '/') {
+  const decisions: ((decision: boolean) => void)[] = []
+  let router!: Router
+  const host = document.createElement('div')
+  stops.push(
+    mount(() => {
+      // Models may register their listeners before or after the router.
+      const q = queryParam.cell('q', '', { mode, push })
+      router = createRouter(
+        { '/': () => null, '/list': () => null, '/next': () => null },
+        {
+          mode,
+          base,
+          beforeEach: (to) =>
+            !to.query.has('q') || new Promise<boolean>((resolve) => decisions.push(resolve)),
+        },
+      )
+      return <input bind:value={q.value} />
+    }, host),
+  )
+  const input = host.querySelector('input')!
+  return {
+    router,
+    decisions,
+    input,
+    edit(text: string) {
+      type(input, text)
+      flushSync()
+    },
+  }
+}
+
+function hashChanged() {
+  return new Promise<void>((resolve) =>
+    window.addEventListener('hashchange', () => resolve(), { once: true }),
+  )
+}
+
+it('keeps a newer hash draft through a queued fragment event and respects clearing it', async () => {
+  history.replaceState(null, '', '/#/list')
+  const { router, decisions, input, edit } = pendingSearch('hash')
+  const tick = hashChanged()
+  router.navigate('/next')
+  edit('first')
+  const pending = router.ready
+  await tick
+  flushSync()
+  expect(router.pending).toBe(true)
+  expect(input.value).toBe('first')
+  edit('')
+  decisions[0](true)
+  expect(await pending).toBe(false)
+  await router.ready
+  flushSync()
+  expect([router.url, location.hash, input.value]).toEqual(['/next', '#/next', ''])
+})
+
+it('drops a stale field edit between a browser hash write and hashchange', async () => {
+  history.replaceState(null, '', '/#/list')
+  const { router, decisions, input, edit } = pendingSearch('hash')
+  const tick = hashChanged()
+  location.hash = '/next'
+  edit('draft')
+  const immediate = location.hash
+  await tick
+  decisions[0]?.(false)
+  await router.ready
+  flushSync()
+  expect([immediate, location.hash, router.url, input.value]).toEqual([
+    '#/next',
+    '#/next',
+    '/next',
+    '',
+  ])
+})
+
+for (const mode of ['hash', 'history'] as const) {
+  it.each([true, false])(
+    'cancels a pending ' + mode + ' edit across identical entries, push=%s',
+    async (push) => {
+      const url = mode === 'hash' ? '/host#/list' : '/list#host'
+      history.replaceState({ id: 1 }, '', url)
+      const { router, decisions, input, edit } = pendingSearch(mode, push)
+      edit('draft')
+      const previous = router.ready
+      history.replaceState({ id: 2 }, '', url)
+      window.dispatchEvent(new PopStateEvent('popstate', { state: history.state }))
+      decisions[0](true)
+      expect(await previous).toBe(false)
+      flushSync()
+      expect([router.url, router.pending, input.value]).toEqual(['/list', false, ''])
+      expect(history.state).toEqual({ id: 2 })
+      expect(location.href.endsWith(url)).toBe(true)
+    },
+  )
+}
+it('keeps the exact host base on query rejection even when history is read-only', async () => {
+  history.replaceState({ id: 1 }, '', '/shop#top')
+  const { router, decisions, input, edit } = pendingSearch('history', false, '/shop')
+  const blocked = vi.spyOn(history, 'replaceState').mockImplementation(() => {
+    throw new DOMException('blocked', 'SecurityError')
+  })
+  try {
+    edit('draft')
+    decisions[0](false)
+    await expect(router.ready).resolves.toBe(false)
+    flushSync()
+    expect([router.url, input.value]).toEqual(['/', ''])
+    expect(location.href.endsWith('/shop#top')).toBe(true)
+    expect(history.state).toEqual({ id: 1 })
+    expect(blocked).not.toHaveBeenCalled()
+    // A necessary write may still fail. The control must reflect the address.
+    edit('new')
+    decisions[1](true)
+    await expect(router.ready).rejects.toThrow('blocked')
+    flushSync()
+    expect([router.url, input.value]).toEqual(['/', ''])
+    expect(blocked).toHaveBeenCalledOnce()
+  } finally {
+    blocked.mockRestore()
+  }
+})

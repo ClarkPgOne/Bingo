@@ -1,4 +1,4 @@
-import { draftContext } from './draft-context.js'
+import { draftContext, formTickets } from './draft-context.js'
 import {
   effect,
   flushSync,
@@ -34,6 +34,7 @@ interface DraftField {
 interface DraftScope {
   fields: Set<DraftField>
   revision: number
+  resetting?: boolean
 }
 
 interface Settings {
@@ -108,6 +109,10 @@ function slots(settings: Settings, name: string, kind?: 'scroll' | 'auto') {
     /* Storage can be disabled. Use this tab's memory. */
   }
 
+  // Keep the bytes this editor actually restored or persisted. A storage
+  // event may be queued behind an older network response, so re-read the
+  // slot before clearing it or writing on behalf of that response.
+  let observed: string | null | undefined
   function read() {
     try {
       return target?.getItem(key)
@@ -119,6 +124,7 @@ function slots(settings: Settings, name: string, kind?: 'scroll' | 'auto') {
     try {
       let fallback = memory.get(key)
       const stored = read()
+      observed = stored
       const now = Date.now()
       const expired = (item: Snapshot) =>
         (item.expires && item.expires <= now) ||
@@ -153,11 +159,14 @@ function slots(settings: Settings, name: string, kind?: 'scroll' | 'auto') {
       return
     }
   }
-  function save(data: string) {
+  function save(data: string, conditional = false) {
+    if (conditional && target && (observed === undefined || read() !== observed)) return
     const snapshot = { data, expires: ttl ? Date.now() + ttl : 0 }
     if (target) {
       try {
-        target.setItem(key, JSON.stringify(snapshot))
+        const raw = JSON.stringify(snapshot)
+        target.setItem(key, raw)
+        observed = raw
         memory.delete(key)
         return
       } catch {
@@ -173,11 +182,13 @@ function slots(settings: Settings, name: string, kind?: 'scroll' | 'auto') {
   // Shadow only the old item. A different value from another tab wins.
   function clear() {
     memory.delete(key)
-    if (!target) return
+    if (!target || observed == null) return
     try {
+      if (target.getItem(key) !== observed) return
       target.removeItem(key)
+      observed = null
     } catch {
-      memory.set(key, { data: '', expires: 0, previous: read(), cleared: true })
+      memory.set(key, { data: '', expires: 0, previous: observed, cleared: true })
       if (memory.size > 1024) memory.delete(memory.keys().next().value!)
     }
   }
@@ -243,9 +254,9 @@ function restore<T>(
   }
   let last = untrack(() => serialize(cell.value))
   const scope = settings.scope
+  // Keep the original application value separate from a restored draft.
+  let baseline = scope && saved !== undefined ? untrack(() => serialize(initial)) : last
   if (scope) {
-    // Keep the original application value separate from a restored draft.
-    let baseline = saved === undefined ? last : untrack(() => serialize(initial))
     const field: DraftField = {
       read: () => serialize(cell.value),
       accept(data) {
@@ -257,8 +268,10 @@ function restore<T>(
         } else {
           // The user typed while saving. Persist even a return to the old
           // baseline, and leave the live value untouched.
-          last = undefined
-          persist()
+          if (now !== undefined) {
+            last = now
+            slot.save(now, true)
+          }
         }
       },
       discard() {
@@ -274,10 +287,14 @@ function restore<T>(
     })
   }
   function persist() {
+    if (scope?.resetting) return
     const data = serialize(cell.value)
     if (data !== undefined && data !== last) {
       last = data
-      slot.save(data)
+      // A form can reset independently of draft.discard(). Returning to the
+      // accepted model must not publish an obsolete value over another tab.
+      if (scope && data === baseline) slot.clear()
+      else slot.save(data)
     }
   }
   // A route can unmount synchronously before a scheduled write has flushed.
@@ -346,6 +363,9 @@ export function useDraft<T>(form?: {
       return () => {
         if (!active || revision !== scope.revision) return false
         scope.revision++
+        // Native reset and form remount invalidate form tickets without
+        // necessarily disposing the surrounding Remember boundary.
+        if (form && formTickets.get(form)?.(snapshot as object) === false) return false
         for (const field of scope.fields) {
           const data = values.get(field)
           if (data !== undefined) untrack(() => field.accept(data))
@@ -360,7 +380,16 @@ export function useDraft<T>(form?: {
       untrack(() => {
         // The form may have been constructed from an already restored draft.
         // Cancel deferred writes first, then prefer the accepted field values.
-        form?.reset()
+        if (form) {
+          // reset() flushes bindings synchronously. Do not publish that
+          // intermediate state over a newer draft in another document.
+          scope.resetting = true
+          try {
+            form.reset()
+          } finally {
+            scope.resetting = false
+          }
+        }
         for (const field of scope.fields) field.discard()
         if (form) {
           form.markSaved(form.snapshot())

@@ -38,7 +38,7 @@ Before reporting device support, repeat the flows on real Android Chrome and iOS
 
 ### Device checklist for the release candidate
 
-Physical keyboard checks for **BingoX 1.3.0-rc.1** remain pending on Android Chrome and iOS Safari. The earlier 1.2.0 hardware checks also remain unverified. Keep each row pending until a person performs it on hardware. Use disposable data and test both a newly mounted form and a hydrated editor. Record each run separately using the template below. Avoid logging entered text or personal data.
+Physical keyboard checks for **BingoX 1.3.0-rc.2** remain pending on Android Chrome and iOS Safari. The earlier 1.2.0 hardware checks also remain unverified. Keep each row pending until a person performs it on hardware. Use disposable data and test both a newly mounted form and a hydrated editor. Record each run separately using the template below. Avoid logging entered text or personal data.
 
 | Step | Expected result | Android Chrome | iOS Safari |
 | --- | --- | --- | --- |

@@ -144,6 +144,10 @@ importers:
       esbuild:
         specifier: 0.28.2
         version: 0.28.2
+    devDependencies:
+      semver:
+        specifier: 6.3.2
+        version: 6.3.2
 
   packages/reactivity:
     dependencies:

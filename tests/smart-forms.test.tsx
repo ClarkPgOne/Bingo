@@ -826,3 +826,49 @@ it.each([1, -1])(
     }
   },
 )
+
+it('keeps pending draft submissions working with native validation opt-outs', () => {
+  const save = vi.fn()
+  const note = signal('base')
+  const host = document.createElement('div')
+  document.body.append(host)
+  const stop = mount(
+    () => (
+      <form
+        novalidate
+        onSubmit={(e) => {
+          e.preventDefault()
+          save(note.value)
+        }}
+      >
+        <input name="note" bind:value={note.value} debounce={5000} />
+        <input required />
+        <button type="submit" formnovalidate>
+          Draft
+        </button>
+      </form>
+    ),
+    host,
+  )
+  try {
+    const field = host.querySelector('input')!,
+      form = field.form!
+    form.requestSubmit()
+    input(field, 'first')
+    form.requestSubmit()
+    form.noValidate = false
+    input(field, 'second')
+    // jsdom checks validity before consulting a submitter. The browser smoke
+    // test also exercises requestSubmit(button) with a real draft button.
+    form.dispatchEvent(
+      new SubmitEvent('submit', {
+        bubbles: true,
+        cancelable: true,
+        submitter: host.querySelector('button')!,
+      }),
+    )
+    expect(save.mock.calls).toEqual([['base'], ['first'], ['second']])
+  } finally {
+    stop()
+  }
+})

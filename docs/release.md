@@ -1,8 +1,10 @@
-# BingoX 1.3.0-rc.1
+# BingoX 1.3.0-rc.2
 
 This is a candidate on `codex/dev`. [BingoX 1.2.0](https://github.com/ClarkPgOne/bingox/releases/tag/v1.2.0) remains the stable release on GitHub and npm. Use a separate app directory or branch to [try the candidate](#create-an-app). Review the [upgrade and rollback guide](migration.md) before replacing an existing installation.
 
 ## Highlights
+
+The second candidate fixes guarded navigation during repeated history entries, honors draft submit buttons that skip native validation and keeps earlier save responses from deleting a newer local draft in a different tab. See the [candidate changes](../CHANGELOG.md) and the [manual update path from rc.1](migration.md#manual-replacement).
 
 - Check a form's edited fields, pending input and errors with [`createForm`](forms.md). Validate dependent limits before submission and reset to the last accepted values.
 - Acknowledge the exact draft sent to the server with [`useDraft`](interactive-state.md). Preserve edits made during the request, or discard changes within the current account, record and schema.
@@ -41,17 +43,17 @@ To create an app from the starter archive, run `npm exec --offline --yes --packa
 Run `npm run build:delivery` from the installed candidate checkout. In `dist/development/`, verify and extract the local build. On macOS, run the following commands.
 
 ```sh
-shasum -a 256 -c BingoX-1.3.0-rc.1.tar.gz.sha256
-tar -xzf BingoX-1.3.0-rc.1.tar.gz
-cd BingoX-1.3.0-rc.1
+shasum -a 256 -c BingoX-1.3.0-rc.2.tar.gz.sha256
+tar -xzf BingoX-1.3.0-rc.2.tar.gz
+cd BingoX-1.3.0-rc.2
 ```
 
 ### Local archives
 
-From the extracted `BingoX-1.3.0-rc.1` directory, use the included starter to create an app. The starter can run offline with an empty npm cache. Installing the build tools requires registry access or a populated cache.
+From the extracted `BingoX-1.3.0-rc.2` directory, use the included starter to create an app. The starter can run offline with an empty npm cache. Installing the build tools requires registry access or a populated cache.
 
 ```sh
-npm exec --offline --yes --package="$PWD/packages/create-bingox-1.3.0-rc.1.tgz" -- create-bingox my-app
+npm exec --offline --yes --package="$PWD/packages/create-bingox-1.3.0-rc.2.tgz" -- create-bingox my-app
 cd my-app
 npm install
 npm run dev
@@ -63,13 +65,13 @@ Back up the complete app, including vendor packages, configuration and lockfile.
 
 ### Building from source
 
-From the Git checkout, install the pinned dependencies with `npx pnpm@11.25.0 install --frozen-lockfile` and use `npm run create:app -- ../my-app`. Run `npm run build:delivery` to create `dist/development/BingoX-1.3.0-rc.1.tar.gz` and its SHA-256 file. This command uses npm, tar and Python 3. It never publishes a package. To verify the archive on macOS, use `shasum -a 256 -c BingoX-1.3.0-rc.1.tar.gz.sha256` from the archive's directory.
+From the Git checkout, install the pinned dependencies with `npx pnpm@11.25.0 install --frozen-lockfile` and use `npm run create:app -- ../my-app`. Run `npm run build:delivery` to create `dist/development/BingoX-1.3.0-rc.2.tar.gz` and its SHA-256 file. This command uses npm, tar and Python 3. It never publishes a package. To verify the archive on macOS, use `shasum -a 256 -c BingoX-1.3.0-rc.2.tar.gz.sha256` from the archive's directory.
 
 ### npm packages
 
 The registry build produces two self-contained packages. The `bingox` runtime includes its scheduler, reactivity and DOM bindings. The `create-bingox` starter carries the same runtime, compiler, plugin, router and store in a local template.
 
-Run `npm run test:npm` to build both archives in `dist/development/npm/1.3.0-rc.1/`, verify their hashes and install them offline. Run `npm run test:candidate` for the full [release checks](release-process.md). These commands never publish packages.
+Run `npm run test:npm` to build both archives in `dist/development/npm/1.3.0-rc.2/`, verify their hashes and install them offline. Run `npm run test:candidate` for the full [release checks](release-process.md). These commands never publish packages.
 
 ## Earlier releases
 

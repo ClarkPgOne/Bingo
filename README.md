@@ -1,4 +1,4 @@
-# BingoX 1.3.0-rc.1
+# BingoX 1.3.0-rc.2
 
 **Write state with `let`. Update the DOM where the value changes.**
 
@@ -8,7 +8,7 @@ BingoX is a TypeScript UI framework. Its JSX compiler turns components into DOM 
 
 **Stable on npm** · [1.2.0](https://github.com/ClarkPgOne/bingox/releases/tag/v1.2.0) includes actions, input bindings, draft recovery and incremental calculations. The quick start below uses this version.
 
-**Development candidate** · [Try 1.3.0-rc.1](#try-the-candidate) to track unsaved changes, save or discard a draft and [preview a starter upgrade](docs/starter-upgrade.md) before changing any files.
+**Development candidate** · [Try 1.3.0-rc.2](#try-the-candidate) to track unsaved changes, save or discard a draft and [preview a starter upgrade](docs/starter-upgrade.md) before changing any files.
 
 ## Start here
 

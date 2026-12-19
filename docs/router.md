@@ -41,7 +41,7 @@ function App() {
 }
 ```
 
-Application URLs start with a single slash and omit the deployment base, origin and fragment. Use `encodeURIComponent` for dynamic segments. `router.href(url)` generates a link without navigating. Ordinary anchors retain browser behavior, including a document load in history mode. Use `router.navigate(url)` to change pages within the current document or `router.navigate(url, true)` to replace the current entry. The router listens to Back and Forward through `popstate` in history mode and `hashchange` in hash mode.
+Application URLs start with a single slash and omit the deployment base, origin and fragment. Use `encodeURIComponent` for dynamic segments. `router.href(url)` generates a link without navigating. Ordinary anchors retain browser behavior, including a document load in history mode. Use `router.navigate(url)` to change pages within the current document or `router.navigate(url, true)` to replace the current entry. The router listens to Back and Forward through `popstate` in history mode and `hashchange` in hash mode. A guarded hash router also observes `popstate` for traversal between entries with identical fragments.
 
 Read `router.path` for the application path and `router.url` to include the query. Both are reactive. When the browser is outside the history base or the initial route was rejected, the view is empty, `path` is an empty string and `url` is `null`.
 
@@ -95,7 +95,7 @@ Use [`queryParam`](interactive-state.md#input-bindings-and-query-parameters) wit
 In the 1.3 candidate, editing a bound field on the active page starts `beforeEach` **before changing browser history**. A pending edit can appear in the field while `router.url`, `props.query` and the address bar still show the last accepted query. Use `to.query` to validate the requested value. Await `router.ready` to check the decision.
 
 - **Accepted.** The default replaces the current entry. Choose `push: true` to keep the previous entry when the query changes. The router preserves host history state and, in history mode, the fragment. When the path stays the same, the current page and layouts stay mounted. Read `props.query` reactively to reflect the change.
-- **Rejected or canceled.** A rejected edit restores the field. A second edit can combine several pending query fields and supersedes the first guard. A Back or Forward traversal can cancel the pending edit without placing it in the forward history. Disposing the router aborts a pending guard. Cleanup leaves a newer browser location alone.
+- **Rejected or canceled.** A rejected edit restores the field and leaves the accepted address intact, including a base path without a trailing slash. A second edit can combine several pending query fields and supersedes the first guard. Clearing a pending search also supersedes it, even if a queued fragment event arrives during editing. Back and Forward cancel pending edits even when the entries share the same URL. Disposing the router aborts a pending guard. Cleanup leaves a newer browser location alone.
 - **Unguarded.** Without a matching guard the field writes the query directly. It still follows programmatic navigation, replacements, redirects and browser traversal.
 
 ## Guards and redirects

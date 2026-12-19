@@ -68,6 +68,7 @@ function assemble(packages) {
       pkg.files = ['index.mjs', 'destination.mjs', 'upgrade.mjs', 'template']
       pkg.engines = engines
       delete pkg.dependencies
+      delete pkg.devDependencies
     } else {
       const dist = join(dest, 'dist')
       mkdirSync(dist)

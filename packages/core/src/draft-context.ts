@@ -7,3 +7,7 @@ type DraftFrame = NonNullable<ReturnType<typeof scopeContext>> & {
 }
 
 export const draftContext = scopeContext as (frame?: DraftFrame | null) => DraftFrame | undefined
+
+// An acknowledgement must be current in both the editor and its form.
+// Keep the relationship private and avoid retaining released form owners.
+export const formTickets = new WeakMap<object, (snapshot: object) => boolean>()

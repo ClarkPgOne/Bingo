@@ -1,6 +1,6 @@
 # Upgrade from BingoX 1.0, 1.1 or 1.2
 
-Try [1.3.0-rc.1](release.md) on an application branch. The published release remains [1.2.0](release.md#stable-installation). Keep a complete copy of the original app, including `package.json`, the lockfile, source, configuration and `vendor/`. Save the old local tarballs and note any install flags. Stop the dev server before changing dependencies.
+Try [1.3.0-rc.2](release.md) on an application branch. The published release remains [1.2.0](release.md#stable-installation). Keep a complete copy of the original app, including `package.json`, the lockfile, source, configuration and `vendor/`. Save the old local tarballs and note any install flags. Stop the dev server before changing dependencies.
 
 **Back up unsaved work.** Save important edits separately for each account and record before switching builds or reloading the page. In-memory drafts disappear on reload. Restoring application files cannot undo changes to browser storage. Use a separate browser profile and disposable data when testing upgrades and rollback.
 
@@ -8,7 +8,7 @@ The new [form state](forms.md) and [draft controls](interactive-state.md) are op
 
 ## Upgrade a runtime-only project
 
-Run `npm run test:npm` from the [installed candidate checkout](release.md#create-an-app). Copy `dist/development/npm/1.3.0-rc.1/bingox-1.3.0-rc.1.tgz` into your app directory, then run `npm install ./bingox-1.3.0-rc.1.tgz` there. Keep the tarball at the same path for subsequent installs. Check `npm ls bingox`, build and test the app.
+Run `npm run test:npm` from the [installed candidate checkout](release.md#create-an-app). Copy `dist/development/npm/1.3.0-rc.2/bingox-1.3.0-rc.2.tgz` into your app directory, then run `npm install ./bingox-1.3.0-rc.2.tgz` there. Keep the tarball at the same path for subsequent installs. Check `npm ls bingox`, build and test the app.
 
 Explicit `signal` and `computed` code needs no JSX plugin. The standalone runtime does not include the router or store. For an app using `file:vendor/core`, use the starter procedure below.
 
@@ -25,13 +25,15 @@ Inspect the versions, install mode and proposed changes. For an unmodified suppo
 
 ### Manual replacement
 
+If you tested 1.3.0-rc.1, use this procedure to move to 1.3.0-rc.2. Automatic replacement recognizes the published 1.0.0, 1.1.0 and 1.2.0 snapshots and the current target. An earlier local candidate can contain different vendor files. Preserve your own changes and review the differences before copying files.
+
 Use this path when you need to merge local vendor changes or review project configuration. These commands assume a standalone npm project. Adapt lockfile steps for other package managers.
 
 1. From the installed candidate checkout, run `npm run create:app -- ../upgrade-sample` to create a fresh starter outside your app.
 2. Compare `package.json`, `tsconfig.json` and `vite.config.ts` with your app. Preserve application-specific options, dependencies and source files. Review local vendor edits and port any necessary changes to the new copies.
 3. Replace `vendor/core`, `vendor/router`, `vendor/store` and `vendor/vite-plugin` together from the new project. Keep the four `file:vendor/…` dependency paths. A registry runtime installed on top of the vendored one can split the reactive graph.
 4. Check `npm config get install-links` and the flags used by your build scripts. Use **one** of the two sequences below. The flags apply to individual commands.
-5. In both `npm ls` and `package-lock.json`, verify that the four packages resolve to `1.3.0-rc.1`. For linked dependencies the lockfile stores versions under `vendor/`. For copied dependencies inspect the entries under `node_modules/`.
+5. In both `npm ls` and `package-lock.json`, verify that the four packages resolve to `1.3.0-rc.2`. For linked dependencies the lockfile stores versions under `vendor/`. For copied dependencies inspect the entries under `node_modules/`.
 6. Run the application tests, restart the dev server and review the behavior checks below. Keep all four vendor directories, the manifest, lockfile and migration changes together.
 
 **Linked dependencies** (default)
@@ -163,7 +165,7 @@ There is no automatic draft migration. An old path suffix can also match a diffe
 
 `npm run test:upgrade` verifies the published SHA-512 digests of `bingox` and `create-bingox` for 1.0.0, 1.1.0 and 1.2.0. Each release runs its original consumers as well as those from older releases. The [order screen](../tests/fixtures/upgrade/Orders.tsx) covers the 1.0 APIs. The [invoice editor](../tests/fixtures/upgrade/Invoice.tsx) adds 1.1 providers, model updates, public handles and error recovery. The [quote editor](../tests/fixtures/upgrade/Quote.tsx) adds 1.2 actions, numeric limits, money, delayed form submission, account-specific drafts and incremental totals.
 
-The 1.2.0 upgrade exercises the packaged `doctor`, `upgrade --dry-run` and `upgrade --apply` commands. It runs `npm ci` directly against the upgraded lockfile. The 1.0 and 1.1 projects use the manual replacement path.
+Each of the three versions exercises the packaged `doctor`, `upgrade --dry-run` and `upgrade --apply` commands. The test runs `npm ci` directly against the upgraded lockfile. A conflicting peer dependency in a 1.2.0 application must stop the upgrade without changing the project in either installation mode.
 
 The test compiles the consumer declarations, verifies the installed runtime and compares copied dependencies with their vendor files. It runs each starter in Chromium, Firefox and WebKit before the upgrade, after a clean install from the updated lockfile and after restoring the original application and lockfile. Each stage exercises both linked and copied dependencies. The 1.0 starter uses its original snapshot semantics. Versions from 1.1 onward run with both `reactiveProps` settings.
 

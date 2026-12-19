@@ -242,6 +242,114 @@ async function checkQuery(page, mode) {
   await page.evaluate(() => window.dispose())
 }
 
+const guardedEntry = await bundle(
+  {},
+  `
+  import {createRoot} from 'bingox'
+  import {queryParam} from 'bingox/forms'
+  import {createRouter} from '@bingox/router'
+  window.launch=(mode='hash',push=false,base='/')=>createRoot(dispose=>{
+    const decisions=[]
+    const router=createRouter({'/':()=>null,'/list':()=>null,'/next':()=>null},{
+      mode,base,beforeEach:to=>!to.query.has('q') || new Promise(r=>decisions.push(r))
+    })
+    const field=queryParam.cell('q','',{mode,push})
+    return {router,field,decisions,dispose}
+  })
+`,
+  '',
+)
+
+async function checkGuardedEntries(page) {
+  await page.goto('http://127.0.0.1/#/list')
+  await page.addScriptTag({ content: guardedEntry })
+  const result = await page.evaluate(async () => {
+    const tick = () => new Promise((done) => addEventListener('hashchange', done, { once: true }))
+    const out = []
+    {
+      const { router, field, decisions, dispose } = window.launch()
+      const changed = tick()
+      router.navigate('/next')
+      field.value = 'first'
+      const original = router.ready
+      await changed
+      out.push(field.value)
+      field.value = ''
+      decisions[0](true)
+      out.push(await original, router.url, field.value)
+      dispose()
+    }
+    history.replaceState(null, '', '/#/list')
+    {
+      const { router, field, decisions, dispose } = window.launch()
+      const changed = tick()
+      location.hash = '/next'
+      field.value = 'stale'
+      out.push(location.hash)
+      await changed
+      decisions[0]?.(false)
+      await router.ready
+      out.push(location.hash, router.url)
+      dispose()
+    }
+    history.replaceState({ host: 1 }, '', '/shop#top')
+    {
+      const { router, field, decisions, dispose } = window.launch('history', false, '/shop')
+      field.value = 'rejected'
+      decisions[0](false)
+      out.push(
+        await router.ready,
+        field.value,
+        location.pathname,
+        location.hash,
+        history.state.host,
+      )
+      dispose()
+    }
+    return out
+  })
+  assert.deepEqual(result, [
+    'first',
+    false,
+    '/next',
+    '',
+    '#/next',
+    '#/next',
+    '/next',
+    false,
+    '',
+    '/shop',
+    '#top',
+    1,
+  ])
+  // Identical URLs can still be different host entries. Back must cancel
+  // the pending decision before it can truncate the forward stack.
+  for (const mode of ['hash', 'history'])
+    for (const push of [false, true]) {
+      const back = await page.evaluate(
+        async ({ mode, push }) => {
+          const url = mode === 'hash' ? '/#/list' : '/list'
+          history.replaceState({ id: 1 }, '', url)
+          history.pushState({ id: 2 }, '', url)
+          const { router, field, decisions, dispose } = window.launch(mode, push)
+          field.value = 'pending'
+          const outstanding = router.ready
+          const popped = new Promise((done) => addEventListener('popstate', done, { once: true }))
+          history.back()
+          await popped
+          decisions[0](true)
+          const state = [await outstanding, router.url, field.value, history.state.id]
+          dispose()
+          return state
+        },
+        { mode, push },
+      )
+      assert.deepEqual(back, [false, '/list', '', 1])
+      await page.evaluate(() => history.forward())
+      await page.waitForFunction(() => history.state?.id === 2)
+    }
+}
+
 for (const engine of [chromium, firefox, webkit]) {
   const browser = await launchPinned(engine)
   try {
@@ -267,9 +375,13 @@ for (const engine of [chromium, firefox, webkit]) {
       route.fulfill({ contentType: 'text/html', body: '<!doctype html><main></main>' }),
     )
     for (const mode of ['history', 'hash']) await checkQuery(page, mode)
+    await checkGuardedEntries(page)
     assert.deepEqual(errors, [])
     await page.close()
-    console.log(engine.name(), 'history, hash, delayed edits and guard rejection OK')
+    console.log(
+      engine.name(),
+      'history, hash, delayed edits, duplicate entries and guard rejection OK',
+    )
   } finally {
     await browser.close()
   }

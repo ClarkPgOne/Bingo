@@ -1,3 +1,4 @@
+import { formTickets } from './draft-context.js'
 import { preedit } from './preedit.js'
 import {
   effect,
@@ -253,7 +254,43 @@ type Edit = {
   reset(): void
 }
 const edits = new WeakMap<Element, Edit>()
-const changes = new WeakMap<HTMLFormElement, () => void>()
+const changes = new WeakMap<HTMLFormElement, (name?: string) => void>()
+// A form-associated control can live outside its form and can change its
+// owner. Share one pair of capture listeners per document across editors.
+const documents = new WeakMap<Document, number>()
+
+function fieldEdit(event: Event) {
+  const control = event.target as HTMLInputElement
+  const owner = control.form
+  if (
+    owner &&
+    (event.currentTarget === owner ||
+      (event.currentTarget === owner.ownerDocument && !owner.contains(control)))
+  ) {
+    changes.get(owner)?.(control.name)
+  }
+}
+
+function watchEdits(node: HTMLFormElement) {
+  listen(node, 'input', fieldEdit)
+  listen(node, 'change', fieldEdit)
+  const doc = node.ownerDocument
+  const count = documents.get(doc) ?? 0
+  if (!count) {
+    doc.addEventListener('input', fieldEdit, true)
+    doc.addEventListener('change', fieldEdit, true)
+  }
+  documents.set(doc, count + 1)
+  onCleanup(() => {
+    const remaining = documents.get(doc)! - 1
+    if (remaining) documents.set(doc, remaining)
+    else {
+      documents.delete(doc)
+      doc.removeEventListener('input', fieldEdit, true)
+      doc.removeEventListener('change', fieldEdit, true)
+    }
+  })
+}
 
 function notify(node: TextInput) {
   const form = node.form
@@ -262,7 +299,7 @@ function notify(node: TextInput) {
 
 // Native validation precedes submit. A delayed write can change a different
 // field's constraints, so validate again after all writes and dependent effects.
-function settle(form: HTMLFormElement) {
+function settle(form: HTMLFormElement, event?: Event) {
   flushSync()
   const controls = Array.from(form.elements)
   if (controls.some((field) => edits.get(field)?.composing)) return false
@@ -271,11 +308,15 @@ function settle(form: HTMLFormElement) {
     if (edit?.pending) edit.flush?.()
   }
   flushSync()
+  // A draft submission can skip native constraints after pending edits settle.
+  // Explicit validate() has no submitter and always runs native checks.
+  const submitter = (event as SubmitEvent | undefined)?.submitter
+  const draft = !!event && (form.noValidate || !!submitter?.hasAttribute('formnovalidate'))
   for (const field of form.elements) {
     const edit = edits.get(field)
-    if (edit?.pending || edit?.composing) return false
+    if (edit?.pending || edit?.composing || (draft && edit?.rejected)) return false
   }
-  return form.checkValidity()
+  return draft || form.checkValidity()
 }
 
 // A failed flush or validator must not allow an application submit handler
@@ -419,7 +460,7 @@ export function smartInput(
     }
     function submit(event: Event) {
       const form = node.form
-      if (form && event.target === form) guardSubmit(event, () => settle(form))
+      if (form && event.target === form) guardSubmit(event, () => settle(form, event))
     }
     function watchSubmit() {
       // A form attribute or a form ID can change while the draft is active.
@@ -663,21 +704,57 @@ export function createForm<
     refresh()
     flushSync()
   }
-  return {
+  const state: FormState<T> = {
     ref(node) {
       if (form || changes.has(node)) throw new Error('BingoX: form state already attached')
       form = node
-      changes.set(node, refresh)
-      function update(event: Event) {
-        const control = event.target as HTMLInputElement
-        if (control.form === node) {
-          messages.delete(control.name as Field<T>)
+      changes.set(node, (name) => {
+        if (name !== undefined) messages.delete(name as Field<T>)
+        refresh()
+      })
+      watchEdits(node)
+      // Native validity is stored on the DOM. The model subscription schedules
+      // readers behind ordinary value bindings, even for a preceding button.
+      effect(() => {
+        read()
+        refresh()
+      })
+      // Constraints can change independently of the form model. Only observe
+      // this form, and ignore redundant writes from derived disabled states.
+      const observer = new window.MutationObserver((records) => {
+        if (
+          records.some(
+            (record) =>
+              (record.target as Element).getAttribute(record.attributeName!) !== record.oldValue,
+          )
+        ) {
           refresh()
+          flushSync()
         }
-      }
-      listen(node, 'input', update)
-      listen(node, 'change', update)
-      listen(node, 'submit', (event) => guardSubmit(event, validate))
+      })
+      observer.observe(node, {
+        subtree: true,
+        attributeOldValue: true,
+        attributeFilter: [
+          'required',
+          'disabled',
+          'readonly',
+          'pattern',
+          'min',
+          'max',
+          'step',
+          'minlength',
+          'maxlength',
+          'multiple',
+          'type',
+          'name',
+          'form',
+        ],
+      })
+      onCleanup(() => observer.disconnect())
+      listen(node, 'submit', (event) =>
+        guardSubmit(event, () => settle(node, event) && !messages.size),
+      )
       listen(node, 'reset', (event) => {
         event.preventDefault()
         reset()
@@ -688,7 +765,6 @@ export function createForm<
         messages.clear()
         accepted = ++issued
       })
-      refresh()
     },
     get dirty() {
       return edited().length > 0
@@ -736,6 +812,8 @@ export function createForm<
     },
     reset,
   }
+  formTickets.set(state, (snapshot) => (tickets.get(snapshot) ?? 0) > accepted)
+  return state
 }
 
 // Only debounced URL controls need to distinguish two records with the same value.
@@ -784,7 +862,14 @@ function queryCell(
   let path = route()
   let revision = 0
   const changed = signal(0)
+  let editingAt: string | undefined
   const sync = (event?: Event) => {
+    // A fragment write may still have queued events when a newer edit is
+    // awaiting approval. The router explicitly syncs on rejection, acceptance
+    // and traversal to another entry with an identical URL.
+    if ((event?.type === 'hashchange' || event?.type === 'popstate') && editingAt === location.href)
+      return
+    editingAt = undefined
     const next = route()
     if (path !== next || event?.type === 'popstate') {
       path = next
@@ -826,6 +911,7 @@ function queryCell(
         cancelable: true,
       })
       state.value = next
+      if (hash) editingAt = location.href
       if (!window.dispatchEvent(intent)) return
       // Unmanaged controls and earlier routers use the location event protocol.
       const original = location.href

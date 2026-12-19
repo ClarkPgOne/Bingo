@@ -1,8 +1,16 @@
 # Changelog
 
-## BingoX 1.3.0-rc.1
+## BingoX 1.3.0-rc.2
 
-This candidate is available for local testing from the [development checkout](README.md#try-the-candidate). Use the [1.2.0 instructions](https://github.com/ClarkPgOne/bingox/releases/tag/v1.2.0) for the stable npm packages.
+Test this candidate from a [local checkout](README.md#try-the-candidate). The [1.2.0 release](https://github.com/ClarkPgOne/bingox/releases/tag/v1.2.0) remains the stable npm version.
+
+- Protect shared drafts when another tab writes a newer value. A form reset or remount invalidates earlier save receipts.
+- Honor native form validation opt-outs when delayed writes settle. Keep validity displays in sync with model and constraint changes, and clear field errors on edits to associated controls outside the form.
+- Cancel guarded query edits when traversing entries with the same hash. Keep delayed events from replacing newer edits and preserve host URLs when a guard rejects a change.
+- Check third-party peer requirements, workspace ownership and local package aliases before starter upgrades. Run the packed CLI against all three previous stable versions.
+- Preserve the original synchronous rendering error during nested cleanup.
+
+## BingoX 1.3.0-rc.1
 
 ### Editing and saving
 

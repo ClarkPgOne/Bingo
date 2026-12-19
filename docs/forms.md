@@ -1,6 +1,6 @@
 # Form bindings
 
-The [stable 1.2.0 starter](getting-started.md#create-an-app) includes [numeric and currency inputs, custom codecs, delayed writes and URL parameters](interactive-state.md#input-bindings-and-query-parameters). For [form state](#track-form-state) and the submit fixes below, use the [1.3.0-rc.1 starter](getting-started.md#try-the-candidate).
+The [stable 1.2.0 starter](getting-started.md#create-an-app) includes [numeric and currency inputs, custom codecs, delayed writes and URL parameters](interactive-state.md#input-bindings-and-query-parameters). For [form state](#track-form-state) and the submit fixes below, use the [1.3.0-rc.2 starter](getting-started.md#try-the-candidate).
 
 Use one binding per control. Give each control a label. For checkbox state use `bind:checked`. For a single choice or immediate text updates use `bind:value`. Two additional bindings handle multiple selections and input method editors (IMEs).
 
@@ -101,16 +101,20 @@ Change the limit to 5 and press Enter immediately. The pending limit commits bef
 | --- | --- |
 | Identify unsaved input | `dirty` and `edited` include changed model values and named smart controls with pending, composing or rejected edits. |
 | Show a pending edit | `pending` covers a delayed write or active composition tracked by a smart binding. For network activity use [`save.pending`](interactive-state.md#run-an-action) on the save handle. |
-| Display validation | `valid` reads current validity. `errors` maps names to validation messages. Use `setError('units', message)` for a server error. The next input or change on that control clears it. Pass an empty string to clear it manually. |
+| Display validation | `valid` reads current validity. `errors` maps names to validation messages. Use `setError('units', message)` for a server error. The next input or change on that control clears it, including edits to controls outside the form associated through the HTML `form` attribute. Pass an empty string to clear it manually. |
 | Validate outside submission | Call `validate()` on the mounted form before saving. It rejects unfinished composition, flushes delayed edits and checks the updated constraints and custom errors. `snapshot()` alone reads the current model. |
 | Accept a save | Capture `const sent = form.snapshot()` before sending. After success call `form.markSaved(sent)` with the same frozen object. Newer edits stay in the editor. The form ignores a snapshot older than one it already accepted and rejects a copy or a snapshot from another form. |
 | Reset changes | `form.reset()` and the form's reset button cancel delayed edits, clear errors and restore the last accepted values. A save captured before reset cannot move the baseline afterward. |
 
 By default the initial baseline comes from the first reader call. If the model may already contain a restored draft, pass the accepted record as the third argument to `createForm`. See [save or discard a draft](interactive-state.md#save-or-discard-a-draft) for that pattern.
 
+Changing a bound value through the model updates rendered validity and errors even without a user input event. The form also observes changes to native constraints such as `required` and `pattern` on its descendants.
+
 ### Submit dependent fields
 
 The candidate settles smart controls in the submitting form before a bubbling JSX submit handler runs. A delayed edit that changes another field's `min`, `max` or `step` can block submission even when the dependent control comes first. This also works without a form controller. Use a submit button or `requestSubmit()` to run submission checks. Direct calls to the native `HTMLFormElement.submit()` bypass the submit event.
+
+For a draft, set `novalidate` on the form or `formnovalidate` on the submit button. Delayed writes still settle before submission, but native checks such as a missing required field are skipped. Unfinished composition, rejected smart edits and errors set on the controller still block submission. An explicit `form.validate()` always runs native validation.
 
 ## Verification
 

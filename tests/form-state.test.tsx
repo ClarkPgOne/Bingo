@@ -251,3 +251,165 @@ it('treats committed text as an active draft until completion or reset', async (
     stop()
   }
 })
+
+function basic() {
+  const note = signal('')
+  const state = createForm(
+    () => ({ note: note.value }),
+    (saved) => {
+      note.value = saved.note
+    },
+  )
+  return { state, note }
+}
+
+it('updates rendered validity and errors after model and constraint changes without input', async () => {
+  const host = document.createElement('div')
+  document.body.append(host)
+  const { note, state } = basic()
+  const must = signal(true)
+  const stop = mount(
+    () => (
+      <form ref={state.ref}>
+        <button disabled={!state.valid}>Continue</button>
+        <input required={must.value} name="note" bind:value={note.value} />
+        <output>{state.errors.note ?? 'OK'}</output>
+      </form>
+    ),
+    host,
+  )
+  try {
+    const field = host.querySelector('input')!
+    async function check(valid: boolean) {
+      await nextTick()
+      expect(field.checkValidity()).toBe(valid)
+      expect(state.valid).toBe(valid)
+      expect(host.querySelector('button')!.disabled).toBe(!valid)
+      expect(host.querySelector('output')!.textContent).toBe(valid ? 'OK' : field.validationMessage)
+    }
+    await check(false)
+    note.value = 'Ada'
+    await check(true)
+    note.value = ''
+    await check(false)
+    must.value = false
+    await check(true)
+    must.value = true
+    await check(false)
+  } finally {
+    stop()
+  }
+})
+
+it('clears server errors only for the current owner of an external input', async () => {
+  const host = document.createElement('div')
+  document.body.append(host)
+  const a = basic(),
+    b = basic()
+  const owner = signal('first')
+  const save = vi.fn()
+  const stop = mount(
+    () => (
+      <section>
+        <form
+          id="first"
+          ref={a.state.ref}
+          onSubmit={(e) => {
+            e.preventDefault()
+            save(a.note.value)
+          }}
+        />
+        <form id="second" ref={b.state.ref} />
+        <input name="note" form={owner.value} bind:value={a.note.value} debounce={1000} />
+      </section>
+    ),
+    host,
+  )
+  try {
+    const field = host.querySelector('input')!
+    a.state.setError('note', 'Taken')
+    b.state.setError('note', 'Other')
+    edit(field, 'available')
+    field.form!.requestSubmit()
+    expect(save.mock.calls).toEqual([['available']])
+    expect(a.state.errors.note).toBeUndefined()
+    expect(b.state.errors.note).toBe('Other')
+    owner.value = 'second'
+    await nextTick()
+    a.state.setError('note', 'Leave this')
+    field.dispatchEvent(new Event('change', { bubbles: true }))
+    expect(a.state.errors.note).toBe('Leave this')
+    expect(b.state.errors.note).toBeUndefined()
+  } finally {
+    stop()
+  }
+})
+
+it('distinguishes unvalidated drafts from explicit validation and unfinished edits', () => {
+  const host = document.createElement('div')
+  document.body.append(host)
+  const { note, state } = basic()
+  const save = vi.fn()
+  const stop = mount(
+    () => (
+      <form
+        ref={state.ref}
+        onSubmit={(e) => {
+          e.preventDefault()
+          save(note.value)
+        }}
+      >
+        <input name="note" bind:value={note.value} debounce={5000} />
+        <input required />
+        <button type="submit" formnovalidate>
+          Draft
+        </button>
+      </form>
+    ),
+    host,
+  )
+  try {
+    const field = host.querySelector('input')!,
+      form = field.form!
+    const draft = host.querySelector('button')!
+    edit(field, 'draft')
+    form.noValidate = true
+    form.requestSubmit()
+    expect(save.mock.calls).toEqual([['draft']])
+    expect(state.validate()).toBe(false)
+    form.noValidate = false
+    edit(field, 'more')
+    form.dispatchEvent(
+      new SubmitEvent('submit', { bubbles: true, cancelable: true, submitter: draft }),
+    )
+    expect(save.mock.calls).toEqual([['draft'], ['more']])
+    field.dispatchEvent(new CompositionEvent('compositionstart'))
+    edit(field, 'partial')
+    form.dispatchEvent(
+      new SubmitEvent('submit', { bubbles: true, cancelable: true, submitter: draft }),
+    )
+    expect(save).toHaveBeenCalledTimes(2)
+  } finally {
+    stop()
+  }
+})
+
+it('keeps malformed smart edits and controller errors out of unvalidated submissions', () => {
+  const { form, price, note, state, save, stop } = setup()
+  try {
+    form.noValidate = true
+    edit(price, '1.')
+    edit(note, 'draft')
+    form.requestSubmit()
+    expect(save).not.toHaveBeenCalled()
+    edit(price, '1.00')
+    state.setError('note', 'Duplicate')
+    form.requestSubmit()
+    expect(save).not.toHaveBeenCalled()
+    edit(note, 'unique')
+    form.requestSubmit()
+    expect(save.mock.calls).toEqual([[100, 'unique']])
+  } finally {
+    stop()
+  }
+})

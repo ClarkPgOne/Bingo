@@ -19,6 +19,31 @@ async function build(target) {
   copyFileSync('examples/order-editor/GuardedOrder.tsx', join(target, 'src/GuardedOrder.tsx'))
   copyFileSync('examples/order-editor/Orders.tsx', join(target, 'src/Orders.tsx'))
   write(
+    'src/Drafts.tsx',
+    `
+    import { Remember, remember, useDraft } from 'bingox/memory'
+    import { createForm } from 'bingox/forms'
+    function Editor(){
+      let note = remember('base', {key:'note'})
+      let status = 'ready'
+      const form = createForm(() => ({note}), saved => { note = saved.note },{note:'base'})
+      const draft = useDraft(form)
+      const pending:{ accept?:()=>boolean }={}
+      return <form ref={form.ref}>
+        <input name="note" bind:value={note}/>
+        <button type="button" onClick={()=>{pending.accept=draft.beginSave()}}>Capture</button>
+        <button type="button" onClick={()=>{status=pending.accept?.()?'saved':'stale'}}>Acknowledge</button>
+        <button type="button" onClick={()=>draft.discard()}>Discard</button>
+        <button type="reset">Reset</button>
+        <output>{status}</output>
+      </form>
+    }
+    export default function Drafts(){
+      return <Remember account="North" id="shared" storage="local"><Editor/></Remember>
+    }
+  `,
+  )
+  write(
     'vite.config.ts',
     `
     import {defineConfig} from 'vite'
@@ -31,9 +56,11 @@ async function build(target) {
   write(
     'src/server.ts',
     `
+    import Drafts from './Drafts'
     import Orders from './Orders'
     import GuardedOrder from './GuardedOrder'
     import {renderToString} from 'bingox/server'
+    export const draftMarkup = renderToString(Drafts)
     export const guardedMarkup = renderToString(GuardedOrder)
     export const markup = renderToString(Orders)
   `,
@@ -41,6 +68,7 @@ async function build(target) {
   write(
     'src/main.tsx',
     `
+    import Drafts from './Drafts'
     import Orders from './Orders'
     import GuardedOrder from './GuardedOrder'
     import {mount} from 'bingox'
@@ -56,7 +84,7 @@ async function build(target) {
       Object.assign(window,{activate: island.activate, dispose: island.dispose})
     } else {
       const attach = import.meta.env.MODE==='hydrate' ? hydrate : mount
-      const View=location.pathname.startsWith('/edit/')?GuardedOrder:Orders
+      const View=location.pathname==='/drafts'?Drafts:location.pathname.startsWith('/edit/')?GuardedOrder:Orders
       Object.assign(window, { dispose: attach(View, '#app') })
     }
   `,
@@ -64,10 +92,16 @@ async function build(target) {
   run('run', 'build')
   run('run', 'build', '--', '--mode', 'hydrate', '--outDir', 'client')
   run('run', 'build', '--', '--ssr', 'src/server.ts', '--outDir', 'server')
-  const { markup, guardedMarkup } = await import(pathToFileURL(script('server')))
+  const { markup, draftMarkup, guardedMarkup } = await import(pathToFileURL(script('server')))
   assert.match(markup, /Print quantity/)
   assert.match(markup, /\$30\.00/)
-  return { markup, guardedMarkup, mount: script('dist/assets'), hydrate: script('client/assets') }
+  return {
+    markup,
+    draftMarkup,
+    guardedMarkup,
+    mount: script('dist/assets'),
+    hydrate: script('client/assets'),
+  }
 }
 
 async function check(page, app, mode) {
@@ -320,6 +354,58 @@ async function checkGuarded(page, app, mode) {
   assert.equal(await page.evaluate(() => sessionStorage.length), 0)
 }
 
+// Use separate Documents with real shared storage. A stale receipt can
+// arrive before a queued storage event in the editor that issued it.
+async function checkDrafts(browser, app, mode) {
+  const context = await browser.newContext()
+  const html =
+    '<!doctype html><div id="app">' + (mode === 'hydrate' ? app.draftMarkup : '') + '</div>'
+  const errors = []
+  await context.route('**/*', (route) => route.fulfill({ contentType: 'text/html', body: html }))
+  async function open() {
+    const page = await context.newPage()
+    page.setDefaultTimeout(7500)
+    page.on('pageerror', (error) => errors.push(error.message))
+    await page.goto('http://127.0.0.1/drafts')
+    await page.addScriptTag({ path: app[mode] })
+    return page
+  }
+  try {
+    const first = await open()
+    const other = await open()
+    const enter = (page, text) => page.locator('input').fill(text)
+    const click = (name) => first.getByRole('button', { name, exact: true }).click()
+    await enter(first, 'sent')
+    await click('Capture')
+    await enter(other, 'second tab')
+    await click('Acknowledge')
+    assert.equal(await first.locator('output').textContent(), 'saved')
+    const afterSave = await open()
+    assert.equal(await afterSave.locator('input').inputValue(), 'second tab')
+    await afterSave.close()
+    await enter(first, 'follow-up')
+    await enter(other, 'more recent')
+    await click('Discard')
+    assert.equal(await first.locator('input').inputValue(), 'sent')
+    await other.evaluate(() => window.dispose())
+    const restored = await open()
+    assert.equal(await restored.locator('input').inputValue(), 'more recent')
+    await enter(first, 'stale')
+    await click('Capture')
+    await enter(restored, 'changed during reset')
+    await click('Reset')
+    const afterReset = await open()
+    assert.equal(await afterReset.locator('input').inputValue(), 'changed during reset')
+    await click('Acknowledge')
+    assert.equal(await first.locator('output').textContent(), 'stale')
+    await click('Discard')
+    assert.equal(await first.locator('input').inputValue(), 'sent')
+    assert.deepEqual(errors, [])
+  } finally {
+    await context.close()
+  }
+}
+
 export async function checkPackedEditor(target) {
   const app = await build(target)
   for (const engine of [chromium, firefox, webkit]) {
@@ -334,6 +420,8 @@ export async function checkPackedEditor(target) {
       await pending.close()
       console.log(engine.name(), 'packed editor deferred hydration preserved composition')
       for (const mode of ['mount', 'hydrate']) {
+        await checkDrafts(browser, app, mode)
+        console.log(engine.name(), mode, 'shared drafts and reset receipts passed')
         const guarded = await browser.newPage()
         guarded.setDefaultTimeout(7500)
         guarded.on('pageerror', (error) => failures.push(error.message))

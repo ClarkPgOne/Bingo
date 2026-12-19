@@ -19,7 +19,7 @@ This command uses the [stable 1.2.0 starter](https://github.com/ClarkPgOne/bingo
 
 ## Try the candidate
 
-The 1.3.0-rc.1 checkout adds form state, draft controls and starter upgrade commands. From the [repository root with dependencies installed](../README.md#run-the-playground), generate a separate app with the candidate compiler and runtime.
+The 1.3.0-rc.2 checkout adds form state, draft controls and starter upgrade commands. From the [repository root with dependencies installed](../README.md#run-the-playground), generate a separate app with the candidate compiler and runtime.
 
 ```sh
 npm run create:app -- ../my-preview

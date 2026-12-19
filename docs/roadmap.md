@@ -17,7 +17,7 @@ This table tracks development milestones. See the [release guide](release.md) fo
 
 ## Proposed 1.3 plan
 
-The plan below defines the acceptance criteria for [1.3.0-rc.1](release.md) on `codex/dev`. The candidate brings together the four corrections originally proposed for 1.2.1 and the editing workflow. A developer should be able to upgrade an order editor, save or discard a draft and return without losing accepted state. [1.2.0](https://github.com/ClarkPgOne/bingox/releases/tag/v1.2.0) remains the stable release.
+The plan below defines the acceptance criteria for [1.3.0-rc.2](release.md) on `codex/dev`. The candidate brings together the four corrections originally proposed for 1.2.1 and the editing workflow. A developer should be able to upgrade an order editor, save or discard a draft and return without losing accepted state. [1.2.0](https://github.com/ClarkPgOne/bingox/releases/tag/v1.2.0) remains the stable release.
 
 ### First, correct the 1.2 behavior
 
