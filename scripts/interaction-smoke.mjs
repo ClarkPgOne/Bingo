@@ -179,9 +179,11 @@ const search = await bundle(
       mode,
       beforeEach(to) {
         if (to.query.get('q') === 'blocked') return Promise.resolve(false)
+        if (to.query.get('q') === 'draft') return new Promise(resolve=>window.deny=()=>resolve(false))
         return true
       }
     })
+    window.router=router
     let value = queryParam('q','',{mode,push:true})
     return <section>
       <input aria-label="Search" bind:value={value} debounce={60000}/>
@@ -214,6 +216,22 @@ async function checkQuery(page, mode) {
   await page.evaluate(() => history.forward())
   await wait('next')
   const length = await page.evaluate(() => history.length)
+  await input.fill('draft')
+  await input.blur()
+  await page.waitForFunction(() => window.router.pending)
+  assert.ok(page.url().endsWith('/orders?q=next'))
+  await page.evaluate(() => {
+    window.original = window.router.ready
+    history.back()
+  })
+  await wait('old')
+  assert.equal(await page.evaluate(() => window.original), false)
+  await page.evaluate(() => {
+    window.deny()
+    history.forward()
+  })
+  await wait('next')
+  assert.ok(page.url().endsWith('/orders?q=next'))
   await input.fill('blocked')
   await input.blur()
   await wait('next')

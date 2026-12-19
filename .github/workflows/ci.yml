@@ -40,7 +40,7 @@ jobs:
         run: npm run test:regressions
       - name: Test the standalone npm packages offline
         run: npm run test:npm
-      - name: Upgrade the verified 1.0.0 and 1.1.0 runtimes and starters in three browsers
+      - name: Upgrade and roll back 1.0.0, 1.1.0 and 1.2.0 runtimes and starters in three browsers
         run: node scripts/test-upgrade.mjs
       - name: Check production chunks, navigation and retained application state
         run: node scripts/test-application.mjs --long
@@ -48,6 +48,8 @@ jobs:
         run: node scripts/test-orders.mjs
       - name: Verify the installer, site, editor, forms, hot updates, SSR and static generation
         run: npm run test:delivery
+      - name: Exercise touch and orientation changes in Chromium and WebKit
+        run: npm run test:touch
       - name: Check release versions, package inventories and delivery checksums
         run: npm run verify:release
       - name: Check out the base revision for performance comparisons

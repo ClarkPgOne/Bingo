@@ -1,6 +1,6 @@
 # Form bindings
 
-[BingoX 1.2](release.md) adds [numeric and currency inputs, custom codecs, delayed writes and URL parameters](interactive-state.md#input-bindings-and-query-parameters). The bindings below also work in the published 1.1.0 starter.
+The [stable 1.2.0 starter](getting-started.md#create-an-app) includes [numeric and currency inputs, custom codecs, delayed writes and URL parameters](interactive-state.md#input-bindings-and-query-parameters). For [form state](#track-form-state) and the submit fixes below, use the [1.3.0-rc.1 starter](getting-started.md#try-the-candidate).
 
 Use one binding per control. Give each control a label. For checkbox state use `bind:checked`. For a single choice or immediate text updates use `bind:value`. Two additional bindings handle multiple selections and input method editors (IMEs).
 
@@ -32,7 +32,7 @@ function Filters() {
 }
 ```
 
-The compiler imports the optional `bingox/forms` helper for these bindings in client-rendered views. A single select shares the option observer with multiple selects. Text inputs using `bind:value` and checkboxes using `bind:checked` use only the scalar path. When calling DOM helpers directly for a dynamic select, use `formElement` from `bingox/forms`. The server and hydration compilers handle both new bindings. A component-local `let`, a writable signal property or a writable field on a `reactive()` proxy can hold the model. Omit any competing `value`, `checked` or other binding on the control.
+The compiler imports the optional `bingox/forms` helper for these bindings in client-rendered views. A single select shares the option observer with multiple selects. Text inputs using `bind:value` and checkboxes using `bind:checked` use only the scalar path. When calling DOM helpers directly for a dynamic select, use `formElement` from `bingox/forms`. The server and hydration compilers support both `bind:values` and `bind:committed`. A component-local `let`, a writable signal property or a writable field on a `reactive()` proxy can hold the model. Omit any competing `value`, `checked` or other binding on the control.
 
 A single `<select bind:value={choice}>` keeps its selected value when options load or change later. If no option matches, the model keeps the requested value and the browser omits the field from the submitted form. A matching option can restore the selection without a synthetic change event. A model value of `""` selects a matching `<option value="">`. If both the named control and that option are enabled, the form submits the empty string. After replacing options, wait for `nextTick()` before reading the control.
 
@@ -52,6 +52,66 @@ Outside a composition session, ordinary input events update the model immediatel
 
 For a deferred editor, [start the island observer](./server.md#replay-interactions-while-loading) before users can edit. An unfinished composition can then continue across hydration. A standalone `hydrate()` call cannot distinguish an ordinary early edit from a composition whose events it missed.
 
+## Track form state
+
+In the 1.3 candidate, create one controller per form during component setup. Import `createForm` from `bingox/forms`. Return a flat object of strings, numbers, booleans, `null` or `undefined` from the reader. Give each corresponding control a matching `name`. The restore callback writes accepted values back to the model.
+
+This example accepts a valid submission locally. Replace `src/main.tsx` in the candidate starter with the following code.
+
+```tsx
+import { mount } from 'bingox'
+import { createForm } from 'bingox/forms'
+
+function Quote() {
+  let limit = 10
+  let units = 9
+  const form = createForm(
+    () => ({ limit, units }),
+    saved => {
+      limit = saved.limit
+      units = saved.units
+    },
+  )
+
+  return (
+    <form
+      ref={form.ref}
+      onSubmit={event => {
+        event.preventDefault()
+        const submitted = form.snapshot()
+        form.markSaved(submitted)
+      }}
+    >
+      <label>Limit <input name="limit" bind:number={limit} debounce={500} min="1" /></label>
+      <label>Units <input name="units" bind:number={units} min="1" max={limit} /></label>
+      <p role="alert">{form.errors.limit ?? form.errors.units}</p>
+      <output>{form.pending ? 'Editing' : form.dirty ? 'Changed' : 'Saved'}</output>
+      <button type="submit">Accept quote</button>
+      <button type="reset">Reset</button>
+    </form>
+  )
+}
+
+mount(Quote, '#app')
+```
+
+Change the limit to 5 and press Enter immediately. The pending limit commits before the submit handler and the form blocks the invalid quantity of 9. Change units to 4 and accept the quote. Edit again, then press **Reset**. The form returns to a limit of 5 and a quantity of 4.
+
+| Task | `FormState<T>` API |
+| --- | --- |
+| Identify unsaved input | `dirty` and `edited` include changed model values and named smart controls with pending, composing or rejected edits. |
+| Show a pending edit | `pending` covers a delayed write or active composition tracked by a smart binding. For network activity use [`save.pending`](interactive-state.md#run-an-action) on the save handle. |
+| Display validation | `valid` reads current validity. `errors` maps names to validation messages. Use `setError('units', message)` for a server error. The next input or change on that control clears it. Pass an empty string to clear it manually. |
+| Validate outside submission | Call `validate()` on the mounted form before saving. It rejects unfinished composition, flushes delayed edits and checks the updated constraints and custom errors. `snapshot()` alone reads the current model. |
+| Accept a save | Capture `const sent = form.snapshot()` before sending. After success call `form.markSaved(sent)` with the same frozen object. Newer edits stay in the editor. The form ignores a snapshot older than one it already accepted and rejects a copy or a snapshot from another form. |
+| Reset changes | `form.reset()` and the form's reset button cancel delayed edits, clear errors and restore the last accepted values. A save captured before reset cannot move the baseline afterward. |
+
+By default the initial baseline comes from the first reader call. If the model may already contain a restored draft, pass the accepted record as the third argument to `createForm`. See [save or discard a draft](interactive-state.md#save-or-discard-a-draft) for that pattern.
+
+### Submit dependent fields
+
+The candidate settles smart controls in the submitting form before a bubbling JSX submit handler runs. A delayed edit that changes another field's `min`, `max` or `step` can block submission even when the dependent control comes first. This also works without a form controller. Use a submit button or `requestSubmit()` to run submission checks. Direct calls to the native `HTMLFormElement.submit()` bypass the submit event.
+
 ## Verification
 
-Run `npm run build:lib` followed by `node scripts/forms-smoke.mjs` with Chromium, Firefox and WebKit installed. This checks direct mounting, HTML snapshots, edited controls during hydration and synthetic composition events in browser engines. Follow the [physical validation checklist](mobile.md#physical-validation) for operating system keyboards and real device behavior.
+Run `npm run build:lib` followed by `node scripts/forms-smoke.mjs` with Chromium, Firefox and WebKit installed. This checks direct mounting, HTML snapshots, edited controls during hydration and synthetic composition events in browser engines. Run `npm run test:interactions` for additional form state, dependent limits, guarded navigation and composition checks on mount and hydration. Follow the [physical validation checklist](mobile.md#physical-validation) for operating system keyboards and real device behavior.

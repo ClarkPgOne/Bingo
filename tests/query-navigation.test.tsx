@@ -292,3 +292,85 @@ it('settles a pending guard even when history refuses rollback on disposal', asy
   expect(router.pending).toBe(false)
   await expect(pending).resolves.toBe(false)
 })
+
+for (const mode of ['hash', 'history'] as const) {
+  it.each([true, false])(
+    'keeps the accepted ' + mode + ' entry during a query guard, push=%s',
+    async (push) => {
+      const original =
+        mode === 'hash' ? '/shop?keep=1#/list?q=accepted' : '/list?q=accepted#section'
+      history.replaceState({ host: 7 }, '', original)
+      let router!: Router, decide!: (ok: boolean) => void, change!: (text: string) => void
+      const host = document.createElement('div')
+      stops.push(
+        mount(() => {
+          router = createRouter(
+            { '/list': () => null },
+            {
+              mode,
+              beforeEach: (to) =>
+                to.query.get('q') === 'accepted' ||
+                new Promise<boolean>((r) => {
+                  decide = r
+                }),
+            },
+          )
+          const q = queryParam.cell('q', '', { mode, push })
+          change = (v) => {
+            q.value = v
+          }
+          return <input bind:value={q.value} />
+        }, host),
+      )
+      change('draft')
+      const first = router.ready
+      expect(router.pending).toBe(true)
+      expect(location.href.endsWith(original)).toBe(true)
+      expect(history.state).toEqual({ host: 7 })
+      flushSync()
+      expect(host.querySelector('input')!.value).toBe('draft')
+      change('new')
+      expect(await first).toBe(false)
+      expect(location.href.endsWith(original)).toBe(true)
+      decide(true)
+      expect(await router.ready).toBe(true)
+      expect(location.href.endsWith(original.replace('accepted', 'new'))).toBe(true)
+      expect(history.state).toEqual({ host: 7 })
+    },
+  )
+  it('does not replace a pending ' + mode + ' traversal with an old field edit', async () => {
+    const prefix = mode === 'hash' ? '/shell?keep=1#' : ''
+    history.replaceState({ host: 1 }, '', prefix + '/list?q=accepted')
+    let router!: Router, decide!: (ok: boolean) => void, change!: () => void
+    stops.push(
+      mount(() => {
+        router = createRouter(
+          { '/list': () => null, '/away': () => null },
+          {
+            mode,
+            beforeEach: (_to, from) =>
+              !from ||
+              new Promise<boolean>((r) => {
+                decide = r
+              }),
+          },
+        )
+        const q = queryParam.cell('q', '', { mode })
+        change = () => {
+          q.value = 'unapproved'
+        }
+        return null
+      }, document.createElement('div')),
+    )
+    const url = prefix + '/away?q=back'
+    history.pushState({ host: 2 }, '', url)
+    window.dispatchEvent(new Event(mode === 'hash' ? 'hashchange' : 'popstate'))
+    const arrival = router.ready
+    change()
+    expect(location.href.endsWith(url)).toBe(true)
+    expect(history.state).toEqual({ host: 2 })
+    decide(true)
+    expect(await arrival).toBe(true)
+    expect(router.url).toBe('/away?q=back')
+  })
+}

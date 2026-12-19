@@ -757,3 +757,72 @@ it('follows a focused smart input when its form owner changes during composition
     stop()
   }
 })
+
+it.each([true, false])(
+  'settles a delayed maximum before saving dependent amounts (limit first %s)',
+  (first) => {
+    vi.useFakeTimers()
+    const cap = signal(10)
+    const units = signal(9)
+    const saved = vi.fn()
+    const host = document.createElement('div')
+    document.body.append(host)
+    function Editor() {
+      const limit = <input name="limit" bind:number={cap.value} debounce={60000} />
+      const quantity = <input name="quantity" bind:number={units.value} max={cap.value} />
+      return (
+        <form
+          onSubmit={(e) => {
+            e.preventDefault()
+            saved(units.value, cap.value)
+          }}
+        >
+          {first ? limit : quantity}
+          {first ? quantity : limit}
+          <input name="price" bind:money={units.value} max={cap.value} />
+        </form>
+      )
+    }
+    const stop = mount(Editor, host)
+    try {
+      const form = host.querySelector('form')!
+      input(form.querySelector('[name=limit]')!, '5')
+      form.requestSubmit()
+      expect(saved).not.toHaveBeenCalled()
+      expect(form.querySelector<HTMLInputElement>('[name=quantity]')!.checkValidity()).toBe(false)
+      expect(form.querySelector<HTMLInputElement>('[name=price]')!.checkValidity()).toBe(false)
+      expect(vi.getTimerCount()).toBe(0)
+    } finally {
+      stop()
+    }
+  },
+)
+
+it.each([1, -1])(
+  'checks safe integers consistently on mount, assignment and input (%i)',
+  async (sign) => {
+    const safe = sign * Number.MAX_SAFE_INTEGER
+    const unsafe = sign * (Number.MAX_SAFE_INTEGER + 1)
+    const units = signal(unsafe)
+    const host = document.createElement('div')
+    const stop = mount(() => <input bind:number={units.value} />, host)
+    try {
+      const node = host.querySelector('input')!
+      expect(node.checkValidity()).toBe(false)
+      units.value = safe
+      await nextTick()
+      expect(node.checkValidity()).toBe(true)
+      units.value = unsafe
+      await nextTick()
+      expect(node.checkValidity()).toBe(false)
+      input(node, '1.5')
+      expect(units.value).toBe(1.5)
+      expect(node.checkValidity()).toBe(true)
+      input(node, String(unsafe))
+      expect(node.checkValidity()).toBe(false)
+      expect(units.value).toBe(1.5)
+    } finally {
+      stop()
+    }
+  },
+)

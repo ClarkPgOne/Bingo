@@ -1,5 +1,26 @@
 # Changelog
 
+## BingoX 1.3.0-rc.1
+
+This candidate is available for local testing from the [development checkout](README.md#try-the-candidate). Use the [1.2.0 instructions](https://github.com/ClarkPgOne/bingox/releases/tag/v1.2.0) for the stable npm packages.
+
+### Editing and saving
+
+- [`createForm`](docs/forms.md) tracks edited fields, validation errors and pending input. Use the submitted snapshot as the new baseline after a successful save. Reset restores the last accepted values and cancels delayed edits.
+- [`useDraft`](docs/interactive-state.md) connects a form to its nearest `Remember` boundary. Acknowledge a specific save without losing newer edits, or discard unsaved changes for the active record.
+
+### Fixes for existing applications
+
+- Numeric and money fields recheck dependent limits after delayed edits settle and before submission. `bind:number` rejects unsafe integers during initial rendering, hydration and external updates as well as typing.
+- [Guarded navigation](docs/router.md) keeps pending query changes out of browser history until the router accepts them. Back and Forward can no longer revisit a rejected query from that pending navigation.
+- Synchronous [server rendering](docs/server.md) preserves the rendering error if cleanup also fails. A cleanup failure after a successful render still surfaces.
+
+### Starter upgrades and verification
+
+- The [candidate CLI](docs/starter-upgrade.md) adds `doctor`, `upgrade --dry-run` and `upgrade --apply`. It checks vendor contents, install mode and lockfiles, stops on conflicts and attempts to restore the originals if applying changes fails. Use `./doctor` or `./upgrade` to create a project with a reserved command name.
+- [Upgrade and rollback checks](docs/migration.md#what-the-upgrade-test-covers) now cover 1.2.0 alongside 1.0.0 and 1.1.0. [Performance fixtures](docs/performance-checks.md) use stable relative filenames so temporary checkout paths do not affect the compiled comparison.
+- [Physical keyboard verification](docs/mobile.md#physical-validation) remains pending for Android Chrome and iOS Safari.
+
 ## [BingoX 1.2.0](https://github.com/ClarkPgOne/bingox/releases/tag/v1.2.0)
 
 Create an app with `npm create bingox@1.2.0 my-app` or install the standalone runtime with `npm install bingox@1.2.0`. For an existing starter app, [upgrade all four vendor packages together](docs/migration.md). Back up drafts from preview builds before upgrading.

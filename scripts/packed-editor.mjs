@@ -16,6 +16,7 @@ async function build(target) {
     assert.equal(files.length, 1)
     return join(target, dir, files[0])
   }
+  copyFileSync('examples/order-editor/GuardedOrder.tsx', join(target, 'src/GuardedOrder.tsx'))
   copyFileSync('examples/order-editor/Orders.tsx', join(target, 'src/Orders.tsx'))
   write(
     'vite.config.ts',
@@ -31,7 +32,9 @@ async function build(target) {
     'src/server.ts',
     `
     import Orders from './Orders'
+    import GuardedOrder from './GuardedOrder'
     import {renderToString} from 'bingox/server'
+    export const guardedMarkup = renderToString(GuardedOrder)
     export const markup = renderToString(Orders)
   `,
   )
@@ -39,6 +42,7 @@ async function build(target) {
     'src/main.tsx',
     `
     import Orders from './Orders'
+    import GuardedOrder from './GuardedOrder'
     import {mount} from 'bingox'
     import {hydrate} from 'bingox/hydrate'
     import {activateWhenVisible} from 'bingox/island'
@@ -52,17 +56,18 @@ async function build(target) {
       Object.assign(window,{activate: island.activate, dispose: island.dispose})
     } else {
       const attach = import.meta.env.MODE==='hydrate' ? hydrate : mount
-      Object.assign(window, { dispose: attach(Orders, '#app') })
+      const View=location.pathname.startsWith('/edit/')?GuardedOrder:Orders
+      Object.assign(window, { dispose: attach(View, '#app') })
     }
   `,
   )
   run('run', 'build')
   run('run', 'build', '--', '--mode', 'hydrate', '--outDir', 'client')
   run('run', 'build', '--', '--ssr', 'src/server.ts', '--outDir', 'server')
-  const { markup } = await import(pathToFileURL(script('server')))
+  const { markup, guardedMarkup } = await import(pathToFileURL(script('server')))
   assert.match(markup, /Print quantity/)
   assert.match(markup, /\$30\.00/)
-  return { markup, mount: script('dist/assets'), hydrate: script('client/assets') }
+  return { markup, guardedMarkup, mount: script('dist/assets'), hydrate: script('client/assets') }
 }
 
 async function check(page, app, mode) {
@@ -241,6 +246,80 @@ async function checkPreedit(page, app) {
   await page.evaluate(() => window.dispose())
 }
 
+async function checkGuarded(page, app, mode) {
+  const html =
+    '<!doctype html><div id="app">' + (mode === 'hydrate' ? app.guardedMarkup : '') + '</div>'
+  await page.route('**/*', (route) => route.fulfill({ contentType: 'text/html', body: html }))
+  await page.goto('http://127.0.0.1/edit/A')
+  await page.evaluate(() => {
+    window.requests = []
+    window.fetch = (_url, init) =>
+      new Promise((resolve) => {
+        window.requests.push({
+          order: JSON.parse(init.body),
+          finish: (status) => resolve(new Response(null, { status })),
+        })
+      })
+  })
+  await page.addScriptTag({ path: app[mode] })
+  const click = (name) => page.getByRole('button', { name, exact: true }).click()
+  const note = page.getByLabel('Note')
+  const units = page.getByLabel('Units')
+  const order = async (name, value) => {
+    await page.getByRole('heading', { name: 'Order ' + name }).waitFor()
+    await page.waitForFunction(() => document.activeElement?.name === 'note')
+    assert.equal(new URL(page.url()).pathname, '/edit/' + name)
+    assert.equal(await note.inputValue(), value)
+  }
+  const reply = async (number, status, value) => {
+    await page.waitForFunction((count) => window.requests.length === count, number)
+    const payload = await page.evaluate((status) => {
+      const request = window.requests.at(-1)
+      request.finish(status)
+      return request.order
+    }, status)
+    assert.deepEqual(payload, { id: 'A', units: 3, note: value })
+  }
+  await order('A', '')
+  await units.fill('3')
+  await note.fill('first')
+  await click('Switch record')
+  await click('Stay')
+  await order('A', 'first')
+  assert.equal(await page.locator('output').textContent(), '15')
+  assert.equal(await page.evaluate(() => window.requests.length), 0)
+
+  await click('Switch record')
+  await click('Save and leave')
+  await reply(1, 503, 'first')
+  await page.getByText('Save failed').waitFor()
+  await order('A', 'first')
+  await click('Switch record')
+  await click('Save and leave')
+  await page.waitForFunction(() => window.requests.length === 2)
+  await note.fill('new edit')
+  await reply(2, 200, 'first')
+  await page.getByText('Edited').waitFor()
+  await order('A', 'new edit')
+
+  await click('Switch record')
+  await click('Save and leave')
+  await reply(3, 200, 'new edit')
+  await order('B', '')
+  assert.equal(await units.inputValue(), '1')
+  await note.fill('discard me')
+  await click('Switch record')
+  await click('Discard')
+  await order('A', 'new edit')
+  assert.equal(await units.inputValue(), '3')
+  await page.goBack()
+  await order('B', '')
+  await page.goForward()
+  await order('A', 'new edit')
+  await page.evaluate(() => window.dispose())
+  assert.equal(await page.evaluate(() => sessionStorage.length), 0)
+}
+
 export async function checkPackedEditor(target) {
   const app = await build(target)
   for (const engine of [chromium, firefox, webkit]) {
@@ -255,6 +334,28 @@ export async function checkPackedEditor(target) {
       await pending.close()
       console.log(engine.name(), 'packed editor deferred hydration preserved composition')
       for (const mode of ['mount', 'hydrate']) {
+        const guarded = await browser.newPage()
+        guarded.setDefaultTimeout(7500)
+        guarded.on('pageerror', (error) => failures.push(error.message))
+        try {
+          await checkGuarded(guarded, app, mode)
+        } catch (error) {
+          console.error(
+            engine.name(),
+            mode,
+            'guarded editor',
+            failures,
+            await guarded.locator('body').innerText(),
+          )
+          throw error
+        }
+        assert.deepEqual(failures, [])
+        await guarded.close()
+        console.log(
+          engine.name(),
+          mode,
+          'packed editor stay, retry, concurrent edits, save, discard and traversal passed',
+        )
         const page = await browser.newPage()
         page.setDefaultTimeout(7500)
         const errors = []

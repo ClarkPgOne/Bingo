@@ -1,6 +1,6 @@
 # Interactive state
 
-The [1.2.0 runtime and starter](release.md) include these APIs. From a parent directory, run `npm create bingox@1.2.0 order-app` to [create a matching app](release.md#create-an-app). The starter provides the TypeScript declarations and JSX transforms. If you already use a 1.0 or 1.1 starter, [upgrade the four vendor packages together](migration.md#upgrade-a-starter-project).
+Use the [stable 1.2.0 starter](getting-started.md#create-an-app) for actions, smart bindings, draft recovery and incremental calculations. To [save or discard a draft](#save-or-discard-a-draft), use [form state](forms.md#track-form-state) or try the guarded editor, generate a [1.3.0-rc.1 starter](getting-started.md#try-the-candidate). Both starters provide the TypeScript declarations and JSX transforms. For an existing app, [preview the upgrade](starter-upgrade.md) before replacing its four local packages.
 
 In the framework checkout, run `npm run dev` and select **Quote** to edit a print order. Change the poster price to 14.50 and the quantity to 3. The total becomes $58.50. Switch examples and return to restore the draft. **Save in tab** writes a separate snapshot to session storage after a simulated delay.
 
@@ -84,6 +84,80 @@ function InventoryRoute() {
 - Treat stored data as untrusted input. By default, restoration checks primitive types and required nested fields against the initializer. Nonempty arrays use their initial entries as samples, with the first entry as the fallback for additional rows. Empty arrays provide no item schema. Supply `validate(value: unknown)` to replace the shape check with application-specific validation, including allowed ranges and collection sizes. A failed or throwing check leaves the initial state intact. Snapshot data containing non-finite numbers or keys named `__proto__`, `constructor` or `prototype` is rejected. Unserializable changes are skipped.
 - Keep secrets out of remembered data and URLs. Use a separate local `let` for passwords. The compiler excludes fields directly bound to a recognizable password input from automatic capture, debug state events and hot restoration. It rejects direct password bindings to `remember` or `queryParam`. Custom inputs, indirect assignments and runtime-only input types require the application to enforce this separation. Server HTML omits password input values.
 
+## Save or discard a draft
+
+In the 1.3 candidate, call `useDraft(form)` during setup in a **child** of `Remember`. It returns a `DraftController` for the closest boundary. Keep one boundary per independently saved record. The controller works with the live remembered fields in that boundary, including fields outside the form. Nested boundaries remain independent.
+
+The example below loads an order with one accepted unit. In a real app, set `initial` to the record fetched for the current account. Pass it both to the field initializer and to [`createForm`](forms.md#track-form-state). A restored draft can change the field during setup. Without the third argument, the form would use that restored value as its baseline and initially appear clean.
+
+```tsx
+import { mount } from 'bingox'
+import { action } from 'bingox/async'
+import { createForm } from 'bingox/forms'
+import { Remember, remember, useDraft } from 'bingox/memory'
+
+function OrderFields() {
+  const initial = { units: 1 }
+  let units = remember(initial.units)
+  const form = createForm(
+    () => ({ units }),
+    saved => { units = saved.units },
+    initial,
+  )
+  const draft = useDraft(form)
+  const save = action(async function () {
+    if (!form.validate()) return
+    const accept = draft.beginSave()
+    const sent = form.snapshot()
+    const response = await fetch('/api/orders/A', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(sent),
+      signal: this.signal,
+    })
+    if (!response.ok) throw new Error('Save failed')
+    if (this.isCurrent()) accept()
+  })
+
+  return (
+    <form ref={form.ref} onSubmit={event => {
+      event.preventDefault()
+      void save()
+    }}>
+      <label>Units <input name="units" bind:number={units} min="1" step="1" /></label>
+      <output>{form.dirty ? 'Unsaved' : 'Saved'}</output>
+      {save.error != null && <p role="alert">Save failed. Try again.</p>}
+      <button type="submit" disabled={save.pending}>Save</button>
+      <button type="button" disabled={save.pending} onClick={() => draft.discard()}>
+        Discard
+      </button>
+    </form>
+  )
+}
+
+function OrderPage() {
+  return (
+    <Remember account="North" id="A" version={1} storage="session">
+      <OrderFields />
+    </Remember>
+  )
+}
+
+mount(OrderPage, '#app')
+```
+
+Supply the POST endpoint and validate each request on the server. Enter 3 and reload the page before saving. The restored 3 should show **Unsaved**. Discard it to return to 1. Then submit 4 and enter 5 while the request is in flight. On success, 5 stays visible and unsaved. Discard now restores 4. On a later mount, load the accepted value from the server again.
+
+- `beginSave()` captures the current serializable fields and the attached form snapshot. Call the returned function once, only after the server accepts that request. It advances the baseline to the submitted values and clears matching drafts. Edits made during the request survive. A newer save attempt, discard or disposal makes the earlier callback return `false`. A failed request leaves the draft intact when you skip the callback.
+- `discard()` restores the last accepted values and clears the active draft. Passing the form also resets pending edits and validation errors. Calling `useDraft()` without a form controls only remembered fields. Keep independent edits in separate boundaries. A discard cannot cancel a write already accepted by a server.
+- A save or discard acts on mounted fields. It does not erase all stored keys for an account. Persistent writes and removals can fail if storage is unavailable. When a removal throws, a bounded, tab-local fallback hides the stale entry while retained. Reloading, losing that fallback or restoring access to previously unavailable storage can reveal the older persisted data. Do not use discard as a secure deletion mechanism.
+
+### Guard navigation
+
+The [guarded order editor](../examples/order-editor/GuardedOrder.tsx) uses [`beforeEach`](router.md) to check `form.dirty`. Copy it to `src/GuardedOrder.tsx` in a candidate app. In `src/main.tsx`, import its default export and call `mount(GuardedOrder, '#app')`. Serve the app at `/edit/A`, support direct visits to history routes and handle POST requests at `/api/orders`. The example keeps accepted records in a map for this mount. A production app should load them from its own service.
+
+Edit the note, then choose **Switch record**. **Stay** leaves the editor open. **Discard** restores the accepted fields and allows the switch. **Save and leave** waits for success and checks that no newer edits remain. If saving fails, the editor restores focus and lets you retry. See the [packaged editor checks](application-checks.md#guarded-order-editor) for the test sequence.
+
 ## Run an action
 
 Create an action during setup or inside `createRoot`. Call it with normal arguments. The returned promise resolves to the result on success and to `undefined` on failure or cancellation. Read `pending`, `data`, `success` and `error` in JSX. Starting a request clears the previous outcome.
@@ -120,15 +194,15 @@ Safe integer totals use deltas. Fractions and unsafe totals use ordered addition
 
 If a server-rendered form is editable during a deferred import, [register the island observer](./server.md#replay-interactions-while-loading) before the first edit. This lets committed and smart bindings distinguish an unfinished composition from an ordinary early edit. A plain text `bind:value` without debounce still updates immediately. Keep the form disabled until hydration if you cannot observe the start of editing.
 
-Use one binding per field. Invalid drafts keep the last valid model and set native custom validity. Check `form.reportValidity()` before saving outside a normal form submission. Validate incoming values on the server as well.
+Use one binding per field. Invalid drafts keep the last valid model and set native custom validity. For a native form, `reportValidity()` displays validation messages. Before saving outside submission in the candidate, call the [form controller's `validate()`](forms.md#track-form-state) to settle delayed writes as well. Validate incoming values on the server as well.
 
 Number and money fields check `min`, `max` and `step` when the field mounts, the model changes or a reactive limit changes. For example, if stock falls from 10 to 5 while an order shows 9 units, the form blocks submission. Correct the quantity or raise the limit to make the field valid again. Express all constraints in model units. For a USD price, `min={125}` means $1.25.
 
-- `bind:number` accepts finite decimal input and rejects integers outside the safe integer range. A text input with `inputmode="decimal"` can display incomplete values.
+- `bind:number` accepts finite decimal input and rejects integers outside the safe integer range. In the candidate, the safe-integer check also runs at mount, hydration and on external assignments. A text input with `inputmode="decimal"` can display incomplete values.
 - `bind:money` stores integer minor units. The currency defaults to USD. Display uses the English (US) currency format. Focus shows the decimal editing value. Blur restores formatting. For USD the integer 1205 displays as $12.05.
 - Add `debounce={300}` to text `bind:value` for a 300 ms delay. Validation runs as soon as text is entered. Only the model write is delayed. Composition pauses updates. Blur and submit flush a pending edit before the submit handler runs. Submitting during composition cancels the native submission and keeps the form’s bubbling `onSubmit` handler from saving the previous value. The next valid submit flushes the finished text. A composition ending after blur commits once. If no end event arrives before the field regains focus, it restores the last model value and discards the unfinished preedit. Changing the bound record, property or external value discards an older draft. Disposal cancels the timer.
 - Declare a custom codec with a named import of `defineBinding` from `bingox/forms` in the same module. The variable name supplies the binding name. Return `undefined` from `parse` for an invalid draft. A thrown parse error also marks the field invalid. An optional `edit` function controls the focused value.
-- `queryParam` reads a string, number or boolean from the URL. Assigning the default removes the parameter. Writes replace the current history entry unless `push: true` is set. Back and Forward restore the model and cancel delayed edits, even when two records have the same search text. A router guard that rejects a pushed edit leaves no duplicate entry in history. The default mode recognizes hash routes starting with `#/`. Specify `mode: 'hash'` or `mode: 'history'` to override detection. For a hash router starting with an empty fragment, explicitly select `mode: 'hash'`. See [editing query parameters](router.md#editing-query-parameters) for guard and focus behavior.
+- `queryParam` reads a string, number or boolean from the URL. Assigning the default removes the parameter. Writes replace the current history entry unless `push: true` is set. Back and Forward restore the model and cancel delayed edits, even when two records have the same search text. In the candidate, a matching router holds guarded edits out of browser history until acceptance. Back and Forward cannot return to a rejected query from that pending edit. The default mode recognizes hash routes starting with `#/`. Specify `mode: 'hash'` or `mode: 'history'` to override detection. For a hash router starting with an empty fragment, explicitly select `mode: 'hash'`. See [editing query parameters](router.md#editing-query-parameters) for guard and focus behavior.
 
 ```tsx
 import { defineBinding, queryParam } from 'bingox/forms'
@@ -154,4 +228,4 @@ function Filters() {
 
 ## Verify the editor
 
-In the framework checkout, run `npm run test:interactions` after installing the locked Playwright browsers. The test edits a real form before hydration, submits a pending draft, switches accounts during a save, resolves stale work and retries a failed save. It also tests browser Back and Forward with both hash and history URLs. The composition tests use synthetic events. [Physical keyboard checks](mobile.md#physical-validation) are still pending for Android Chrome and iOS Safari.
+In the framework checkout, run `npm run test:interactions` after installing the locked Playwright browsers. The test edits a real form before hydration, submits a pending draft, switches accounts during a save, resolves stale work and retries a failed save. It also tests browser Back and Forward with both hash and history URLs. Run `npm run test:delivery` for the [packaged editor workflows](application-checks.md#guarded-order-editor). The composition tests use synthetic events. [Physical keyboard checks](mobile.md#physical-validation) are still pending for Android Chrome and iOS Safari.

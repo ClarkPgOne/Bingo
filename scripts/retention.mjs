@@ -549,4 +549,47 @@ try {
 } finally {
   for (const dispose of detached) dispose()
 }
+// A transport can keep the success callback long after a form is gone.
+// Neither the original model nor a control belongs to a pending receipt.
+const { createForm } = await import('bingox/forms')
+const { Remember, remember, useDraft } = await import('bingox/memory')
+const receipts = []
+function closedEditor() {
+  const model = { note: 'waiting' }
+  const form = document.createElement('form')
+  const stop = current.mount(
+    () =>
+      current.component(Remember, {
+        id: 'receipt',
+        include: [],
+        children: () => {
+          const note = remember.cell(current.signal(model.note), 'note')
+          const state = createForm(
+            () => ({ note: note.value }),
+            (saved) => {
+              model.note = saved.note
+            },
+          )
+          state.ref(form)
+          const draft = useDraft(state)
+          receipts.push(draft.beginSave())
+          return form
+        },
+      }),
+    document.createElement('main'),
+  )
+  stop()
+  return [new WeakRef(form), new WeakRef(model)]
+}
+const closed = Array.from({ length: count }, closedEditor).flat()
+const liveEditors = await retained(closed)
+console.log(
+  'disposed draft acknowledgements',
+  liveEditors + '/' + closed.length,
+  'objects still reachable',
+)
+assert.equal(liveEditors, 0)
+assert.equal(receipts.length, count)
+for (const acknowledge of receipts) assert.equal(acknowledge(), false)
+
 window.close()

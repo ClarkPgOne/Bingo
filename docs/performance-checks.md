@@ -4,6 +4,8 @@
 
 Measure both versions during one browser session. A snapshot contains the compiled production code, so only use snapshots from trusted checkouts. No historical machine-specific timings are needed.
 
+The runner gives the JSX compiler paths relative to the benchmark fixtures. This keeps temporary directory names out of generated draft identifiers. It does not change paths or draft identity in applications. `npm run test:performance` checks Windows and POSIX paths and compares all four compiled workloads across temporary folders, including a parent named `src`. When the script hashes match, any difference in that workload reflects measurement variation. Optional APIs outside the fixture need their own checks.
+
 From an installed checkout, save the reference before editing the runtime or compiler.
 
 ```sh

@@ -7,6 +7,13 @@ import { compile as vue } from '@vue/compiler-dom'
 import { compile as bingo } from '@bingox/compiler'
 import { legacyImports } from './bench-imports.mjs'
 
+// The checkout and temporary snapshot directory must not become draft IDs.
+export function fixtureName(path) {
+  const normalized = path.replaceAll('\\', '/')
+  const index = normalized.lastIndexOf('/benchmarks/')
+  return index < 0 ? normalized : normalized.slice(index + 1)
+}
+
 export function createBundler(base, drivers, frozen, options = {}) {
   const file = (name) => resolve(base, name)
   const read = (name) => readFileSync(name, 'utf8')
@@ -75,7 +82,7 @@ export function createBundler(base, drivers, frozen, options = {}) {
               const compile = snapshot ? snapshot.compile : old ? frozen : bingo
               const source = read(path)
               const input = snapshot || old ? legacyImports(source) : source
-              return { contents: compile(input, { filename: path }).code }
+              return { contents: compile(input, { filename: fixtureName(path) }).code }
             })
           },
         },

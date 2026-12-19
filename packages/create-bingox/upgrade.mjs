@@ -1,0 +1,379 @@
+import { createHash } from 'node:crypto'
+import {
+  cpSync,
+  lstatSync,
+  mkdirSync,
+  readFileSync,
+  readdirSync,
+  realpathSync,
+  renameSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs'
+import { isAbsolute, join, resolve } from 'node:path'
+import { isDeepStrictEqual, parseArgs } from 'node:util'
+
+// SHA-256 of each unmodified template/vendor directory in the public starter.
+// Add the verified package inventories when a new version becomes a baseline.
+// Never take an unknown app's word for its own original checksum.
+const released = new Map([
+  [
+    '1.0.0',
+    {
+      core: '86449451ede353cafbc883f488bd44b802c63f5ed640d4e0cb8d5586b0856003',
+      router: 'bce25901301afe8b8a303f2ac9b0b733c66f0209aca7c32f001030cac03eda68',
+      store: 'b999331e85771525fbcf048b0fc2bdf838efdb74974b2669280f268cbcc0e336',
+      'vite-plugin': 'fab0f91ca8246a472d592cc3490d7952085f6acf46027acb6ab7216f3b8eb1e0',
+    },
+  ],
+  [
+    '1.1.0',
+    {
+      core: '06abd4353c6937217c4aaef0de98625bb6f4c43804be93c001ac40167cc7eee4',
+      router: '9cff4738c4d1e800d5651c60b1c952ff1881c2c9faeadf62dee0f27944bfa958',
+      store: '905cb4c8b31832dc5433dac44653e1aa29b1f2c3fa783cef33f48df9852b0de4',
+      'vite-plugin': '4aeb2b22b5f8a223abb5fc64a15f79c8df239f6cf7f748182a028b3708933b71',
+    },
+  ],
+  [
+    '1.2.0',
+    {
+      core: 'd5fc6c72a05b84cf174759909b70d5b64481b72a19738d0f29ff37c8565c9a3f',
+      router: 'c50f4025f5661e017a2e97b1def4961ecddd2c60c5547acc26fdec369e5b1957',
+      store: '1a7e3070d2960ba09ed66762a7058f8b0fc0c4b41a12b9014c0f2971f7350bee',
+      'vite-plugin': '6bc9b83d6fb5574b24039f42e6bf5dc500f63639f23f08bec166c89ddf817e33',
+    },
+  ],
+])
+const ids = ['core', 'router', 'store', 'vite-plugin']
+const packageName = (id) => (id === 'core' ? 'bingox' : '@bingox/' + id)
+const duplicate = (name) => 'Duplicate ' + (name === 'bingox' ? 'BingoX runtime' : name)
+const stat = (file) => lstatSync(file, { throwIfNoEntry: false })
+const hash = (bytes) => createHash('sha256').update(bytes).digest('hex')
+
+function fingerprint(root) {
+  const entries = []
+  function visit(relative) {
+    const path = join(root, relative)
+    const item = stat(path)
+    if (item?.isDirectory()) {
+      if (relative) entries.push([relative, null])
+      for (const child of readdirSync(path)) visit(relative ? relative + '/' + child : child)
+    } else if (item?.isFile()) entries.push([relative, hash(readFileSync(path))])
+    else throw Error('Expected a regular file or directory at ' + path)
+  }
+  visit('')
+  const digest = createHash('sha256')
+  for (const entry of entries.sort(([a], [b]) => (a < b ? -1 : 1)))
+    digest.update(JSON.stringify(entry))
+  return digest.digest('hex')
+}
+
+function read(file) {
+  if (!stat(file)?.isFile()) throw Error('Missing or unsafe file ' + file)
+  return readFileSync(file, 'utf8')
+}
+const manifest = (dir) => JSON.parse(read(join(dir, 'package.json')))
+
+// npm's manifest can miss extra packages on disk after a manual copy.
+// Walk nested package roots only, without following project symlinks.
+function nestedRuntimes(root, issues, dir = 'node_modules') {
+  for (const item of readdirSync(join(root, dir), { withFileTypes: true })) {
+    if (item.name.startsWith('.') || !(item.isDirectory() || item.isSymbolicLink())) continue
+    const path = dir + '/' + item.name
+    if (item.name === 'bingox' && dir !== 'node_modules' && dir.endsWith('/node_modules'))
+      issues.push('Duplicate BingoX runtime at ' + path)
+    if (!item.isDirectory()) continue
+    if (item.name.startsWith('@')) nestedRuntimes(root, issues, path)
+    else if (stat(join(root, path, 'node_modules'))?.isDirectory())
+      nestedRuntimes(root, issues, path + '/node_modules')
+  }
+}
+
+function inspect(root, snapshot) {
+  const app = manifest(root)
+  const issues = [],
+    changes = [],
+    versions = {},
+    modes = new Set()
+  const target = manifest(join(snapshot, 'vendor/core')).version
+  for (const dir of ['vendor', 'node_modules', 'node_modules/@bingox']) {
+    const item = stat(join(root, dir))
+    if (item && !item.isDirectory()) throw Error('Unsafe directory ' + dir)
+  }
+  const modules = !!stat(join(root, 'node_modules'))
+  if (modules) nestedRuntimes(root, issues)
+  const lock = 'package-lock.json'
+  if (modules && !stat(join(root, lock)))
+    issues.push('Installed packages without package-lock.json. Restore the npm lockfile first.')
+  if (stat(join(root, 'npm-shrinkwrap.json')) || app.workspaces)
+    issues.push('Use a standalone npm project without a shrinkwrap file.')
+  for (const path of ['pnpm-lock.yaml', 'yarn.lock', 'bun.lock', 'bun.lockb']) {
+    if (stat(join(root, path))) issues.push('Unsupported package manager lockfile ' + path)
+  }
+  // npm accepts both file: and bare relative paths. A second reference
+  // can become a separate runtime when a clean install switches to copies.
+  const vendors = new Map(ids.map((id) => [resolve(root, 'vendor', id), packageName(id)]))
+  const names = ids.map(packageName)
+  function local(spec) {
+    if (typeof spec !== 'string') return
+    if (spec.startsWith('file:')) spec = spec.slice(5)
+    else if (!isAbsolute(spec) && !/^\.\.?[/\\]/.test(spec)) return
+    return vendors.get(resolve(root, spec))
+  }
+  for (const group of ['dependencies', 'devDependencies', 'optionalDependencies']) {
+    for (const [name, spec] of Object.entries(app[group] ?? {})) {
+      const alias =
+        local(spec) ??
+        names.find((pkg) => spec === 'npm:' + pkg || String(spec).startsWith('npm:' + pkg + '@'))
+      // npm optional dependencies override a normal dependency of the same name.
+      if (group === 'optionalDependencies' && names.includes(name))
+        issues.push(duplicate(name) + ' in ' + group + ' as ' + name)
+      else if (alias && name !== alias)
+        issues.push(duplicate(alias) + ' in ' + group + ' as ' + name)
+    }
+  }
+  const locks = []
+  for (const path of [lock, 'node_modules/.package-lock.json']) {
+    const file = join(root, path)
+    if (!stat(file)) continue
+    const raw = read(file),
+      data = JSON.parse(raw)
+    if (data.lockfileVersion !== 3 || !data.packages) {
+      issues.push('Expected npm lockfile version 3 in ' + path)
+      continue
+    }
+    for (const [key, entry] of Object.entries(data.packages)) {
+      if (!key) continue
+      // A linked alias has only a target path, with no package name.
+      const owner =
+        entry.link && typeof entry.resolved === 'string'
+          ? vendors.get(resolve(root, entry.resolved))
+          : local(entry.resolved)
+      const managed = owner ?? (names.includes(entry.name) ? entry.name : undefined)
+      if (key.endsWith('/node_modules/bingox'))
+        issues.push('Duplicate BingoX runtime at ' + key + ' in ' + path)
+      else if (
+        managed &&
+        key !== 'node_modules/' + managed &&
+        vendors.get(resolve(root, key)) !== managed
+      )
+        issues.push(duplicate(managed) + ' at ' + key + ' in ' + path)
+    }
+    locks.push({ path, raw, data })
+  }
+  const rootLock = locks.find((item) => item.path === lock)
+  for (const id of ids) {
+    const name = packageName(id)
+    const path = 'vendor/' + id,
+      file = join(root, path),
+      source = join(snapshot, path)
+    const installed = 'node_modules/' + name,
+      module = join(root, installed)
+    try {
+      if (!stat(file)?.isDirectory()) throw Error('Missing or unsafe directory ' + path)
+      const old = manifest(file),
+        next = manifest(source)
+      versions[name] = old.version
+      const current = fingerprint(file),
+        replacement = fingerprint(source)
+      if (
+        old.name !== name ||
+        (old.version === target && current !== replacement) ||
+        (old.version !== target && current !== released.get(old.version)?.[id])
+      ) {
+        issues.push(
+          'Local edits or unverifiable package in ' +
+            path +
+            '. Compare with an unmodified starter.',
+        )
+      }
+      if (next.name !== name || next.version !== target)
+        issues.push('Inconsistent target package ' + name)
+      if (current !== replacement) changes.push({ path, source, original: current, replacement })
+      const owners = [['package.json', app]]
+      if (rootLock) owners.push([lock, rootLock.data.packages['']])
+      for (const [fileName, owner] of owners) {
+        const refs = [owner?.dependencies?.[name], owner?.devDependencies?.[name]].filter(
+          (ref) => ref !== undefined,
+        )
+        if (refs.length !== 1 || refs[0] !== 'file:' + path)
+          issues.push('Expected ' + name + ' to use file:' + path + ' in ' + fileName)
+      }
+      // Versions and exact peer pins can change without resolving any unrelated dependencies.
+      // Stop if a future starter requires a new package graph.
+      const peers = structuredClone(old.peerDependencies)
+      if (peers?.bingox === old.version) peers.bingox = target
+      if (
+        !isDeepStrictEqual(old.dependencies, next.dependencies) ||
+        !isDeepStrictEqual(peers, next.peerDependencies)
+      )
+        issues.push('Dependency changes need a manual upgrade for ' + name)
+      for (const {
+        path: lockPath,
+        data: { packages },
+      } of locks) {
+        const entry = packages[installed],
+          linked = entry?.link === true
+        const record = linked ? packages[path] : entry
+        modes.add(linked ? 'linked' : 'copied')
+        if (
+          !entry ||
+          entry.resolved !== (linked ? path : 'file:' + path) ||
+          record?.version !== old.version ||
+          !isDeepStrictEqual(record?.peerDependencies, old.peerDependencies) ||
+          !isDeepStrictEqual(record?.dependencies, old.dependencies)
+        ) {
+          issues.push('Stale ' + name + ' in ' + lockPath)
+          continue
+        }
+        record.version = target
+        if (peers) record.peerDependencies = peers
+      }
+      if (modules) {
+        const item = stat(module)
+        if (item?.isSymbolicLink()) {
+          modes.add('linked')
+          if (realpathSync(module) !== realpathSync(file))
+            issues.push('Unexpected link for ' + installed)
+        } else if (item?.isDirectory()) {
+          modes.add('copied')
+          if (fingerprint(module) !== current)
+            issues.push('Stale or modified installed copy at ' + installed)
+          if (current !== replacement)
+            changes.push({ path: installed, source, original: current, replacement })
+        } else issues.push('Missing or unsafe package at ' + installed)
+      }
+    } catch (error) {
+      issues.push(error.message)
+    }
+  }
+  if (new Set(Object.values(versions)).size > 1) issues.push('Mixed BingoX vendor versions')
+  if (modes.size > 1) issues.push('Mixed npm installation modes')
+  if (changes.length)
+    for (const { path, raw, data } of locks) {
+      const indent = raw.match(/\n([ \t]+)"/)?.[1] ?? 2
+      const content = (JSON.stringify(data, null, indent) + '\n').replaceAll(
+        '\n',
+        raw.includes('\r\n') ? '\r\n' : '\n',
+      )
+      changes.push({ path, content, original: hash(raw) })
+    }
+  return { target, versions, mode: [...modes].join(' + ') || 'not installed', changes, issues }
+}
+
+// Stage and verify every replacement first, then swap by rename on the same
+// filesystem. If a move or the final inspection fails, restore in reverse order.
+export function replacePackages(root, changes, verify) {
+  const work = join(root, '.bingox-upgrade')
+  mkdirSync(work)
+  const undo = []
+  let keep = false
+  try {
+    writeFileSync(join(work, 'paths.json'), JSON.stringify(changes.map((entry) => entry.path)))
+    for (const [i, change] of changes.entries()) {
+      const staged = join(work, 'next-' + i)
+      if (change.source) {
+        cpSync(change.source, staged, { recursive: true })
+        if (fingerprint(staged) !== change.replacement)
+          throw Error('Invalid staged copy of ' + change.path)
+      } else writeFileSync(staged, change.content, { mode: stat(join(root, change.path)).mode })
+    }
+    for (const [i, change] of changes.entries()) {
+      const file = join(root, change.path),
+        backup = join(work, 'original-' + i)
+      const before = change.source ? fingerprint(file) : hash(read(file))
+      if (before !== change.original) throw Error('Changed during upgrade at ' + change.path)
+      renameSync(file, backup)
+      undo.push({ file, backup, i })
+      renameSync(join(work, 'next-' + i), file)
+    }
+    verify()
+  } catch (error) {
+    try {
+      for (const { file, backup, i } of undo.reverse()) {
+        if (stat(file)) renameSync(file, join(work, 'rejected-' + i))
+        renameSync(backup, file)
+      }
+    } catch (failure) {
+      keep = true
+      throw Error('Unable to roll back. Recover originals in ' + work + '. ' + failure.message, {
+        cause: error,
+      })
+    }
+    throw error
+  } finally {
+    if (!keep) rmSync(work, { recursive: true, force: true })
+  }
+}
+
+export function maintain(command, args, snapshot) {
+  let values = { json: args.includes('--json') }
+  let root = '.'
+  let plan
+  try {
+    const parsed = parseArgs({
+      args,
+      allowPositionals: true,
+      options: {
+        json: { type: 'boolean' },
+        apply: { type: 'boolean' },
+        'dry-run': { type: 'boolean' },
+      },
+    })
+    values = parsed.values
+    const { positionals } = parsed
+    if (
+      positionals.length > 1 ||
+      (values.apply && values['dry-run']) ||
+      (command === 'doctor' && (values.apply || values['dry-run']))
+    )
+      throw Error('Use doctor [project] or upgrade [project] [--dry-run | --apply].')
+    root = realpathSync(positionals[0] ?? '.')
+    plan = inspect(root, snapshot)
+    if (stat(join(root, '.bingox-upgrade')))
+      plan.issues.push('An unfinished upgrade exists. Inspect .bingox-upgrade before retrying.')
+  } catch (error) {
+    plan = {
+      versions: {},
+      target: manifest(join(snapshot, 'vendor/core')).version,
+      mode: 'unknown',
+      changes: [],
+      issues: [error.message],
+    }
+  }
+  const result = {
+    command,
+    project: root,
+    target: plan.target,
+    versions: plan.versions,
+    mode: plan.mode,
+    changes: plan.changes.map((c) => c.path),
+    issues: plan.issues,
+    applied: false,
+  }
+  if (values.apply && !result.issues.length && result.changes.length) {
+    try {
+      replacePackages(root, plan.changes, () => {
+        const after = inspect(root, snapshot)
+        if (after.issues.length || after.changes.length)
+          throw Error('Upgrade verification failed. ' + after.issues.join(' '))
+      })
+      result.applied = true
+    } catch (error) {
+      result.issues.push(error.message)
+    }
+  }
+  if (values.json) console.log(JSON.stringify(result, null, 2))
+  else {
+    console.log('BingoX ' + command + ' in ' + root)
+    console.log('Target ' + result.target + ' | npm ' + result.mode)
+    for (const [name, version] of Object.entries(result.versions)) console.log(name + ' ' + version)
+    for (const path of result.changes)
+      console.log((result.applied ? 'Updated ' : 'Would update ') + path)
+    for (const issue of result.issues) console.error(issue)
+    if (result.applied) console.log('Restart the dev server and run your application tests.')
+    else if (!values.apply || !result.issues.length) console.log('No project files changed.')
+  }
+  if (result.issues.length) process.exitCode = 1
+}

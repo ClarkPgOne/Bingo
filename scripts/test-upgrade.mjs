@@ -16,22 +16,8 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { chromium, firefox, webkit } from 'playwright'
 import { launchPinned } from './pinned-browsers.mjs'
+import { baselines, consumersThrough } from './upgrade-baselines.mjs'
 
-// Match npm dist.integrity before executing any published code, including offline inputs.
-const integrity = {
-  '1.0.0': {
-    bingox:
-      'DbJQfsBYsbwAiLUX3lM8Pkq96v6YX5RJ3tPjbHsR5A8kDRGLuuuXG+NuMqpCIoY/c8AZGFsLfXC8ouf9JtoOfA==',
-    'create-bingox':
-      'NnPGUPLONoHnT1olqdcjeXfa9VYY9c+GZhIikQcnAQdRVXM97UMYayT2AGE7FWrdZQ99P2+P7GKMn0KXrpUpFw==',
-  },
-  '1.1.0': {
-    bingox:
-      'mtw1Z30Jdn1Nu57/raok16KbzZ7xxM4673HvCJpZ9NZpmDdVuB8krz9/uN1jSTPtZLA9igIYc9XKERcsmybsAg==',
-    'create-bingox':
-      '12gEFGtUPbYM72YSwjYsSewBo8VYH+3vssDM8FKeSgn2kUL5Yadifvpy5mEBxS784D9evmfAUzv4d3ACO9xQmw==',
-  },
-}
 const sha512 = (bytes) => createHash('sha512').update(bytes).digest('base64')
 const json = (path) => JSON.parse(readFileSync(path, 'utf8'))
 const { version } = json('package.json')
@@ -81,7 +67,7 @@ async function baseline(previous, name) {
     assert.ok(response.ok, file + ' HTTP ' + response.status)
     bytes = Buffer.from(await response.arrayBuffer())
   }
-  assert.equal(sha512(bytes), integrity[previous][name], file)
+  assert.equal(sha512(bytes), baselines[previous].integrity[name], file)
   writeFileSync(join(scratch, file), bytes)
 }
 
@@ -90,7 +76,7 @@ function testRuntime(root, previous, stage) {
   const runtime = join(root, 'runtime')
   const dir = upgrading ? candidate : scratch
   const expected = upgrading ? version : previous
-  const names = Object.keys(integrity[previous])
+  const names = Object.keys(baselines[previous].integrity)
   const file = (name) => join(dir, name + '-' + expected + '.tgz')
   if (stage !== 'rollback') install(runtime, '--offline', ...names.map(file))
   if (stage !== 'baseline') reinstall(runtime)
@@ -104,8 +90,7 @@ function testRuntime(root, previous, stage) {
   }
   const run = (fixture) =>
     execFileSync(process.execPath, [fixture], { cwd: runtime, stdio: 'inherit' })
-  run('consumer.mjs')
-  if (previous === '1.1.0') run('consumer-1.1.mjs')
+  for (const consumer of consumersThrough(previous)) run(consumer.runtime)
   if (stage === 'rollback') {
     console.log(`Restored ${previous} runtime and verified the original consumers`)
     return
@@ -114,7 +99,7 @@ function testRuntime(root, previous, stage) {
   execFileSync(process.execPath, [cli, upgrading ? 'fresh' : 'app'], { cwd: root })
 }
 
-async function checkBrowser(engine, live, dir, invoice) {
+async function checkBrowser(engine, live, dir, components) {
   const browser = await launchPinned(engine)
   try {
     const page = await browser.newPage()
@@ -154,7 +139,7 @@ async function checkBrowser(engine, live, dir, invoice) {
     await expectText('Order 42 for Ada')
     await click('Back')
     await expectText('All orders')
-    if (invoice) {
+    if (components.includes('Invoice')) {
       await expectText('Standard rate: 9')
       await expectText('Invoice total: 5')
       await click('Increase quantity')
@@ -168,6 +153,30 @@ async function checkBrowser(engine, live, dir, invoice) {
       await click('Retry Error: Limit exceeded')
       await expectText('Invoice total: 4')
       await expectText('Standard rate: 9')
+    }
+    if (components.includes('Quote')) {
+      await expectText('Quote total: 275')
+      await page.getByLabel('Quote search').fill('paper')
+      await page.waitForFunction(() => location.hash === '#/?item=paper')
+      const units = page.getByLabel('Quote units')
+      const note = page.getByLabel('Quote note')
+      await units.fill('5')
+      assert.equal(await units.evaluate((input) => input.checkValidity()), false)
+      await click('Save quote')
+      await expectText('Saved quote: none')
+      await units.fill('2')
+      await page.getByLabel('Quote price').fill('3.25')
+      await expectText('Quote total: 725')
+      await note.fill('Ready')
+      // Submit while focused to exercise the debounce flush rather than blur.
+      await note.evaluate((input) => input.form.requestSubmit())
+      await expectText('Saved quote: Ready / 725')
+      await click('Switch quote account')
+      await expectText('Quote total: 275')
+      assert.equal(await note.inputValue(), '')
+      await click('Switch quote account')
+      await expectText('Quote total: 725')
+      assert.equal(await note.inputValue(), 'Ready')
     }
     assert.deepEqual(errors, [])
   } finally {
@@ -211,18 +220,41 @@ function verifyInstall(dir, expected, copiedPackages) {
   }
 }
 
-async function buildApp(root, previous, upgrading) {
+// Exercise the packaged maintenance command against a real 1.2 project and lockfile.
+function upgradeStarter(root, dir, previous, copies) {
+  const cli = join(root, 'runtime/node_modules/create-bingox/index.mjs')
+  const inspect = (...args) =>
+    JSON.parse(
+      execFileSync(process.execPath, [cli, ...args, dir, '--json'], {
+        cwd: root,
+        encoding: 'utf8',
+      }),
+    )
+  const diagnosis = inspect('doctor')
+  assert.deepEqual(diagnosis.issues, [])
+  assert.equal(diagnosis.mode, copies ? 'copied' : 'linked')
+  assert.equal(diagnosis.target, version)
+  const preview = inspect('upgrade', '--dry-run')
+  assert.equal(preview.applied, false)
+  assert.deepEqual(preview.changes, diagnosis.changes)
+  verifyInstall(dir, previous, copies)
+  const applied = inspect('upgrade', '--apply')
+  assert.equal(applied.applied, true)
+  assert.deepEqual(applied.changes, preview.changes)
+  assert.deepEqual(inspect('doctor').changes, [])
+}
+
+async function buildApp(root, previous, components, upgrading) {
   const expected = upgrading ? version : previous
-  const invoice = previous === '1.1.0'
   for (const copies of [false, true]) {
     const dir = join(root, copies ? 'copied' : 'app')
     const mode = linkMode(copies)
     const restore = upgrading && snapshot(dir)
-    if (upgrading) {
+    const useCLI = upgrading && previous === '1.2.0'
+    if (useCLI) upgradeStarter(root, dir, previous, copies)
+    else if (upgrading) {
       rmSync(join(dir, 'vendor'), { recursive: true })
       cpSync(join(root, 'fresh/vendor'), join(dir, 'vendor'), { recursive: true })
-      // This candidate-only export must disappear when the original source tree is restored.
-      writeFileSync(join(dir, 'src/candidate.ts'), "export { sumBy } from 'bingox/compute'\n")
       if (copies) {
         // npm can reuse stale copies when only the contents of a file: directory change.
         // Transition through links to refresh those entries without deleting the lockfile.
@@ -230,43 +262,51 @@ async function buildApp(root, previous, upgrading) {
         verifyInstall(dir, expected, false)
       }
     }
-    install(dir, '--prefer-offline', mode)
+    // The CLI must produce a working lockfile without a follow-up npm install.
+    if (!useCLI) install(dir, '--prefer-offline', mode)
     verifyInstall(dir, expected, copies)
     if (upgrading) {
+      // The new export must disappear when the original application source is restored.
+      writeFileSync(join(dir, 'src/candidate.ts'), "export { createForm } from 'bingox/forms'\n")
       reinstall(dir, mode)
       verifyInstall(dir, expected, copies)
     }
     const build = () => execFileSync('npm', ['run', 'build'], { cwd: dir, stdio: 'inherit' })
-    const verify = async (live) => {
+    const verify = async (stage, live) => {
       build()
       for (const engine of [chromium, firefox, webkit])
-        await checkBrowser(engine, live, dir, invoice)
+        await checkBrowser(engine, live, dir, components)
       console.log(
-        `Verified ${previous} starter ${upgrading ? 'after upgrade to ' + version : 'as published'} in Chromium, Firefox and WebKit, reactiveProps=${live}, install-links=${copies}`,
+        `Verified ${previous} starter ${stage} in Chromium, Firefox and WebKit, reactiveProps=${live}, install-links=${copies}`,
       )
     }
-    await verify(upgrading || invoice)
-    if (upgrading || invoice) {
-      // Run the same consumer in snapshot mode, then restore its original configuration.
+    async function verifyModes(stage, supportsLive) {
+      await verify(stage, supportsLive)
+      if (!supportsLive) return
+      // Preserve the original source and build configuration for rollback.
       const config = join(dir, 'vite.config.ts')
       const original = readFileSync(config, 'utf8')
       assert.ok(original.includes('hot: true'))
       writeFileSync(config, original.replace('hot: true', 'hot: true, reactiveProps: false'))
-      await verify(false)
+      await verify(stage, false)
       writeFileSync(config, original)
     }
+    const live = components.includes('Invoice')
+    await verifyModes(upgrading ? 'after upgrade to ' + version : 'as published', upgrading || live)
     if (restore) {
       restore()
       reinstall(dir, mode)
       verifyInstall(dir, previous, copies)
-      build()
+      await verifyModes('after rollback', live)
       console.log(`Restored and rebuilt ${previous} starter, install-links=${copies}`)
     }
   }
 }
 
 async function upgrade(previous) {
-  await Promise.all(Object.keys(integrity[previous]).map((name) => baseline(previous, name)))
+  await Promise.all(
+    Object.keys(baselines[previous].integrity).map((name) => baseline(previous, name)),
+  )
   execFileSync(
     process.execPath,
     ['scripts/verify-api.mjs', '--baseline=' + scratch, '--version=' + previous],
@@ -279,15 +319,14 @@ async function upgrade(previous) {
   mkdirSync(runtime, { recursive: true })
   writeFileSync(join(runtime, 'package.json'), '{"private":true,"type":"module"}')
   const fixture = (file) => join('tests/fixtures/upgrade', file)
-  copyFileSync(fixture('consumer.mjs'), join(runtime, 'consumer.mjs'))
-  if (previous === '1.1.0')
-    copyFileSync(fixture('consumer-1.1.mjs'), join(runtime, 'consumer-1.1.mjs'))
+  const consumers = consumersThrough(previous)
+  for (const entry of consumers) copyFileSync(fixture(entry.runtime), join(runtime, entry.runtime))
   testRuntime(root, previous, 'baseline')
 
   // Extend the actual published starter once, then keep its sources during the upgrade.
   const app = join(root, 'app')
   const main = join(app, 'src/main.tsx')
-  const components = previous === '1.1.0' ? ['Orders', 'Invoice'] : ['Orders']
+  const components = consumers.map(({ component }) => component)
   let source = readFileSync(main, 'utf8')
   for (const name of components) {
     copyFileSync(fixture(name + '.tsx'), join(app, 'src', name + '.tsx'))
@@ -296,18 +335,18 @@ async function upgrade(previous) {
   }
   writeFileSync(main, source)
   cpSync(app, join(root, 'copied'), { recursive: true })
-  await buildApp(root, previous, false)
+  await buildApp(root, previous, components, false)
 
   const restoreRuntime = snapshot(runtime)
-  appendFileSync(join(runtime, 'consumer.mjs'), "\nimport 'bingox/compute'\n")
+  appendFileSync(join(runtime, 'consumer.mjs'), "\nimport { createForm } from 'bingox/forms'\n")
   testRuntime(root, previous, 'upgrade')
-  await buildApp(root, previous, true)
+  await buildApp(root, previous, components, true)
   restoreRuntime()
   testRuntime(root, previous, 'rollback')
 }
 
 try {
-  for (const previous of Object.keys(integrity)) await upgrade(previous)
+  for (const previous of Object.keys(baselines)) await upgrade(previous)
 } finally {
   rmSync(scratch, { recursive: true, force: true })
 }

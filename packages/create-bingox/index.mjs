@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { mkdir, writeFile, readFile, readdir, cp } from 'node:fs/promises'
-import { destination, finish } from './destination.mjs'
+import { run } from './destination.mjs'
 import { resolve, join, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { build } from 'esbuild'
@@ -20,116 +20,119 @@ const entries = Object.keys(coreManifest.exports)
 const manifest = (dir, data) =>
   writeFile(join(dir, 'package.json'), JSON.stringify(data, null, 2) + '\n')
 
-const { target, name } = await destination()
-await cp(join(here, 'template'), target, { recursive: true })
-await manifest(target, {
-  name,
-  private: true,
-  type: 'module',
-  scripts: { dev: 'vite', build: 'tsc --noEmit && vite build', preview: 'vite preview' },
-  dependencies: {
-    bingox: 'file:vendor/core',
-    '@bingox/router': 'file:vendor/router',
-    '@bingox/store': 'file:vendor/store',
-  },
-  devDependencies: {
-    '@bingox/vite-plugin': 'file:vendor/vite-plugin',
-    vite: workspace.devDependencies.vite,
-    typescript: workspace.devDependencies.typescript,
-  },
-})
-
-// A portable snapshot keeps the starter usable without a public package or a link to this repo.
-for (const pkg of ['core', 'router', 'store', 'vite-plugin']) {
-  const core = pkg === 'core'
-  const store = pkg === 'store'
-  const usesCore = store || pkg === 'router'
-  const plugin = pkg === 'vite-plugin'
-  const dir = join(target, 'vendor', pkg)
-  const src = join(packages, pkg, 'dist')
-  const babel = {
-    '@babel/core': compiler.dependencies['@babel/core'],
-    '@babel/types': compiler.dependencies['@babel/types'],
-  }
-  await build({
-    // Keep checkout and temporary paths out of generated bundle comments.
-    absWorkingDir: dirname(packages),
-    // Share the private Reaction class without exposing it on the root entry.
-    entryPoints: (core ? ['index', 'compute'] : ['index']).map((name) => join(src, name + '.js')),
-    splitting: core,
-    chunkNames: 'shared-[hash]',
-    bundle: !store,
-    format: 'esm',
-    platform: plugin ? 'node' : 'browser',
-    target: 'es2022',
-    // The router and store share the app's active effect, cleanup owner and flush queue.
-    external: plugin ? Object.keys(babel) : pkg === 'router' ? ['bingox'] : [],
-    outdir: dir,
+await run(async (target, name) => {
+  await cp(join(here, 'template'), target, { recursive: true })
+  await manifest(target, {
+    name,
+    private: true,
+    type: 'module',
+    scripts: { dev: 'vite', build: 'tsc --noEmit && vite build', preview: 'vite preview' },
+    dependencies: {
+      bingox: 'file:vendor/core',
+      '@bingox/router': 'file:vendor/router',
+      '@bingox/store': 'file:vendor/store',
+    },
+    devDependencies: {
+      '@bingox/vite-plugin': 'file:vendor/vite-plugin',
+      vite: workspace.devDependencies.vite,
+      typescript: workspace.devDependencies.typescript,
+    },
   })
-  if (core)
-    for (const file of ['form.css', 'dense.css'])
-      await cp(join(packages, 'core', file), join(dir, file))
-  if (core || store) {
-    // Share the core owner and the store's canonical proxy cache across optional entries.
-    const modules = core
-      ? [
-          ...entries.filter((name) => name !== 'compute'),
-          'row-key',
-          'readonly-context',
-          'draft-context',
-          'preedit',
-        ]
-      : ['deep', 'debug']
+
+  // A portable snapshot keeps the starter usable without a public package or a link to this repo.
+  for (const pkg of ['core', 'router', 'store', 'vite-plugin']) {
+    const core = pkg === 'core'
+    const store = pkg === 'store'
+    const usesCore = store || pkg === 'router'
+    const plugin = pkg === 'vite-plugin'
+    const dir = join(target, 'vendor', pkg)
+    const src = join(packages, pkg, 'dist')
+    const babel = {
+      '@babel/core': compiler.dependencies['@babel/core'],
+      '@babel/types': compiler.dependencies['@babel/types'],
+    }
     await build({
+      // Keep checkout and temporary paths out of generated bundle comments.
       absWorkingDir: dirname(packages),
-      entryPoints: modules.map((name) => join(src, name + '.js')),
-      bundle: false,
+      // Share the private Reaction class without exposing it on the root entry.
+      entryPoints: (core ? ['index', 'compute'] : ['index']).map((name) => join(src, name + '.js')),
+      splitting: core,
+      chunkNames: 'shared-[hash]',
+      bundle: !store,
       format: 'esm',
+      platform: plugin ? 'node' : 'browser',
       target: 'es2022',
+      // The router and store share the app's active effect, cleanup owner and flush queue.
+      external: plugin ? Object.keys(babel) : pkg === 'router' ? ['bingox'] : [],
       outdir: dir,
     })
-  }
-  await cp(join(packages, '../LICENSE'), join(dir, 'LICENSE'))
-  await manifest(dir, {
-    name: core ? 'bingox' : '@bingox/' + pkg,
-    license: workspace.license,
-    version,
-    type: 'module',
-    private: true,
-    main: './index.js',
-    types: core ? './core/index.d.ts' : './index.d.ts',
-    sideEffects: core ? ['./form.css', './dense.css'] : false,
-    ...(core || store
-      ? {
-          exports: {
-            ...(core ? { './form.css': './form.css', './dense.css': './dense.css' } : {}),
-            '.': { types: core ? './core/index.d.ts' : './index.d.ts', import: './index.js' },
-            ...Object.fromEntries(
-              (core ? entries : ['debug']).map((name) => [
-                './' + name,
-                { types: (core ? './core/' : './') + name + '.d.ts', import: './' + name + '.js' },
-              ]),
-            ),
-          },
-        }
-      : {}),
-    ...(usesCore ? { peerDependencies: { bingox: version } } : {}),
-    ...(plugin ? { dependencies: babel, peerDependencies: { vite: '^7.0.0' } } : {}),
-  })
-  for (const module of core ? ['core', 'reactivity', 'scheduler', 'runtime-dom'] : [pkg]) {
-    const out = core ? join(dir, module) : dir
-    await mkdir(out, { recursive: true })
-    const from = join(packages, module, 'dist')
-    for (const file of await readdir(from)) {
-      if (!file.endsWith('.d.ts')) continue
-      let content = (await readFile(join(from, file), 'utf8')).replace(
-        /\/\/# sourceMappingURL=.*/g,
-        '',
-      )
-      // Only core embeds its internal packages. Router and store resolve the same core peer as JS.
-      if (core) content = content.replace(/['"]@bingox\/([\w-]+)['"]/g, "'../$1/index.js'")
-      await writeFile(join(out, file), content)
+    if (core)
+      for (const file of ['form.css', 'dense.css'])
+        await cp(join(packages, 'core', file), join(dir, file))
+    if (core || store) {
+      // Share the core owner and the store's canonical proxy cache across optional entries.
+      const modules = core
+        ? [
+            ...entries.filter((name) => name !== 'compute'),
+            'row-key',
+            'readonly-context',
+            'draft-context',
+            'preedit',
+          ]
+        : ['deep', 'debug']
+      await build({
+        absWorkingDir: dirname(packages),
+        entryPoints: modules.map((name) => join(src, name + '.js')),
+        bundle: false,
+        format: 'esm',
+        target: 'es2022',
+        outdir: dir,
+      })
+    }
+    await cp(join(packages, '../LICENSE'), join(dir, 'LICENSE'))
+    await manifest(dir, {
+      name: core ? 'bingox' : '@bingox/' + pkg,
+      license: workspace.license,
+      version,
+      type: 'module',
+      private: true,
+      main: './index.js',
+      types: core ? './core/index.d.ts' : './index.d.ts',
+      sideEffects: core ? ['./form.css', './dense.css'] : false,
+      ...(core || store
+        ? {
+            exports: {
+              ...(core ? { './form.css': './form.css', './dense.css': './dense.css' } : {}),
+              '.': { types: core ? './core/index.d.ts' : './index.d.ts', import: './index.js' },
+              ...Object.fromEntries(
+                (core ? entries : ['debug']).map((name) => [
+                  './' + name,
+                  {
+                    types: (core ? './core/' : './') + name + '.d.ts',
+                    import: './' + name + '.js',
+                  },
+                ]),
+              ),
+            },
+          }
+        : {}),
+      ...(usesCore ? { peerDependencies: { bingox: version } } : {}),
+      ...(plugin ? { dependencies: babel, peerDependencies: { vite: '^7.0.0' } } : {}),
+    })
+    for (const module of core ? ['core', 'reactivity', 'scheduler', 'runtime-dom'] : [pkg]) {
+      const out = core ? join(dir, module) : dir
+      await mkdir(out, { recursive: true })
+      const from = join(packages, module, 'dist')
+      for (const file of await readdir(from)) {
+        if (!file.endsWith('.d.ts')) continue
+        let content = (await readFile(join(from, file), 'utf8')).replace(
+          /\/\/# sourceMappingURL=.*/g,
+          '',
+        )
+        // Only core embeds its internal packages. Router and store resolve the same core peer as JS.
+        if (core) content = content.replace(/['"]@bingox\/([\w-]+)['"]/g, "'../$1/index.js'")
+        await writeFile(join(out, file), content)
+      }
     }
   }
-}
-finish(target)
+})

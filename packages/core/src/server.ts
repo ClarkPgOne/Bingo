@@ -131,10 +131,18 @@ function snapshot(view: View, includeKeys: boolean) {
 /** Render one synchronous snapshot. Dispose computations and cleanup handlers even on failure. */
 export function renderToString(view: () => unknown, options?: RenderOptions): string {
   return createRoot((dispose) => {
+    // Report a cleanup failure only if there is no render error to propagate.
+    let completed = false
     try {
-      return output(snapshot(view, options?.keyed === true))
+      const result = output(snapshot(view, options?.keyed === true))
+      completed = true
+      return result
     } finally {
-      dispose()
+      try {
+        dispose()
+      } catch (error) {
+        if (completed) throw error
+      }
     }
   }, true)
 }

@@ -136,7 +136,7 @@ export function summarize(samples, controlSamples, browser) {
   return { summary, control }
 }
 
-async function snapshot(source) {
+export async function snapshot(source, parent = source) {
   const path = (file) => resolve(source, file)
   const legacy = JSON.parse(read(path('packages/core/package.json'))).name === '@bingo/core'
   // A base checkout without its own installed workspace links must fail explicitly.
@@ -167,7 +167,7 @@ async function snapshot(source) {
   ]
   const sources = Object.fromEntries(fixtures.map((name) => [name, read(name)]))
   const digest = hash(JSON.stringify(sources))
-  const temp = mkdtempSync(path('.bingox-perf-'))
+  const temp = mkdtempSync(resolve(parent, '.bingox-perf-'))
   const fixture = (file) => resolve(temp, file)
   try {
     for (const [name, code] of Object.entries(sources)) printSource(name, code)

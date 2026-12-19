@@ -90,9 +90,13 @@ function App() {
 
 ## Editing query parameters
 
-The following binding requires the [1.2 starter](release.md#create-an-app). In 1.1, read `props.query` and navigate with the desired query string.
+Use [`queryParam`](interactive-state.md#input-bindings-and-query-parameters) with the same `mode` as your router. The 1.2 starter introduced this binding. For 1.1, read `props.query` and navigate with the desired query string.
 
-A [queryParam field](interactive-state.md#input-bindings-and-query-parameters) follows programmatic navigation, replacements, redirects and browser traversal. An edit goes through the active router's guard as a browser URL change. On rejection the previous URL and bound fields are restored when there is a previously accepted page. A field using `push: true` creates its new history entry only after approval. Rejected or superseded edits leave no duplicate Back step. Disposing the router cancels the pending guard and restores the accepted URL only if the provisional edit is still current. If the browser refuses the history write, cleanup still cancels the guard and reports the error. When the path stays the same, an accepted field edit updates the query on the mounted page and its layouts without replacing the input. Read `props.query` inside JSX or a reactive calculation for live changes. A setup-time copy remains a snapshot.
+In the 1.3 candidate, editing a bound field on the active page starts `beforeEach` **before changing browser history**. A pending edit can appear in the field while `router.url`, `props.query` and the address bar still show the last accepted query. Use `to.query` to validate the requested value. Await `router.ready` to check the decision.
+
+- **Accepted.** The default replaces the current entry. Choose `push: true` to keep the previous entry when the query changes. The router preserves host history state and, in history mode, the fragment. When the path stays the same, the current page and layouts stay mounted. Read `props.query` reactively to reflect the change.
+- **Rejected or canceled.** A rejected edit restores the field. A second edit can combine several pending query fields and supersedes the first guard. A Back or Forward traversal can cancel the pending edit without placing it in the forward history. Disposing the router aborts a pending guard. Cleanup leaves a newer browser location alone.
+- **Unguarded.** Without a matching guard the field writes the query directly. It still follows programmatic navigation, replacements, redirects and browser traversal.
 
 ## Guards and redirects
 

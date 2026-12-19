@@ -16,13 +16,13 @@ import { pathToFileURL } from 'node:url'
 import { parseArgs } from 'node:util'
 import { marked } from 'marked'
 import ts from 'typescript'
+import { baselines, consumersThrough } from './upgrade-baselines.mjs'
 
 const {
   values: { baseline, version: published },
 } = parseArgs({ options: { baseline: { type: 'string' }, version: { type: 'string' } } })
 if (published !== undefined) {
   assert(baseline, '--version requires a baseline directory')
-  assert(['1.0.0', '1.1.0'].includes(published), 'Unknown API baseline: ' + published)
 }
 const json = (path) => JSON.parse(readFileSync(path, 'utf8'))
 const version = baseline ? (published ?? '1.0.0') : json('package.json').version
@@ -30,14 +30,14 @@ const archives = baseline || resolve('dist/development/npm', version)
 
 // Tables list additions newest first. A published baseline must still have
 // exactly its original entries, values and types, even after promotion.
-const legacy = baseline && version === '1.0.0'
+const consumers = baseline ? consumersThrough(version) : Object.values(baselines)
 const tables = marked
   .lexer(readFileSync('docs/api.md', 'utf8'))
   .filter((t) => t.type === 'table' && t.header[0].text === 'Module')
-assert.equal(tables.length, 3)
+assert.equal(tables.length, Object.keys(baselines).length + 1, 'One API table per release')
 const expected = new Map()
 const names = (cell) => cell.tokens.filter((t) => t.type === 'codespan').map((t) => t.text)
-for (const table of tables.slice(legacy ? 2 : baseline ? 1 : 0)) {
+for (const table of baseline ? tables.slice(-consumers.length) : tables) {
   for (const [entry, runtime, types] of table.rows) {
     const [name] = names(entry)
     const spec = expected.get(name) ?? { values: [], types: [] }
@@ -50,8 +50,8 @@ for (const table of tables.slice(legacy ? 2 : baseline ? 1 : 0)) {
 const dir = mkdtempSync(join(tmpdir(), 'bingox-api-'))
 const modules = join(dir, 'node_modules')
 const file = join(dir, 'inventory.mts')
-const fixtures = ['legacy-api.tsx']
-if (!legacy) fixtures.push('legacy-components.tsx')
+const fixtures = consumers.map(({ declarations }) => declarations)
+if (!baseline) fixtures.push('editing.tsx')
 const link = (source, name) => symlinkSync(resolve(source), join(modules, name), 'dir')
 try {
   // Resolve only the packed packages, plus their locked build dependencies.
@@ -128,7 +128,7 @@ try {
   const probe = join(dir, 'probe.mjs')
   writeFileSync(probe, 'export const load = name => import(name)')
   const { load } = await import(pathToFileURL(probe))
-  if (!baseline) {
+  if (expected.has('bingox/compute')) {
     const { default: bingox } = await load('@bingox/vite-plugin')
     const plugin = bingox()
     const transform = (source) =>
@@ -200,7 +200,7 @@ try {
     'Verified ' +
       imports.length +
       ' packed modules, declarations and ' +
-      (legacy ? '1.0.0' : '1.0.0 + 1.1.0') +
+      Object.keys(baselines).slice(0, consumers.length).join(' + ') +
       ' consumer types for ' +
       version,
   )

@@ -1,12 +1,14 @@
-# BingoX 1.2.0
+# BingoX 1.3.0-rc.1
 
 **Write state with `let`. Update the DOM where the value changes.**
 
 BingoX is a TypeScript UI framework. Its JSX compiler turns components into DOM operations, and each binding tracks the values it reads. The browser runtime has no third-party dependencies.
 
-[Getting started](docs/getting-started.md) · [Components and APIs](docs/guide.md) · [Runtime on npm](https://www.npmjs.com/package/bingox) · [Starter on npm](https://www.npmjs.com/package/create-bingox) · [Release notes](docs/release.md)
+[Getting started](docs/getting-started.md) · [Components and APIs](docs/guide.md) · [Runtime on npm](https://www.npmjs.com/package/bingox) · [Starter on npm](https://www.npmjs.com/package/create-bingox) · [Candidate guide](docs/release.md)
 
-**New in 1.2.0** · [Build an order editor](docs/interactive-state.md#edit-an-order) that validates prices, updates totals as you type, restores drafts and handles concurrent saves. [Upgrading an existing app?](docs/migration.md)
+**Stable on npm** · [1.2.0](https://github.com/ClarkPgOne/bingox/releases/tag/v1.2.0) includes actions, input bindings, draft recovery and incremental calculations. The quick start below uses this version.
+
+**Development candidate** · [Try 1.3.0-rc.1](#try-the-candidate) to track unsaved changes, save or discard a draft and [preview a starter upgrade](docs/starter-upgrade.md) before changing any files.
 
 ## Start here
 
@@ -50,7 +52,20 @@ npm install bingox@1.2.0
 
 Use [explicit signals and effects](docs/getting-started.md#install-the-runtime) in plain JavaScript or TypeScript. The [starter](https://www.npmjs.com/package/create-bingox) supplies the Vite plugin for JSX and reactive `let` declarations.
 
-See the [release guide](docs/release.md) for GitHub downloads and checksum verification.
+## Try the candidate
+
+Use the [development checkout](#run-the-playground) to [generate a matching app](#create-a-standalone-application). The new APIs live in optional modules.
+
+- `createForm` from [`bingox/forms`](docs/forms.md) tracks edited fields, pending input and validation errors. Pair `<form ref={form.ref}>` with named controls. Call `form.validate()` before taking a snapshot.
+- Inside a `Remember` boundary, write `const draft = useDraft(form)` from [`bingox/memory`](docs/interactive-state.md). Capture `const accept = draft.beginSave()` before sending data and call `accept()` only after a successful save. Later edits stay dirty. Call `draft.discard()` to restore the last accepted values.
+- From the installed checkout, inspect an existing 1.0.0, 1.1.0 or 1.2.0 starter. Replace `/path/to/app` with its directory. Both commands leave the app unchanged.
+
+```sh
+npm run create:app -- doctor /path/to/app
+npm run create:app -- upgrade /path/to/app --dry-run
+```
+
+Read the [starter upgrade guide](docs/starter-upgrade.md) for supported layouts, how to apply changes with `--apply` and how to roll back. The [candidate guide](docs/release.md) covers local tarballs and checksums.
 
 ## Interactive state in 1.2.0
 
@@ -71,7 +86,7 @@ The runtime and starter include four optional modules. The [order editor](docs/i
 
 ## Upgrade from 1.0 or 1.1
 
-For a starter app, generate a fresh project in a sibling folder and update the four packages in `vendor/` together. Follow the [upgrade guide](docs/migration.md) to refresh the lockfile and test the result. For a runtime-only project, use the install command above.
+For a stable 1.2.0 starter, generate a fresh project in a sibling folder and update the four packages in `vendor/` together. Follow the [1.2 upgrade guide](https://github.com/ClarkPgOne/bingox/blob/v1.2.0/docs/migration.md) to refresh the lockfile and test the result. For a runtime-only project, use the install command above. To test the candidate, follow the [1.3 migration guide](docs/migration.md).
 
 Since 1.1, simple destructured props follow parent updates. Use `const initial = props.title` during setup to keep a snapshot, or set `reactiveProps: false` in the Vite plugin to preserve 1.0 behavior across the app. Form bindings update the model before JSX event handlers on the same control run.
 
@@ -101,10 +116,10 @@ Read the [component and API guide](docs/guide.md), [compiler diagnostics and com
 
 ## Run the playground
 
-Check out the 1.2.0 release tag. The workspace uses pnpm for installation and npm for scripts.
+Use `codex/dev` for the candidate. To reproduce the stable build, substitute `v1.2.0` in the clone command. The workspace uses pnpm for installation and npm for scripts.
 
 ```sh
-git clone --branch v1.2.0 https://github.com/ClarkPgOne/bingox.git
+git clone --branch codex/dev https://github.com/ClarkPgOne/bingox.git
 cd bingox
 npx pnpm@11.25.0 install --frozen-lockfile
 npm run dev
@@ -129,7 +144,7 @@ npm install
 npm run dev
 ```
 
-The local starter copies the workspace packages into `vendor/`. Later framework edits do not automatically update that copy. Try the [order editor](docs/interactive-state.md) in `src/main.tsx`. The [release guide](docs/release.md) explains how to install from local tarballs and the [upgrade guide](docs/migration.md) covers existing 1.0 and 1.1 apps.
+The local starter copies the workspace packages into `vendor/`. Later framework edits do not automatically update that copy. Try the [order editor](docs/interactive-state.md) in `src/main.tsx`. The [release guide](docs/release.md) explains how to install from local tarballs and the [upgrade guide](docs/migration.md) covers existing 1.0, 1.1 and 1.2 apps.
 
 ## Repository layout
 
@@ -156,7 +171,7 @@ Run the following scripts from the repository root. Build the [documentation sit
 | Command | Purpose |
 | --- | --- |
 | `npm run test:candidate` | Run the full release checks, including offline installation, upgrades and the extended application workload. |
-| `npm run test:upgrade` | Upgrade verified npm 1.0.0 and 1.1.0 apps, then test both prop modes in three browsers. |
+| `npm run test:upgrade` | Check upgrades and rollback from npm 1.0.0, 1.1.0 and 1.2.0 with linked and copied dependencies, both prop modes and three browsers. |
 | `npm run test:application` | Check production bundles, a lazy route and lifecycle cleanup in a warehouse app. |
 | `npm run test:orders` | On Node.js 24, check concurrent orders, inventory conflicts and receipt retries with HTTP, SQLite and three browsers. |
 | `npm run verify:api` | Check the packed exports and TypeScript declarations against the reference tables. |
@@ -168,7 +183,7 @@ Run the following scripts from the repository root. Build the [documentation sit
 | `npm run test:release` | Install local runtime archives and generate an app outside the workspace. |
 | `npm run test:site` | Build the documentation and test links, mobile widths and the embedded playground. |
 | `npm run test:static` | Check [static generation](docs/static.md) and links without JavaScript. |
-| `npm run test:interactions` | Check the [interactive state APIs](docs/interactive-state.md) in three browsers. Cover saves, draft recovery, totals, hydration and query navigation. |
+| `npm run test:interactions` | Check the [interactive state APIs](docs/interactive-state.md) in three browsers. Cover form state, saves, draft recovery, totals, hydration and guarded query navigation. |
 | `npm run test:forms` | Exercise multiple selections and synthetic composition in three engines. |
 | `npm run bench:tree:local` | Check 270 new documents without replacing the historical tree report. |
 | `npm run dev` | Build the workspace packages and start the playground. |

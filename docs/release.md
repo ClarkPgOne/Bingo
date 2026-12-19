@@ -1,32 +1,34 @@
-# BingoX 1.2.0
+# BingoX 1.3.0-rc.1
 
-BingoX 1.2.0 adds [interactive state](interactive-state.md) to the runtime, compiler and starter. You can try all four features in a single [order editor](interactive-state.md#edit-an-order). See the [changelog](../CHANGELOG.md) for the full release notes.
+This is a candidate on `codex/dev`. [BingoX 1.2.0](https://github.com/ClarkPgOne/bingox/releases/tag/v1.2.0) remains the stable release on GitHub and npm. Use a separate app directory or branch to [try the candidate](#create-an-app). Review the [upgrade and rollback guide](migration.md) before replacing an existing installation.
 
 ## Highlights
 
-- Save a record with [`action`](interactive-state.md#run-an-action). Track pending state, retry failures and prevent an older request from replacing a newer result.
-- Validate [money, numbers and custom inputs](interactive-state.md#input-bindings-and-query-parameters), defer model writes and keep search filters in the URL. Number and money fields recheck their bounds when the model or a constraint changes.
-- [Recover drafts](interactive-state.md#restore-a-view) when returning to a view. Use separate account, record and schema identifiers.
-- [Recompute totals](interactive-state.md#incremental-calculations) after row edits and group records by a selected key.
+- Check a form's edited fields, pending input and errors with [`createForm`](forms.md). Validate dependent limits before submission and reset to the last accepted values.
+- Acknowledge the exact draft sent to the server with [`useDraft`](interactive-state.md). Preserve edits made during the request, or discard changes within the current account, record and schema.
+- [Inspect a starter project](starter-upgrade.md) with `doctor`, preview a vendor upgrade without changing files and use `--apply` after reviewing the plan.
+- [Guard query edits](router.md#editing-query-parameters) without putting an unapproved query in browser history. Number bindings now reject unsafe integers on initial render and model updates. Synchronous server rendering preserves the original render error if cleanup also fails.
 
-The [API reference](api.md) groups public entries by version. Follow the [upgrade guide](migration.md) if you already use BingoX. If you tested an earlier release candidate, review its draft storage and input changes before upgrading.
-
-**Mobile testing remains open.** Automated checks cover touch emulation and synthetic composition. Physical keyboard testing on Android Chrome and iOS Safari is pending. Use the [device checklist](mobile.md#device-checklist-for-the-release-candidate) to test the keyboards and languages your app supports.
+The [API inventory](api.md) and [changelog](../CHANGELOG.md) describe the candidate. Physical keyboard checks remain pending on Android Chrome and iOS Safari. The [device checklist](mobile.md#device-checklist-for-the-release-candidate) separates those checks from desktop touch emulation and synthetic composition.
 
 ## Create an app
 
-Use Node.js 22.18 or newer with npm. In the parent directory of your project, choose a new lowercase folder name.
+Use Node.js 22.18 or newer and npm. From the candidate checkout, create an app in a new sibling directory.
 
 ```sh
-npm create bingox@1.2.0 my-app
-cd my-app
+npx pnpm@11.25.0 install --frozen-lockfile
+npm run create:app -- ../my-app
+cd ../my-app
 npm install
+npm run build
 npm run dev
 ```
 
-The [starter](https://www.npmjs.com/package/create-bingox/v/1.2.0) includes compatible versions of the runtime, router, store and Vite plugin. Replace `src/main.tsx` with the [order example](interactive-state.md#edit-an-order) or follow the [getting started guide](getting-started.md). Run `npm run build` to type-check and bundle your app.
+The generated starter includes a compatible runtime, router, store and Vite plugin. Install the [runtime archive](migration.md#upgrade-a-runtime-only-project) separately only in a runtime-only project.
 
-For a runtime-only project, install [`bingox`](https://www.npmjs.com/package/bingox/v/1.2.0) with `npm install bingox@1.2.0`. A starter project already includes a local runtime. [Upgrade all four vendor packages together](migration.md#upgrade-a-starter-project) to avoid loading a second copy.
+### Stable installation
+
+For the published [1.2.0 starter](https://www.npmjs.com/package/create-bingox/v/1.2.0), use `npm create bingox@1.2.0 my-app` from the parent directory. Then run `npm install` and `npm run dev` inside `my-app`. For the standalone [1.2.0 runtime](https://www.npmjs.com/package/bingox/v/1.2.0), run `npm install bingox@1.2.0`. These published packages predate the new form, draft and upgrade APIs.
 
 ### GitHub release assets
 
@@ -36,20 +38,20 @@ To create an app from the starter archive, run `npm exec --offline --yes --packa
 
 ## Full distribution
 
-Download `BingoX-1.2.0.tar.gz` and `BingoX-1.2.0.tar.gz.sha256` from the [GitHub release](https://github.com/ClarkPgOne/bingox/releases/tag/v1.2.0). On macOS, verify and extract the distribution in a fresh directory.
+Run `npm run build:delivery` from the installed candidate checkout. In `dist/development/`, verify and extract the local build. On macOS, run the following commands.
 
 ```sh
-shasum -a 256 -c BingoX-1.2.0.tar.gz.sha256
-tar -xzf BingoX-1.2.0.tar.gz
-cd BingoX-1.2.0
+shasum -a 256 -c BingoX-1.3.0-rc.1.tar.gz.sha256
+tar -xzf BingoX-1.3.0-rc.1.tar.gz
+cd BingoX-1.3.0-rc.1
 ```
 
 ### Local archives
 
-From the extracted `BingoX-1.2.0` directory, use the included starter to create an app. The starter can run offline with an empty npm cache. Installing the build tools requires registry access or a populated cache.
+From the extracted `BingoX-1.3.0-rc.1` directory, use the included starter to create an app. The starter can run offline with an empty npm cache. Installing the build tools requires registry access or a populated cache.
 
 ```sh
-npm exec --offline --yes --package="$PWD/packages/create-bingox-1.2.0.tgz" -- create-bingox my-app
+npm exec --offline --yes --package="$PWD/packages/create-bingox-1.3.0-rc.1.tgz" -- create-bingox my-app
 cd my-app
 npm install
 npm run dev
@@ -57,19 +59,23 @@ npm run dev
 
 ### Upgrading a starter project
 
-The starter includes a versioned snapshot in `vendor/`. Generate a fresh app alongside yours, compare configuration and update the core, router, store and Vite plugin together. Refresh the lockfile and run your application tests.
+Back up the complete app, including vendor packages, configuration and lockfile. Open site/starter-upgrade.html for the inspection, preview and apply commands. Check site/migration.html for manual upgrades and rollback.
 
 ### Building from source
 
-From the Git checkout, install the pinned dependencies with `npx pnpm@11.25.0 install --frozen-lockfile` and use `npm run create:app -- ../my-app`. Run `npm run build:delivery` to create `dist/development/BingoX-1.2.0.tar.gz` and its SHA-256 file. This command uses npm, tar and Python 3. It never publishes a package. To verify the archive on macOS, use `shasum -a 256 -c BingoX-1.2.0.tar.gz.sha256` from the archive's directory.
+From the Git checkout, install the pinned dependencies with `npx pnpm@11.25.0 install --frozen-lockfile` and use `npm run create:app -- ../my-app`. Run `npm run build:delivery` to create `dist/development/BingoX-1.3.0-rc.1.tar.gz` and its SHA-256 file. This command uses npm, tar and Python 3. It never publishes a package. To verify the archive on macOS, use `shasum -a 256 -c BingoX-1.3.0-rc.1.tar.gz.sha256` from the archive's directory.
 
 ### npm packages
 
 The registry build produces two self-contained packages. The `bingox` runtime includes its scheduler, reactivity and DOM bindings. The `create-bingox` starter carries the same runtime, compiler, plugin, router and store in a local template.
 
-Run `npm run test:npm` to build both archives in `dist/development/npm/1.2.0/`, verify their hashes and install them offline. Run `npm run test:candidate` for the full [release checks](release-process.md). These commands never publish packages.
+Run `npm run test:npm` to build both archives in `dist/development/npm/1.3.0-rc.1/`, verify their hashes and install them offline. Run `npm run test:candidate` for the full [release checks](release-process.md). These commands never publish packages.
 
 ## Earlier releases
+
+### Features in BingoX 1.2.0
+
+The [1.2.0 release](https://github.com/ClarkPgOne/bingox/releases/tag/v1.2.0) added [interactive state](interactive-state.md), including asynchronous actions, number and money bindings, restorable drafts and incremental calculations. Its performance comparisons introduced same-build controls.
 
 ### Published 1.1.0 packages
 
@@ -87,7 +93,7 @@ Use `'use bingox'` in new components that opt into [automatic mode](automatic.md
 
 ### Features in BingoX 1.0.0
 
-The [1.0.0 release](https://github.com/ClarkPgOne/bingox/releases/tag/v1.0.0) and [1.1.0 release](https://github.com/ClarkPgOne/bingox/releases/tag/v1.1.0) provide the two [upgrade and rollback baselines](migration.md#what-the-upgrade-test-covers).
+The [1.0.0 release](https://github.com/ClarkPgOne/bingox/releases/tag/v1.0.0) is the oldest of the three [upgrade and rollback baselines](migration.md#what-the-upgrade-test-covers).
 
 - The JSX compiler specializes supported recursive views and shares readers across compatible branches. Keyed lists keep a row order cache after a successful update when using a key map. Fresh lists avoid the additional index.
 - [Automatic mode](automatic.md) supports more local calculations and array expressions. [Hot updates](guide.md#5-hot-updates) can restore compatible keyed rows and uniquely identifiable nested instances.
@@ -97,7 +103,7 @@ The [1.0.0 release](https://github.com/ClarkPgOne/bingox/releases/tag/v1.0.0) an
 
 ## Measurements
 
-Use `npm run size` for the workspace core and `npm run pack:npm` for the isolated distribution core. Both check the full root entry against a 4,608-byte budget at gzip level 9. The compiler and optional entries are separate. The published 1.1.0 and 1.0.0 distribution cores measured 4,566 and 4,596 bytes respectively. The [paired performance checks](performance-checks.md) include same-build controls and paired timing differences. [Regenerate snapshots from rc.4 and earlier](migration.md#moving-from-rc4) before comparing results.
+Use `npm run size` for the workspace core and `npm run pack:npm` for the isolated distribution core. Both check the full root entry against a 4,608-byte budget at gzip level 9. The compiler and optional entries are separate. The published 1.1.0 and 1.0.0 distribution cores measured 4,566 and 4,596 bytes respectively. The [paired performance checks](performance-checks.md) include same-build controls and paired timing differences. [Regenerate snapshots from 1.2.0-rc.4 and earlier](migration.md#moving-from-rc4) before comparing results.
 
 The archived results below cover an earlier Bingo build at [5331c59](https://github.com/ClarkPgOne/bingox/commit/5331c5941a7a6108bd65c54ee38a187017cebb8c). Its core measured 4,594 bytes, down from 5,086 bytes in [5bedd36](https://github.com/ClarkPgOne/bingox/commit/5bedd367a51e590fbac77981693be0eb95800608).
 

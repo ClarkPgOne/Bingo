@@ -23,3 +23,15 @@ Run `npm run test:orders` on Node 24 with the three Playwright browsers installe
 Each pair of clients requests three of the five available units. The service commits one order, then rejects the second with HTTP 409. That customer keeps the form data and changes the quantity to two. The service commits this order but returns HTTP 503 to simulate a lost receipt. The retry must return the original order ID. The test reopens the database and verifies two orders, five units, 5,000 cents and zero remaining stock. Transactions and deduplication are implemented by the test service.
 
 The browser checks also cover guard cancellation, unsaved changes, context updates, two-way bindings, slots, ref methods, recovery from malformed input, keyed list identity, navigation and reload. Run `npm run test:candidate` to include both warehouse and order checks.
+
+## Guarded order editor
+
+Run `npm run test:delivery` to exercise the editors in a [generated project](getting-started.md#try-the-candidate) using the packaged compiler, runtime and router. Each browser tests client mounting and hydration of server HTML. The [original editor](../examples/order-editor/Orders.tsx) checks account changes and recovery of line items. The [guarded editor](../examples/order-editor/GuardedOrder.tsx) adds a separate navigation scenario for [form state](forms.md#track-form-state) and [draft controls](interactive-state.md#save-or-discard-a-draft).
+
+1. Edit record A and choose **Stay**. Verify the URL, total, note and focus. No request should start.
+2. Choose **Save and leave**. Return HTTP 503 and verify the editor keeps the current record and restores focus.
+3. Retry, edit the note before the response and accept the earlier payload. The newer edit must remain visible and keep the user on A.
+4. Save the newer note and move to B. Discard an edit on B, then use Back and Forward. A keeps its accepted values and B opens without the discarded note.
+5. Dispose the application and verify that no session draft remains in the isolated test page.
+
+The guarded test controls responses in the browser so it can inspect request bodies and determine exactly when each save completes. The concurrent order test above exercises a separate HTTP service and database.

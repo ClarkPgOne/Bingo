@@ -1,5 +1,13 @@
 import { draftContext } from './draft-context.js'
-import { effect, onCleanup, scopeContext, untrack, type Child, type Signal } from './index.js'
+import {
+  effect,
+  flushSync,
+  onCleanup,
+  scopeContext,
+  untrack,
+  type Child,
+  type Signal,
+} from './index.js'
 import { provide } from './components.js'
 
 type Lifetime = number | `${number}${'ms' | 's' | 'm' | 'h' | 'd'}`
@@ -17,12 +25,24 @@ export interface RememberOptions extends DraftIdentity {
   storage?: StorageMode
 }
 type Snapshot = { data: string; expires: number }
+interface DraftField {
+  read(): string | undefined
+  accept(data: string): void
+  discard(): void
+}
+
+interface DraftScope {
+  fields: Set<DraftField>
+  revision: number
+}
+
 interface Settings {
+  scope?: DraftScope
   id: string
   storage: StorageMode
   ttl?: Lifetime
 }
-export interface RememberProps extends Partial<Omit<Settings, 'id'>>, DraftIdentity {
+export interface RememberProps extends Partial<Omit<Settings, 'id' | 'scope'>>, DraftIdentity {
   id: string
   children: Child
   include?: readonly string[]
@@ -36,7 +56,10 @@ const scopeKey = Symbol()
 function parentSettings() {
   return (scopeContext()?.values as { [scopeKey]?: Settings } | undefined)?.[scopeKey]
 }
-const memory = new Map<string, Snapshot & { previous?: string | null; unverified?: boolean }>()
+const memory = new Map<
+  string,
+  Snapshot & { previous?: string | null; unverified?: boolean; cleared?: boolean }
+>()
 const inUse = new Map<string, Set<number>>()
 
 function duration(value?: Lifetime) {
@@ -109,11 +132,15 @@ function slots(settings: Settings, name: string, kind?: 'scroll' | 'auto') {
           fallback.previous = stored
           fallback.unverified = true
         }
-        if (fallback.previous !== stored || (fallback.unverified && expired(fallback))) {
+        if (
+          fallback.previous !== stored ||
+          (fallback.unverified && !fallback.cleared && expired(fallback))
+        ) {
           memory.delete(key)
           fallback = undefined
         }
       }
+      if (fallback?.cleared) return
       const item: Snapshot | null = fallback ?? JSON.parse(stored ?? 'null')
       if (!item || !Number.isFinite(item.expires) || typeof item.data !== 'string') return
       if (expired(item)) {
@@ -142,7 +169,19 @@ function slots(settings: Settings, name: string, kind?: 'scroll' | 'auto') {
     memory.set(key, target ? { ...snapshot, previous: read() } : snapshot)
     if (memory.size > 1024) memory.delete(memory.keys().next().value!)
   }
-  return { load, save }
+  // A storage failure must not revive a discarded draft in this tab.
+  // Shadow only the old item. A different value from another tab wins.
+  function clear() {
+    memory.delete(key)
+    if (!target) return
+    try {
+      target.removeItem(key)
+    } catch {
+      memory.set(key, { data: '', expires: 0, previous: read(), cleared: true })
+      if (memory.size > 1024) memory.delete(memory.keys().next().value!)
+    }
+  }
+  return { load, save, clear }
 }
 
 // A snapshot is external input. Reject non-finite numbers and keys that
@@ -203,6 +242,37 @@ function restore<T>(
     }
   }
   let last = untrack(() => serialize(cell.value))
+  const scope = settings.scope
+  if (scope) {
+    // Keep the original application value separate from a restored draft.
+    let baseline = saved === undefined ? last : untrack(() => serialize(initial))
+    const field: DraftField = {
+      read: () => serialize(cell.value),
+      accept(data) {
+        baseline = data
+        const now = field.read()
+        if (now === data) {
+          last = now
+          slot.clear()
+        } else {
+          // The user typed while saving. Persist even a return to the old
+          // baseline, and leave the live value untouched.
+          last = undefined
+          persist()
+        }
+      },
+      discard() {
+        if (baseline === undefined) return
+        last = baseline
+        slot.clear()
+        if (field.read() !== baseline) cell.value = JSON.parse(baseline, snapshotValue)
+      },
+    }
+    scope.fields.add(field)
+    onCleanup(() => {
+      scope.fields.delete(field)
+    })
+  }
   function persist() {
     const data = serialize(cell.value)
     if (data !== undefined && data !== last) {
@@ -229,12 +299,76 @@ remember.cell = <T>(cell: Signal<T>, key: string, options: RememberOptions = {})
     cell,
     {
       id: identity(parent?.id ?? '', options),
+      scope: parent?.scope,
       storage: options.storage ?? parent?.storage ?? 'memory',
       ttl: options.ttl ?? parent?.ttl,
     },
     options.key ?? key,
     options.validate,
   )
+}
+
+export interface DraftController {
+  /** Capture the values being sent. Call the returned function only after a successful save. */
+  beginSave(): () => boolean
+  /** Restore the last accepted values and cancel pending edits on the attached form. */
+  discard(): void
+}
+
+/** Own the live fields of the closest Remember boundary. Nested boundaries are independent. */
+export function useDraft<T>(form?: {
+  snapshot(): T
+  markSaved(values: T): void
+  reset(): void
+}): DraftController {
+  const scope = parentSettings()?.scope
+  if (!scope) {
+    if (typeof window === 'undefined') return { beginSave: () => () => false, discard() {} }
+    throw new Error('BingoX: useDraft requires a Remember parent')
+  }
+  let active = true
+  onCleanup(() => {
+    active = false
+    form = undefined
+  })
+  return {
+    beginSave() {
+      if (!active) return () => false
+      const revision = ++scope.revision
+      const values = new WeakMap<DraftField, string>()
+      untrack(() => {
+        for (const field of scope.fields) {
+          const data = field.read()
+          if (data !== undefined) values.set(field, data)
+        }
+      })
+      const snapshot = form && untrack(() => form!.snapshot())
+      return () => {
+        if (!active || revision !== scope.revision) return false
+        scope.revision++
+        for (const field of scope.fields) {
+          const data = values.get(field)
+          if (data !== undefined) untrack(() => field.accept(data))
+        }
+        form?.markSaved(snapshot as T)
+        return true
+      }
+    },
+    discard() {
+      if (!active) return
+      scope.revision++
+      untrack(() => {
+        // The form may have been constructed from an already restored draft.
+        // Cancel deferred writes first, then prefer the accepted field values.
+        form?.reset()
+        for (const field of scope.fields) field.discard()
+        if (form) {
+          form.markSaved(form.snapshot())
+          flushSync()
+        }
+      })
+    },
+  }
 }
 
 function scrollPosition(settings: Settings, selector: boolean | string) {
@@ -287,6 +421,7 @@ export function Remember(props: RememberProps): Child {
   // before any fields are read under the new identity.
   return () => {
     const settings = {
+      scope: { fields: new Set<DraftField>(), revision: 0 },
       // Append one complete JSON token per wrapper. Escaping the entire
       // parent path again at each level makes nested keys grow exponentially.
       id: (parent?.id ?? '') + identity(JSON.stringify([null, props.id]), props),

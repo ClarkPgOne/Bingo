@@ -1,10 +1,25 @@
-# Create a BingoX 1.2.0 app
+# Create a BingoX app with 1.3.0-rc.1
 
 `create-bingox` generates a TypeScript app with JSX, Vite and the BingoX compiler. To add signals to an existing JavaScript or TypeScript project, see the [BingoX runtime](https://www.npmjs.com/package/bingox).
 
+**Candidate build.** For the [1.3.0-rc.1 starter](https://github.com/ClarkPgOne/bingox/blob/codex/dev/docs/release.md), use the local CLI below. For the stable npm package, skip to [Create and run](#create-and-run).
+
+## Try the candidate
+
+With Node.js 22.18 or newer, unpack `create-bingox-1.3.0-rc.1.tgz` in an empty directory and run the following commands there.
+
+```sh
+node package/index.mjs my-preview
+cd my-preview
+npm install
+npm run dev
+```
+
+Use a new lowercase folder. The candidate reserves the bare names `doctor` and `upgrade` as commands. Use `./doctor` or `./upgrade` for folders with those names. The candidate starter includes [form state and scoped draft controls](https://github.com/ClarkPgOne/bingox/blob/codex/dev/docs/interactive-state.md).
+
 ## Create and run
 
-The starter includes a matching runtime, compiler, router and store. Use Node.js 22.18 or newer and a new lowercase folder name.
+The stable 1.2.0 starter includes a matching runtime, compiler, router and store. Use Node.js 22.18 or newer and a new lowercase folder name.
 
 ```sh
 npm create bingox@1.2.0 my-app
@@ -58,10 +73,21 @@ The build checks TypeScript and writes the production files to `dist/`. Open the
 
 Commit `vendor/` and `package-lock.json` with your app. The starter uses local `file:` dependencies for the runtime, router, store and Vite plugin. Running `npm install bingox` inside the starter can replace its local runtime.
 
+## Inspect an existing app with the candidate
+
+Save a complete project revision, stop the dev server and run the unpacked candidate CLI from the app directory. Replace `/path/to/package` with the actual package path.
+
+```sh
+node /path/to/package/index.mjs doctor
+node /path/to/package/index.mjs upgrade --dry-run
+```
+
+Both commands leave the app unchanged. The CLI recognizes the original 1.0.0, 1.1.0 and 1.2.0 starters. It checks for local vendor edits, mixed versions, duplicate runtimes and stale lockfile entries. If present, npm lockfiles must use version 3. Read the [upgrade and recovery guide](https://github.com/ClarkPgOne/bingox/blob/codex/dev/docs/starter-upgrade.md) before using `upgrade --apply`. Reinstall dependencies using the original install mode and run your app's tests.
+
 ## Upgrade from 1.0 or 1.1
 
-Create a separate app beside your existing project with `npm create bingox@1.2.0 upgrade-copy`. Compare the generated configuration with your own and update `vendor/core`, `vendor/router`, `vendor/store` and `vendor/vite-plugin` together. Before switching builds, save the old project revision and copy important preview drafts outside the app. The [upgrade guide](https://github.com/ClarkPgOne/bingox/blob/v1.2.0/docs/migration.md) covers linked and copied installations, draft keys and rollback. Use the same install mode for `npm ls` and `npm ci`. Verify all four packages report `1.2.0`.
+To target stable 1.2.0, create a separate app beside your existing project with `npm create bingox@1.2.0 upgrade-copy`. Compare the generated configuration with your own and update `vendor/core`, `vendor/router`, `vendor/store` and `vendor/vite-plugin` together. Before switching builds, save the old project revision and copy important preview drafts outside the app. The [upgrade guide](https://github.com/ClarkPgOne/bingox/blob/v1.2.0/docs/migration.md) covers linked and copied installations, draft keys and rollback. Use the same install mode for `npm ls` and `npm ci`. Verify all four packages report `1.2.0`.
 
 From version 1.1 onward, simple destructured props track parent updates. Set `reactiveProps: false` on the Vite plugin to retain setup snapshots while migrating. Form bindings commit before JSX event handlers on the same control run. See the [component guide](https://github.com/ClarkPgOne/bingox/blob/v1.2.0/docs/communication.md) for custom bindings, typed events, context and slots.
 
-[Troubleshooting](https://github.com/ClarkPgOne/bingox/blob/v1.2.0/docs/getting-started.md#troubleshooting) · [Components and APIs](https://github.com/ClarkPgOne/bingox/blob/v1.2.0/docs/guide.md) · [Source](https://github.com/ClarkPgOne/bingox/tree/v1.2.0) · [MIT license](https://github.com/ClarkPgOne/bingox/blob/v1.2.0/LICENSE)
+[Troubleshooting](https://github.com/ClarkPgOne/bingox/blob/v1.2.0/docs/getting-started.md#troubleshooting) · [Components and APIs](https://github.com/ClarkPgOne/bingox/blob/v1.2.0/docs/guide.md) · [Source](https://github.com/ClarkPgOne/bingox/tree/codex/dev) · [MIT license](https://github.com/ClarkPgOne/bingox/blob/v1.2.0/LICENSE)

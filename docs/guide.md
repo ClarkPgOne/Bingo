@@ -2,7 +2,7 @@
 
 Use [the npm starter](getting-started.md#create-an-app) for the JSX examples in this guide. It sets up TypeScript, Vite and the BingoX compiler. For an existing JavaScript or TypeScript project, [install the runtime](getting-started.md#install-the-runtime) and start with [explicit signals](#3-reactivity-in-plain-typescript).
 
-For numeric inputs, draft recovery, cancelable actions and incremental totals, follow the [1.2 setup](release.md#create-an-app) and [order editor](interactive-state.md).
+The [order editor](interactive-state.md#edit-an-order) combines numeric inputs, draft recovery, cancelable actions and incremental totals in the stable 1.2.0 starter. To try the optional [form state](forms.md#track-form-state) and [draft controls](interactive-state.md#save-or-discard-a-draft), use the [1.3 candidate starter](getting-started.md#try-the-candidate).
 
 ## 1. State and expressions
 
@@ -40,6 +40,8 @@ export function Greeting() {
 - Put state-dependent branches in JSX expressions. A plain `if` during component setup runs only once.
 - Use `onClick={handler}` and similar props for native events. BingoX inserts text through `Text` nodes by default. Your application must validate the sources of URL attributes.
 - Use `bind:value` on text inputs and single-select dropdowns. If the initial value is numeric, BingoX converts input with `Number`, which turns an empty string into 0. Use `bind:checked` for checkboxes. See [form bindings](forms.md) for multiple selection arrays and text committed after IME composition.
+
+For edits that can remain incomplete, use [`bind:number` or `bind:money`](interactive-state.md#input-bindings-and-query-parameters). In the candidate, import `createForm` from `bingox/forms` to track changed fields, delayed input and validation errors. Attach it with `<form ref={form.ref}>` and give controls names matching the fields returned by the reader.
 
 For a component that edits plain arrays in place, try [automatic mode](automatic.md). The directive also enables inferred calculations and keyed array maps. Check [compiler diagnostics](diagnostics.md) for error codes and hints.
 
@@ -143,6 +145,8 @@ const unmount = mount(App, '#app')
 ```
 
 The initial object defines the store fields. `patch` notifies subscribers only for changed fields, and `reset` restores the initial values. Create the router inside a component or root scope so unmounting removes its listeners. Static routes take precedence over parameterized routes. Lazy modules should export a component as the default. Instances share the load request, and a result that arrives after unmounting cannot update the page.
+
+In the candidate [guarded editor](interactive-state.md#guard-navigation), each record has a `Remember` boundary and a child calls `useDraft(form)` from `bingox/memory`. The [router](router.md) waits for a choice when the form contains unsaved edits. The editor can stay open, save before leaving or discard the draft. Pass accepted values to `createForm` when restoring a draft so the guard can see that it differs from the saved record.
 
 ## 5. Hot updates
 

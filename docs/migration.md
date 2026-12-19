@@ -1,20 +1,37 @@
-# Upgrade from BingoX 1.0 or 1.1
+# Upgrade from BingoX 1.0, 1.1 or 1.2
 
-Test [1.2.0](release.md) on an application branch. Before changing dependencies, save the full application revision, including `package.json`, the lockfile, source code, config files and any `vendor/` directory. Keep the old tarballs if the lockfile points to local archives. Record the original install mode and any command-line overrides.
+Try [1.3.0-rc.1](release.md) on an application branch. The published release remains [1.2.0](release.md#stable-installation). Keep a complete copy of the original app, including `package.json`, the lockfile, source, configuration and `vendor/`. Save the old local tarballs and note any install flags. Stop the dev server before changing dependencies.
 
-BingoX 1.2 adds optional modules and compiler syntax. Existing 1.1 code keeps its prop defaults. For 1.0 applications, also [check prop reads](#check-prop-reads). If you tried a 1.2 release candidate, [review the changes since that build](#moving-from-rc5) before switching versions. [Back up drafts](#moving-from-rc1) first.
+**Back up unsaved work.** Save important edits separately for each account and record before switching builds or reloading the page. In-memory drafts disappear on reload. Restoring application files cannot undo changes to browser storage. Use a separate browser profile and disposable data when testing upgrades and rollback.
+
+The new [form state](forms.md) and [draft controls](interactive-state.md) are optional. Review the [behavior changes](#check-the-13-changes) even if your app uses neither. For older installations, also check [1.2 bindings](#check-the-12-bindings) and [1.1 prop reads](#check-prop-reads). If you tried a prerelease of 1.2, read the [historical candidate notes](#moving-from-rc5).
 
 ## Upgrade a runtime-only project
 
-From your application directory run `npm install bingox@1.2.0`. For an offline package, use the [verified runtime archive](release.md#github-release-assets) and keep the tarball available for subsequent installs. Explicit `signal` and `computed` code needs no JSX plugin. The standalone package does not include the router or store. If your project uses `file:vendor/core`, follow the starter instructions below.
+Run `npm run test:npm` from the [installed candidate checkout](release.md#create-an-app). Copy `dist/development/npm/1.3.0-rc.1/bingox-1.3.0-rc.1.tgz` into your app directory, then run `npm install ./bingox-1.3.0-rc.1.tgz` there. Keep the tarball at the same path for subsequent installs. Check `npm ls bingox`, build and test the app.
+
+Explicit `signal` and `computed` code needs no JSX plugin. The standalone runtime does not include the router or store. For an app using `file:vendor/core`, use the starter procedure below.
 
 ## Upgrade a starter project
 
-1. From your app's parent directory, run `npm create bingox@1.2.0 upgrade-sample` to create a fresh project alongside yours. You can also use the [packaged CLI](release.md#github-release-assets).
-2. Compare the generated `package.json`, `tsconfig.json` and `vite.config.ts` with your app. Preserve application-specific options, dependencies and source files. If you edited `vendor/` locally, review the diff before replacing it.
+Use the [target CLI](starter-upgrade.md) from the 1.3 checkout to inspect a project. Run these commands from the checkout with your application's path.
+
+```sh
+npm run create:app -- doctor /path/to/app
+npm run create:app -- upgrade /path/to/app --dry-run
+```
+
+Inspect the versions, install mode and proposed changes. For an unmodified supported vendor snapshot with no blockers, run `npm run create:app -- upgrade /path/to/app --apply` and repeat `doctor`. Expect no further changes. In the app, run `npm ci` with the original install mode if you have a lockfile, or `npm install` for a fresh starter. Rebuild and test the app before committing. See [upgrade safety and recovery](starter-upgrade.md#understand-the-safety-checks) if a check stops the upgrade.
+
+### Manual replacement
+
+Use this path when you need to merge local vendor changes or review project configuration. These commands assume a standalone npm project. Adapt lockfile steps for other package managers.
+
+1. From the installed candidate checkout, run `npm run create:app -- ../upgrade-sample` to create a fresh starter outside your app.
+2. Compare `package.json`, `tsconfig.json` and `vite.config.ts` with your app. Preserve application-specific options, dependencies and source files. Review local vendor edits and port any necessary changes to the new copies.
 3. Replace `vendor/core`, `vendor/router`, `vendor/store` and `vendor/vite-plugin` together from the new project. Keep the four `file:vendor/…` dependency paths. A registry runtime installed on top of the vendored one can split the reactive graph.
 4. Check `npm config get install-links` and the flags used by your build scripts. Use **one** of the two sequences below. The flags apply to individual commands.
-5. In both `npm ls` and `package-lock.json`, verify that the four packages resolve to `1.2.0`. For linked dependencies the lockfile stores versions under `vendor/`. For copied dependencies inspect the entries under `node_modules/`.
+5. In both `npm ls` and `package-lock.json`, verify that the four packages resolve to `1.3.0-rc.1`. For linked dependencies the lockfile stores versions under `vendor/`. For copied dependencies inspect the entries under `node_modules/`.
 6. Run the application tests, restart the dev server and review the behavior checks below. Keep all four vendor directories, the manifest, lockfile and migration changes together.
 
 **Linked dependencies** (default)
@@ -40,9 +57,18 @@ npm run build
 
 ## Roll back an upgrade
 
-Restore the original application revision, including its dependencies, lockfile, config, source and any four vendored packages. Remove imports and files added for 1.2 during migration. Restore the original local tarball paths if applicable. Run `npm ci` with the original install mode, then rebuild and rerun the app tests. A runtime-only installation also changes `package.json`. Restoring only the lockfile can leave it pointing at an incompatible manifest.
+Restore the original application revision, including its dependencies, lockfile, config, source and any four vendored packages. Remove imports and files that depend on the candidate. Restore the original local tarball paths if applicable. Run `npm ci` with the original install mode, then rebuild and rerun the app tests. A runtime-only installation also changes `package.json`. Restoring only the lockfile can leave it pointing at an incompatible manifest.
 
 Confirm the runtime and starter match the version you actually used before the upgrade. A project on 1.0.0 should return to 1.0.0. Review saved drafts separately before resuming edits.
+
+## Check the 1.3 changes
+
+- **Validation.** Try a delayed maximum of 10 with a quantity of 9. Lower the maximum to 5 and press Enter immediately. A normal submit must stop even if the quantity field precedes the limit. Try a submit button and `requestSubmit()` as well. Update any code that counted on the old value. `form.submit()` bypasses the submit event.
+- **Numeric data.** Check numbers supplied by the server and by external updates. `bind:number` rejects unsafe integers on these paths as well as during input. Keep large identifiers as strings. Represent exact currency amounts in safe integer minor units.
+- **Guarded URLs.** Align the router and field `mode`. With a guarded route, the edit stays provisional until approval. Read `to.query` inside the [guard](router.md#editing-query-parameters) and await `router.ready` before treating the edit as accepted. Check Back and Forward during a pending edit.
+- **Server failures.** If both synchronous rendering and cleanup fail, the renderer reports the original error. Cleanup still runs. Keep separate logging for disposal failures if your application needs it.
+- **Draft recovery.** Rebuild client and hydration entries together. If you adopt `useDraft`, call `beginSave()` before sending values. Acknowledge only the successful request. Keep server records separate from temporary drafts and confirm that switching accounts cannot restore another account's edits.
+- **Starter names.** The CLI reserves `doctor` and `upgrade` as commands. Use `./doctor` or `./upgrade` to create a project with either name.
 
 ## Check the 1.2 bindings
 
@@ -64,7 +90,7 @@ function Summary(props: { title: string }) {
 }
 ```
 
-When the parent changes the title from A to B, the default compiler in 1.1 and 1.2 displays **A → B**. The 1.0 compiler displays **A → A**. A direct `{props.title}` expression stays live in both. Nested patterns, rest properties and defaults that call user code retain JavaScript destructuring behavior. See [live props and defaults](communication.md#live-props-and-defaults).
+When the parent changes the title from A to B, the default compiler since 1.1 displays **A → B**. The 1.0 compiler displays **A → A**. A direct `{props.title}` expression stays live in both. Nested patterns, rest properties and defaults that call user code retain JavaScript destructuring behavior. See [live props and defaults](communication.md#live-props-and-defaults).
 
 To migrate gradually, set `reactiveProps: false` in the existing Vite plugin configuration. The same switch is available to `compile`. Use matching settings in server, hydration and client builds.
 
@@ -85,6 +111,8 @@ The switch restores snapshot semantics for destructuring. Other fixes and featur
 - **Routing and cleanup** — await guarded navigation and check whether it was accepted. Keep cleanup in the owning view. A disposed [error boundary](errors.md) can no longer catch errors from a detached observer.
 
 ## Moving from rc.5
+
+The following rc.5 through rc.1 notes apply to **1.2.0 prereleases** only. They do not describe the 1.3.0 candidate cycle.
 
 For [number and money fields](interactive-state.md#input-bindings-and-query-parameters), check the initial value, external assignments and changes to reactive constraints. Earlier candidates could keep an incorrect validity state until the next input. With `<input bind:number={quantity} max={stock} />`, enter 9 when stock is 10, then reduce stock to 5. The form must block a normal submit. Raise stock back to 10 and check that Save submits 9. For `bind:money`, use minor currency units when setting the limits.
 
@@ -123,7 +151,8 @@ There is no automatic draft migration. An old path suffix can also match a diffe
 
 | Symptom | Check |
 | --- | --- |
-| Cannot resolve `bingox/async`, `bingox/memory` or `bingox/compute` | Verify that the runtime and plugin both use 1.2.0. The 1.1.0 packages predate these entries. |
+| Missing `createForm` or `useDraft` | Verify the runtime is the 1.3 candidate and check for duplicate installations. The 1.2.0 release predates these exports. |
+| Cannot resolve `bingox/async`, `bingox/memory` or `bingox/compute` | Verify that the runtime and plugin match at version 1.2.0 or later. The 1.1.0 packages predate these entries. |
 | Cannot resolve `bingox/components` or `bingox/errors` | Check the installed version and all four vendor snapshots. The 1.0.0 runtime predates both entries. |
 | A label changed after upgrade | Compare the setup and live reads above. If many components rely on snapshots, enable the compatibility option during migration. |
 | A context is read-only | Give the provider an update callback. Call `useSetter()` during descendant setup. Use [context tracing](communication-debug.md) to identify a closer provider. |
@@ -132,8 +161,12 @@ There is no automatic draft migration. An old path suffix can also match a diffe
 
 ## What the upgrade test covers
 
-`npm run test:upgrade` verifies the published SHA-512 digests of `bingox` and `create-bingox` at both 1.0.0 and 1.1.0. It checks each runtime and starter before and after replacing the packages, compiles the existing TypeScript consumers and runs the [order screen](../tests/fixtures/upgrade/Orders.tsx). The 1.1.0 starter also runs an [invoice editor](../tests/fixtures/upgrade/Invoice.tsx) covering nested providers, model updates, public handles and error recovery.
+`npm run test:upgrade` verifies the published SHA-512 digests of `bingox` and `create-bingox` for 1.0.0, 1.1.0 and 1.2.0. Each release runs its original consumers as well as those from older releases. The [order screen](../tests/fixtures/upgrade/Orders.tsx) covers the 1.0 APIs. The [invoice editor](../tests/fixtures/upgrade/Invoice.tsx) adds 1.1 providers, model updates, public handles and error recovery. The [quote editor](../tests/fixtures/upgrade/Quote.tsx) adds 1.2 actions, numeric limits, money, delayed form submission, account-specific drafts and incremental totals.
 
-The upgrade matrix covers linked and copied dependencies, clean installs from the updated lockfiles and both `reactiveProps` settings for 1.2.0 in Chromium, Firefox and WebKit. The test compares installed copies against the vendored files. It restores both published runtime fixtures and runs their original consumers. It also restores each starter in both installation modes and rebuilds it from its original lockfile. The browser matrix covers the baseline and upgrade. The rollback check verifies reinstallation and compilation. For offline checks, set `BINGOX_BASELINE_DIR` to a directory containing all four published tarballs named `<package>-<version>.tgz`. Cache the starter's build dependencies before setting `npm_config_offline=true`.
+The 1.2.0 upgrade exercises the packaged `doctor`, `upgrade --dry-run` and `upgrade --apply` commands. It runs `npm ci` directly against the upgraded lockfile. The 1.0 and 1.1 projects use the manual replacement path.
+
+The test compiles the consumer declarations, verifies the installed runtime and compares copied dependencies with their vendor files. It runs each starter in Chromium, Firefox and WebKit before the upgrade, after a clean install from the updated lockfile and after restoring the original application and lockfile. Each stage exercises both linked and copied dependencies. The 1.0 starter uses its original snapshot semantics. Versions from 1.1 onward run with both `reactiveProps` settings.
+
+For offline checks, set `BINGOX_BASELINE_DIR` to a directory containing all six published tarballs named `<package>-<version>.tgz`. Cache the starter's build dependencies before setting `npm_config_offline=true`.
 
 Check the [API inventory](api.md) and [larger application workload](application-checks.md) for additional coverage. These fixtures cannot cover every downstream integration.

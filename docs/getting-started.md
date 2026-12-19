@@ -7,7 +7,7 @@ For a new TypeScript app with JSX, use [create-bingox](https://www.npmjs.com/pac
 Use Node.js 22.18 or newer with npm. Open a terminal in the parent directory for your project. Choose a lowercase name for a **new** folder. The starter leaves existing directories untouched.
 
 ```sh
-npm create bingox@latest my-app
+npm create bingox@1.2.0 my-app
 cd my-app
 npm install
 npm run dev
@@ -15,7 +15,20 @@ npm run dev
 
 If npm asks to install `create-bingox`, confirm the prompt. Open the local URL printed by Vite. Click **Clicks: 0** twice. The button should read **Clicks: 2** and the line below it should show **Double the count is 4**. Click **Reset** to return both values to zero.
 
-To pin the [1.2.0 starter](release.md#create-an-app), run `npm create bingox@1.2.0 my-app`. It includes [interactive state](interactive-state.md). For an existing 1.0 or 1.1 project, follow the [upgrade guide](migration.md).
+This command uses the [stable 1.2.0 starter](https://github.com/ClarkPgOne/bingox/releases/tag/v1.2.0), including [interactive state](interactive-state.md). To migrate an older project to the stable version, follow the [1.2 upgrade guide](https://github.com/ClarkPgOne/bingox/blob/v1.2.0/docs/migration.md).
+
+## Try the candidate
+
+The 1.3.0-rc.1 checkout adds form state, draft controls and starter upgrade commands. From the [repository root with dependencies installed](../README.md#run-the-playground), generate a separate app with the candidate compiler and runtime.
+
+```sh
+npm run create:app -- ../my-preview
+cd ../my-preview
+npm install
+npm run dev
+```
+
+The rest of this tutorial works with either starter. See the [candidate guide](release.md#create-an-app) to use local archives or the [upgrade preview](starter-upgrade.md) to inspect an existing app. The candidate reserves `doctor` and `upgrade` as commands. Use `./doctor` or `./upgrade` for directories with those names.
 
 ## Make your first edit
 
@@ -64,14 +77,14 @@ The build checks TypeScript and writes the production files to `dist/`. Open the
 | `vite.config.ts` | Enables the BingoX JSX compiler and [hot updates](guide.md#5-hot-updates). |
 | `vendor/` | Supplies local copies of the runtime, [router](router.md), [store](deep.md) and Vite plugin. |
 
-Commit `vendor/` and `package-lock.json` with your app. The starter uses `file:` dependencies for these packages. Running `npm install bingox` inside the starter can replace its local runtime. To upgrade the starter, generate a new project in a sibling folder, compare its configuration and update the vendored packages together.
+Commit `vendor/` and `package-lock.json` with your app. The starter uses `file:` dependencies for these packages. Running `npm install bingox` inside the starter can replace its local runtime. To test an upgrade to the candidate, use the [project check and preview](starter-upgrade.md) before changing the vendored packages. For a customized starter, [compare all four packages manually](migration.md#upgrade-a-starter-project).
 
 ## Install the runtime
 
 In an existing project, install [bingox](https://www.npmjs.com/package/bingox) to use explicit signals, computed values and effects in plain ES modules.
 
 ```sh
-npm install bingox
+npm install bingox@1.2.0
 ```
 
 Save this example as `counter.mjs` in that project.

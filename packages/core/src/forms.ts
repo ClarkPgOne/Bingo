@@ -1,5 +1,14 @@
 import { preedit } from './preedit.js'
-import { effect, element, signal, onCleanup, untrack, type Child, type Signal } from './index.js'
+import {
+  effect,
+  element,
+  flushSync,
+  signal,
+  onCleanup,
+  untrack,
+  type Child,
+  type Signal,
+} from './index.js'
 
 type Binding = Signal<unknown> | [() => unknown, (value: unknown) => void]
 type Props = Record<string, string | boolean | (() => unknown) | Binding>
@@ -22,13 +31,41 @@ function listen(node: Element, event: string, callback: EventListener) {
 function committed(node: HTMLInputElement | HTMLTextAreaElement, binding: Binding) {
   const phase = preedit(node)
   let composing = phase === 'abandoned' ? undefined : phase
+  let interrupted: Interrupted | undefined
+  function restore() {
+    node.value = read(binding) as string
+  }
   function commit() {
     if (read(binding) !== node.value) write(binding, node.value)
+    notify(node)
   }
+  function reset() {
+    if (composing) interrupted = {}
+    composing = undefined
+    restore()
+  }
+  edits.set(node, {
+    pending: false,
+    rejected: false,
+    get composing() {
+      return !!composing
+    },
+    reset,
+  })
+  onCleanup(() => {
+    edits.delete(node)
+  })
   listen(node, 'compositionstart', () => {
+    interrupted = undefined
     composing = 'explicit'
+    notify(node)
   })
   listen(node, 'compositionend', () => {
+    if (interrupted) {
+      interrupted.echo = node.value
+      restore()
+      return
+    }
     composing = undefined
     commit()
   })
@@ -36,11 +73,15 @@ function committed(node: HTMLInputElement | HTMLTextAreaElement, binding: Bindin
     // Keep a late compositionend valid through blur, up to the next focus.
     if (!composing) return
     composing = undefined
-    node.value = read(binding) as string
+    restore()
+    notify(node)
   })
   listen(node, 'input', (event) => {
+    if (interrupted && discardEcho(interrupted, node, event as InputEvent)) return restore()
+    interrupted = undefined
     if ((event as InputEvent).isComposing) {
       composing ??= 'implicit'
+      notify(node)
       return
     }
     if (composing === 'implicit') composing = undefined
@@ -193,6 +234,64 @@ const numeric: InputBinding<number> = {
 }
 
 type TextInput = HTMLInputElement | HTMLTextAreaElement
+// A reset can race with the keyboard's last compositionend and its input echo.
+type Interrupted = { echo?: string }
+function discardEcho(interrupted: Interrupted, node: TextInput, event: InputEvent) {
+  if (event.isComposing) return true
+  const echo = interrupted.echo
+  interrupted.echo = undefined
+  return node.value === echo
+}
+
+// Keep draft ownership on the control. Form association may change while a
+// debounce timer is pending, including when the control lives outside the form.
+type Edit = {
+  readonly pending: boolean
+  readonly composing: boolean
+  readonly rejected: boolean
+  flush?(): void
+  reset(): void
+}
+const edits = new WeakMap<Element, Edit>()
+const changes = new WeakMap<HTMLFormElement, () => void>()
+
+function notify(node: TextInput) {
+  const form = node.form
+  if (form) changes.get(form)?.()
+}
+
+// Native validation precedes submit. A delayed write can change a different
+// field's constraints, so validate again after all writes and dependent effects.
+function settle(form: HTMLFormElement) {
+  flushSync()
+  const controls = Array.from(form.elements)
+  if (controls.some((field) => edits.get(field)?.composing)) return false
+  for (const field of controls) {
+    const edit = edits.get(field)
+    if (edit?.pending) edit.flush?.()
+  }
+  flushSync()
+  for (const field of form.elements) {
+    const edit = edits.get(field)
+    if (edit?.pending || edit?.composing) return false
+  }
+  return form.checkValidity()
+}
+
+// A failed flush or validator must not allow an application submit handler
+// to observe stale values. Report a thrown error through the event as usual.
+function guardSubmit(event: Event, validate: () => boolean) {
+  let allowed = false
+  try {
+    allowed = validate()
+  } finally {
+    if (!allowed) {
+      event.preventDefault()
+      event.stopImmediatePropagation()
+    }
+  }
+}
+
 function option(value: Props[string]) {
   return typeof value === 'function' ? value() : value
 }
@@ -246,6 +345,7 @@ export function smartInput(
     let submitOwner: HTMLFormElement | null = null
     let composing: 'explicit' | 'implicit' | undefined
     let blurred = false
+    let interrupted: Interrupted | undefined
     let echo: string | undefined
     let editing = node.ownerDocument.activeElement === node
     let previous = untrack(current)
@@ -257,13 +357,17 @@ export function smartInput(
       submitRoot = undefined
       submitOwner?.removeEventListener('submit', submit, true)
       submitOwner = null
+      notify(node)
     }
     function display(value: unknown) {
       const text = editing && codec.edit ? codec.edit(value) : codec.format(value)
       if (node.value !== text) node.value = text
       rejected = undefined
       if (typeof value === 'number') valid(value)
-      else node.setCustomValidity('')
+      else {
+        node.setCustomValidity('')
+        notify(node)
+      }
     }
     function sync() {
       const next = current()
@@ -289,11 +393,13 @@ export function smartInput(
         const units = (value - Number(min)) / step
         ok =
           Number.isFinite(value) &&
+          (codec !== numeric || !Number.isInteger(value) || Number.isSafeInteger(value)) &&
           !(min !== null && value < Number(min)) &&
           !(max !== null && value > Number(max)) &&
           !(step > 0 && Math.abs(units - Math.round(units)) > 1e-9)
       }
       node.setCustomValidity(ok ? '' : 'Enter a valid value.')
+      notify(node)
       return ok
     }
     function assign(value: unknown) {
@@ -312,14 +418,8 @@ export function smartInput(
       if (draft && !sync() && draft.text === node.value) accept(draft.text, draft.value, true)
     }
     function submit(event: Event) {
-      if (event.target !== node.form) return
-      if (!composing) flush()
-      if (composing || node.validity.customError) {
-        // Cancel both native submission and the application's submit handler.
-        // Preventing the default alone still lets JSX handlers save stale data.
-        event.preventDefault()
-        event.stopImmediatePropagation()
-      }
+      const form = node.form
+      if (form && event.target === form) guardSubmit(event, () => settle(form))
     }
     function watchSubmit() {
       // A form attribute or a form ID can change while the draft is active.
@@ -329,6 +429,7 @@ export function smartInput(
       // The entire form may move to a different tree before the next edit.
       submitOwner = node.form
       submitOwner?.addEventListener('submit', submit, true)
+      notify(node)
     }
     function input(immediate = false) {
       cancel()
@@ -369,11 +470,17 @@ export function smartInput(
     }
     function start(mode: typeof composing) {
       cancel()
+      interrupted = undefined
       composing = mode
       echo = undefined
       watchSubmit()
     }
     function finish() {
+      if (interrupted) {
+        interrupted.echo = node.value
+        display(current().value)
+        return
+      }
       if (!composing) return
       composing = undefined
       input(blurred)
@@ -384,6 +491,9 @@ export function smartInput(
     listen(node, 'compositionstart', () => start('explicit'))
     listen(node, 'compositionend', finish)
     listen(node, 'input', (event) => {
+      if (interrupted && discardEcho(interrupted, node, event as InputEvent))
+        return display(current().value)
+      interrupted = undefined
       // Hydration may have missed the start of a composition session.
       if ((event as InputEvent).isComposing) {
         if (!composing) start('implicit')
@@ -426,7 +536,29 @@ export function smartInput(
         if (echo !== undefined) echo = node.value
       }
     })
+    edits.set(node, {
+      get pending() {
+        return !!pending
+      },
+      get rejected() {
+        return !!rejected
+      },
+      get composing() {
+        return !!composing
+      },
+      flush,
+      reset() {
+        if (composing) interrupted = {}
+        composing = undefined
+        echo = undefined
+        blurred = false
+        cancel()
+        previous = untrack(current)
+        display(previous.value)
+      },
+    })
     onCleanup(() => {
+      edits.delete(node)
       disposed = true
       cancel()
     })
@@ -455,6 +587,155 @@ export function smartInput(
     })
   }
   return { ...ordinary, 'bind:smart': () => attach }
+}
+
+type Field<T> = keyof T & string
+export interface FormState<T> {
+  /** Pass as the ref of a single form in the current setup scope. */
+  ref(form: HTMLFormElement): void
+  readonly dirty: boolean
+  readonly edited: readonly Field<T>[]
+  /** An uncommitted edit or composition. Track a network request separately. */
+  readonly pending: boolean
+  readonly valid: boolean
+  readonly errors: Readonly<Partial<Record<Field<T>, string>>>
+  setError(field: Field<T>, message: string): void
+  validate(): boolean
+  snapshot(): Readonly<T>
+  markSaved(snapshot: Readonly<T>): void
+  reset(): void
+}
+
+/** Track flat scalar values with matching control names. A save acknowledges
+ * the exact submitted snapshot, never the current contents of a live editor. */
+export function createForm<
+  T extends { [K in keyof T]: string | number | boolean | null | undefined },
+>(read: () => T, restore: (snapshot: T) => void, initial?: NoInfer<T>): FormState<T> {
+  let form: HTMLFormElement | undefined
+  const baseline = signal({ ...(initial ?? untrack(read)) })
+  const messages = new Map<Field<T>, string>()
+  // A rejected draft, IME or delayed write can change without a model change.
+  const revision = signal(0)
+  let serial = 0
+  function refresh() {
+    revision.value = ++serial
+  }
+  function fields() {
+    void revision.value
+    return form ? Array.from(form.elements) : []
+  }
+  function edited() {
+    const values = read()
+    const keys = Object.keys(values) as Field<T>[]
+    const pending = new Set<string>()
+    for (const node of fields()) {
+      const edit = edits.get(node)
+      if (edit && (edit.composing || edit.pending || edit.rejected))
+        pending.add(node.getAttribute('name') ?? '')
+    }
+    return keys.filter((key) => pending.has(key) || !Object.is(values[key], baseline.value[key]))
+  }
+  function valid() {
+    return (
+      !fields().some(
+        (node) =>
+          edits.get(node)?.composing ||
+          ('willValidate' in node &&
+            (node as HTMLInputElement).willValidate &&
+            !(node as HTMLInputElement).validity.valid),
+      ) && !messages.size
+    )
+  }
+  function validate() {
+    return !!form && settle(form) && !messages.size
+  }
+
+  // Out-of-order completions and saves finishing after a reset must not move
+  // the accepted baseline back. A snapshot can be collected by its caller.
+  const tickets = new WeakMap<object, number>()
+  let issued = 0
+  let accepted = 0
+  function reset() {
+    accepted = ++issued
+    messages.clear()
+    restore({ ...baseline.value })
+    for (const node of fields()) edits.get(node)?.reset()
+    refresh()
+    flushSync()
+  }
+  return {
+    ref(node) {
+      if (form || changes.has(node)) throw new Error('BingoX: form state already attached')
+      form = node
+      changes.set(node, refresh)
+      function update(event: Event) {
+        const control = event.target as HTMLInputElement
+        if (control.form === node) {
+          messages.delete(control.name as Field<T>)
+          refresh()
+        }
+      }
+      listen(node, 'input', update)
+      listen(node, 'change', update)
+      listen(node, 'submit', (event) => guardSubmit(event, validate))
+      listen(node, 'reset', (event) => {
+        event.preventDefault()
+        reset()
+      })
+      onCleanup(() => {
+        form = undefined
+        changes.delete(node)
+        messages.clear()
+        accepted = ++issued
+      })
+      refresh()
+    },
+    get dirty() {
+      return edited().length > 0
+    },
+    get edited() {
+      return edited()
+    },
+    get pending() {
+      return fields().some((node) => {
+        const edit = edits.get(node)
+        return edit?.composing || edit?.pending
+      })
+    },
+    get valid() {
+      return valid()
+    },
+    get errors() {
+      const errors: Partial<Record<Field<T>, string>> = Object.create(null)
+      for (const node of fields()) {
+        if (!('willValidate' in node)) continue
+        const control = node as HTMLInputElement
+        if (control.name && control.willValidate && !control.validity.valid)
+          errors[control.name as Field<T>] = control.validationMessage
+      }
+      for (const [key, value] of messages) errors[key] = value
+      return errors
+    },
+    setError(key, message) {
+      if (message) messages.set(key, message)
+      else messages.delete(key)
+      refresh()
+    },
+    validate,
+    snapshot() {
+      const values = Object.freeze({ ...read() })
+      tickets.set(values, ++issued)
+      return values
+    },
+    markSaved(values) {
+      const ticket = tickets.get(values)
+      if (!ticket) throw new TypeError('BingoX: markSaved expects a snapshot from this form')
+      if (ticket <= accepted) return
+      accepted = ticket
+      baseline.value = { ...values }
+    },
+    reset,
+  }
 }
 
 // Only debounced URL controls need to distinguish two records with the same value.
@@ -532,10 +813,28 @@ function queryCell(
       const url = new URL(location.href)
       if (hash) url.hash = route() + (query.size ? '?' + query : '')
       else url.search = query.toString()
-      // Keep this entry provisional until a router accepts the edit. A rejected
-      // search must not consume the user's next Back or erase Forward history.
+      // Let a guarded router decide before touching the accepted history entry.
+      // Set the originating model first so a synchronous rejection also
+      // schedules the control to restore its last accepted text.
+      const intent = new CustomEvent('bingox:query-intent', {
+        detail: {
+          mode: hash ? 'hash' : 'history',
+          name,
+          value: query.get(name),
+          push: options.push === true,
+        },
+        cancelable: true,
+      })
+      state.value = next
+      if (!window.dispatchEvent(intent)) return
+      // Unmanaged controls and earlier routers use the location event protocol.
       const original = location.href
-      history.replaceState(history.state, '', url)
+      try {
+        history.replaceState(history.state, '', url)
+      } catch (error) {
+        sync()
+        throw error
+      }
       // Queue a model check for the originating field before a synchronous
       // guard can restore the URL. Listener registration order must not
       // leave a rejected draft visible when the final model equals its start.

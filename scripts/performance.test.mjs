@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict'
+import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
+import { join } from 'node:path'
 import { test } from 'node:test'
 import { legacyImports } from './bench-imports.mjs'
 import { browserDetails, launchPinned } from './pinned-browsers.mjs'
 import { performanceReport } from './performance-report.mjs'
-import { batchSizes, collectPairs, compare, summarize } from './performance.mjs'
+import { batchSizes, collectPairs, compare, snapshot, summarize } from './performance.mjs'
 
 const pairs = (baseline, current, n = 16) =>
   Array.from({ length: n }, () => ({ baseline, current }))
@@ -253,4 +255,35 @@ test('closes a mismatched binary and never retries with a system channel', async
   await assert.rejects(launchPinned(engine), /Unexpected chromium-headless-shell version/)
   assert.equal(closed, true)
   assert.deepEqual(launches, [{ headless: true }])
+})
+
+test('uses the same benchmark module name under a src checkout and Windows directories', async () => {
+  const { fixtureName } = await import('./bench-browser.mjs')
+  const { compile } = await import('@bingox/compiler')
+  const input = 'function Field(){let text="";return <input bind:value={text}/>}'
+  const expected = 'benchmarks/complex/bingo.jsx'
+  const output = compile(input, { filename: expected }).code
+  for (const root of [
+    '/build/src/.bingox-perf-0001',
+    '/tmp/.bingox-perf-0002',
+    'C:\\dir\\src\\.bingox-perf-0003',
+  ]) {
+    const filename = fixtureName(root + '/benchmarks/complex/bingo.jsx')
+    assert.equal(filename, expected)
+    assert.equal(compile(input, { filename }).code, output)
+  }
+})
+
+test('all production benchmark bundles are independent of a temporary src parent', async () => {
+  const dir = mkdtempSync('.bingox-path-test-')
+  try {
+    const src = join(dir, 'src')
+    mkdirSync(src)
+    const left = await snapshot('.', dir)
+    const right = await snapshot('.', src)
+    assert.deepEqual(left.hashes, right.hashes)
+    assert.deepEqual(Object.keys(left.hashes).sort(), ['append', 'equal', 'swap', 'tree'])
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
 })

@@ -361,3 +361,24 @@ it('omits password values regardless of attribute order, binding kind or input t
     expect(type).toHaveBeenCalledTimes(1)
   }
 })
+
+it('preserves the primary render failure and reports cleanup alone on success', () => {
+  const primary = new Error('render')
+  const cleanup = vi.fn(() => {
+    throw new Error('cleanup')
+  })
+  expect(() =>
+    renderToString(() => {
+      onCleanup(cleanup)
+      throw primary
+    }),
+  ).toThrow(primary)
+  expect(cleanup).toHaveBeenCalledTimes(1)
+  expect(() =>
+    renderToString(() => {
+      onCleanup(cleanup)
+      return 'ok'
+    }),
+  ).toThrow('cleanup')
+  expect(cleanup).toHaveBeenCalledTimes(2)
+})

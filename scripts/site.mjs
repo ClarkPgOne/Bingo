@@ -16,6 +16,7 @@ const groups = [
       'index',
       'getting-started',
       'migration',
+      'starter-upgrade',
       'api',
       'guide',
       'communication',

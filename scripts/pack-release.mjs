@@ -63,8 +63,9 @@ function assemble(packages) {
       execFileSync(process.execPath, [join(src, 'index.mjs'), join(dest, 'template')])
       rmSync(join(dest, 'template', '.gitignore'))
       copyFileSync(join(src, 'portable.mjs'), join(dest, 'index.mjs'))
-      copyFileSync(join(src, 'destination.mjs'), join(dest, 'destination.mjs'))
-      pkg.files = ['index.mjs', 'destination.mjs', 'template']
+      for (const file of ['destination.mjs', 'upgrade.mjs'])
+        copyFileSync(join(src, file), join(dest, file))
+      pkg.files = ['index.mjs', 'destination.mjs', 'upgrade.mjs', 'template']
       pkg.engines = engines
       delete pkg.dependencies
     } else {
